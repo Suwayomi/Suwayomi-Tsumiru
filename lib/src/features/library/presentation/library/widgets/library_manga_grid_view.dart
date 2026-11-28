@@ -16,6 +16,7 @@ import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../routes/router_config.dart';
+import '../../../../../utils/crash/perf_timeline.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/eink_paging/eink_paged_list.dart';
@@ -240,6 +241,14 @@ class LibraryMangaSliver extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (items.isNotEmpty) {
+      PerfTimeline.recordAfterFrameOnce(
+        'library-content',
+        'library-content-frame',
+        {'count': items.length},
+        PerfTimeline.watchJankOnce,
+      );
+    }
     final displayMode = ref.watch(libraryDisplayModeProvider);
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;

@@ -20,6 +20,7 @@ import '../../../../../../../features/auth/data/auth_state.dart';
 import '../../../../../../../features/auth/data/custom_headers_store.dart';
 import '../../../../../../../global_providers/global_providers.dart';
 import '../../../../../../../utils/crash/diagnostics.dart';
+import '../../../../../../../utils/crash/perf_timeline.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
@@ -308,9 +309,20 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
           '${selected == previous ? '' : ' switched'}\n',
         );
       }
+      final switchWatch = Stopwatch()..start();
       await ref
           .read(serverUrlProvider.notifier)
           .setActive(selected, isCurrent: current);
+      PerfTimeline.record('endpoint', {
+        'trigger': trigger,
+        'lan': race.lanDiagnostic,
+        'probeMs': watch.elapsedMilliseconds,
+        'selected': selected == external ? 'external' : 'lan',
+        'switched': selected == previous ? 'no' : 'yes',
+        'switchMs': selected == previous
+            ? null
+            : switchWatch.elapsedMilliseconds,
+      });
       if (current()) state = selected;
       final pendingLan = race.pendingLan;
       if (pendingLan != null) {

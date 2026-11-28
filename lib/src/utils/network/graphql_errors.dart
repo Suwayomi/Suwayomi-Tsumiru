@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:graphql/client.dart';
 import 'package:http/http.dart' as http;
 
+import '../crash/perf_timeline.dart';
 import 'gateway_status.dart';
 
 bool isPermissionDenied(Object error) {
@@ -84,9 +85,11 @@ class ServerNotJsonException implements Exception {
 }
 
 Map<String, dynamic>? tsumiruHttpResponseDecoder(http.Response response) {
+  final watch = PerfTimeline.inVerboseWindow ? (Stopwatch()..start()) : null;
   final body = utf8.decode(response.bodyBytes, allowMalformed: true);
   try {
     final decoded = json.decode(body);
+    if (watch != null) _recordResponseSize(response, watch.elapsedMilliseconds);
     if (decoded is Map<String, dynamic>) return decoded;
     throw const FormatException('not a JSON object');
   } on FormatException {
@@ -96,6 +99,19 @@ Map<String, dynamic>? tsumiruHttpResponseDecoder(http.Response response) {
       oneLine.length > 200 ? '${oneLine.substring(0, 200)}…' : oneLine,
     );
   }
+}
+
+void _recordResponseSize(http.Response response, int decodeMs) {
+  final request = response.request;
+  final op = request is http.Request
+      ? graphQlOperationName(request.body)
+      : null;
+  PerfTimeline.record('gql-body', {
+    'op': op ?? '?',
+    'status': response.statusCode,
+    'bytes': response.bodyBytes.length,
+    'decodeMs': decodeMs,
+  });
 }
 
 /// Unreachable origin only: includes proxy gateway errors, excludes server parse/auth/500 errors.
