@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
+import '../../../../utils/crash/perf_timeline.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/motion/reduce_motion.dart';
@@ -834,10 +835,16 @@ class UpdatesScreen extends HookConsumerWidget {
     int pageKey,
     UpdatesFilter filter,
   ) async {
+    final startedAt = PerfTimeline.elapsedMs;
     final page = await repository.getRecentChaptersPage(
       pageNo: pageKey,
       filter: filter,
     );
+    PerfTimeline.record('updates-page', {
+      'page': pageKey,
+      'rows': page?.nodes.length,
+      'ms': PerfTimeline.elapsedMs - startedAt,
+    });
     if (page == null) {
       return (items: <ChapterWithMangaDto>[], hasNextPage: false);
     }
@@ -885,6 +892,25 @@ class UpdatesScreen extends HookConsumerWidget {
         latestFilter.value,
       ),
     );
+    // Each visit is timed from mount to the first painted rows.
+    useEffect(() {
+      final openedAt = PerfTimeline.elapsedMs;
+      PerfTimeline.forget('updates-content');
+      PerfTimeline.record('updates-open');
+      void onChange() {
+        final rows = controller.items?.length ?? 0;
+        if (rows == 0) return;
+        PerfTimeline.recordAfterFrameOnce(
+          'updates-content',
+          'updates-content-frame',
+          {'rows': rows, 'sinceOpenMs': PerfTimeline.elapsedMs - openedAt},
+        );
+      }
+
+      controller.addListener(onChange);
+      onChange();
+      return () => controller.removeListener(onChange);
+    }, [controller]);
     // List resets invalidate replies from earlier generations.
     final generation = useRef(0);
     final resetList = useCallback(() {
