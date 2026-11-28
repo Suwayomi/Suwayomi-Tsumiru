@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../constants/db_keys.dart';
@@ -131,9 +132,24 @@ class TrueDualPageSpread extends _$TrueDualPageSpread
   bool? build() => initialize(DBKeys.trueDualPageSpread);
 }
 
+/// Default of the Split tall images setting: on for Android, off elsewhere.
+///
+/// Pages over the GPU texture limit are always cut into strips as tall as the
+/// limit allows, whatever this setting says. Turning it on additionally forces
+/// pages drawn taller than two screens into strips of at most two screens (and
+/// at most tallPageMaxStripHeight source rows), to keep memory low. Strips are
+/// never downscaled. See tallPageStripHeight.
+///
+/// On Android the strips come from the native region decoder, so the saving is
+/// cheap. iOS and desktop go through a full Dart decode (about 1.2 s per page)
+/// and desktops usually have memory to spare, so it is opt-in there.
+bool get splitTallImagesDefault =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
 @riverpod
 class SplitTallImages extends _$SplitTallImages
     with SharedPreferenceClientMixin<bool> {
   @override
-  bool? build() => initialize(DBKeys.splitTallImages);
+  bool? build() =>
+      initialize(DBKeys.splitTallImages, initial: splitTallImagesDefault);
 }

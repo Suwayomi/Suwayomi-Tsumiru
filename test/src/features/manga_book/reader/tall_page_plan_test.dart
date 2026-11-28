@@ -9,70 +9,97 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/widgets/reader_mode/infinity_continuous/tall_page_image.dart';
 
-TallPagePlan? _plan(
+int? _strip(
   Size source, {
   double displayWidth = 400,
   double viewportHeight = 800,
-  double devicePixelRatio = 2.5,
   int? textureLimit,
-}) => tallPagePlan(
+  bool cutToScreens = true,
+}) => tallPageStripHeight(
   source: source,
   displayWidth: displayWidth,
   viewportHeight: viewportHeight,
-  devicePixelRatio: devicePixelRatio,
   textureLimit: textureLimit,
+  cutToScreens: cutToScreens,
 );
 
 void main() {
-  group('tallPagePlan', () {
+  group('tallPageStripHeight with Split tall images on', () {
     test('keeps pages up to two screens whole', () {
       // 1000px wide drawn at 400dp: two 800dp screens = 4000 source px.
-      expect(_plan(const Size(1000, 4000)), isNull);
+      expect(_strip(const Size(1000, 4000)), isNull);
     });
 
     test('cuts longer pages into strips of at most two screens', () {
       // Eight strips are needed; 30000 / 8 = 3750 rather than 7 × 4000 + 2000.
-      final plan = _plan(const Size(1000, 30000))!;
-      expect(plan.stripHeight, 3750);
-      expect(plan.sampleSize, 1);
+      expect(_strip(const Size(1000, 30000)), 3750);
     });
 
     test('never leaves a strip shorter than one screen', () {
       // One 800dp screen is 2000 source px, two screens are 4000.
       for (var height = 4001; height <= 60000; height += 499) {
-        final plan = _plan(Size(1000, height.toDouble()))!;
-        final count = (height / plan.stripHeight).ceil();
-        final last = height - (count - 1) * plan.stripHeight;
-        expect(plan.stripHeight, lessThanOrEqualTo(4000), reason: '$height');
-        expect(plan.stripHeight, greaterThanOrEqualTo(2000), reason: '$height');
+        final strip = _strip(Size(1000, height.toDouble()))!;
+        final count = (height / strip).ceil();
+        final last = height - (count - 1) * strip;
+        expect(strip, lessThanOrEqualTo(4000), reason: '$height');
+        expect(strip, greaterThanOrEqualTo(2000), reason: '$height');
         expect(last, greaterThanOrEqualTo(2000), reason: '$height');
       }
       // Just over two screens: two strips of about one screen, not 4000 + 1.
-      expect(_plan(const Size(1000, 4001))!.stripHeight, 2001);
+      expect(_strip(const Size(1000, 4001)), 2001);
     });
 
     test('cuts even when the GPU has no texture limit', () {
-      expect(_plan(const Size(1000, 30000)), isNotNull);
+      expect(_strip(const Size(1000, 30000)), isNotNull);
     });
 
     test('never exceeds the texture limit', () {
-      final plan = _plan(const Size(1000, 30000), textureLimit: 2048)!;
-      expect(plan.stripHeight, 2000);
-      expect(_plan(const Size(1000, 3000), textureLimit: 2048), isNotNull);
+      expect(_strip(const Size(1000, 30000), textureLimit: 2048), 2000);
+      expect(_strip(const Size(1000, 3000), textureLimit: 2048), isNotNull);
     });
 
-    test('downsamples sources much wider than the drawn width', () {
-      // 400dp * 2.5 = 1000 device px; a 4000px source halves twice.
-      final plan = _plan(const Size(4000, 60000))!;
-      expect(plan.sampleSize, 4);
+    test('keeps wide sources at full resolution, capped per strip', () {
       // Capped at tallPageMaxStripHeight: 8 strips, 60000 / 8 = 7500.
-      expect(plan.stripHeight, lessThanOrEqualTo(tallPageMaxStripHeight));
-      expect(plan.stripHeight, 7500);
+      expect(_strip(const Size(4000, 60000)), 7500);
     });
 
     test('rejects degenerate sizes', () {
-      expect(_plan(Size.zero), isNull);
-      expect(_plan(const Size(1000, 30000), viewportHeight: 0), isNull);
+      expect(_strip(Size.zero), isNull);
+      expect(_strip(const Size(1000, 30000), viewportHeight: 0), isNull);
+    });
+  });
+
+  group('tallPageStripHeight with Split tall images off', () {
+    test('shows pages whole when the GPU has no texture limit', () {
+      expect(_strip(const Size(1000, 60000), cutToScreens: false), isNull);
+    });
+
+    test('shows pages under the texture limit whole', () {
+      expect(
+        _strip(
+          const Size(1000, 12000),
+          textureLimit: 16384,
+          cutToScreens: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('still cuts pages over the texture limit', () {
+      // Strips as tall as the limit allows, with no memory cap: two strips of
+      // 10000 rather than three under tallPageMaxStripHeight.
+      expect(
+        _strip(
+          const Size(1000, 20000),
+          textureLimit: 16384,
+          cutToScreens: false,
+        ),
+        10000,
+      );
+      expect(
+        _strip(const Size(1000, 5000), textureLimit: 4096, cutToScreens: false),
+        2500,
+      );
     });
   });
 

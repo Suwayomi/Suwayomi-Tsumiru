@@ -125,7 +125,6 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                         } else {
                             val top = call.argument<Int>("top") ?: -1
                             val height = call.argument<Int>("height") ?: 0
-                            val sampleSize = call.argument<Int>("sampleSize") ?: 1
                             val entry = stripDecoders.getOrPut(path) {
                                 Pair(
                                     requireNotNull(BitmapRegionDecoder.newInstance(path, false)),
@@ -134,14 +133,14 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                             }
                             entry.second.add(owner)
                             val decoder = entry.first
-                            // Mirrors tallPageMaxStripHeight on the Dart side.
-                            require(top >= 0 && height > 0 && height <= 8192 &&
-                                top.toLong() + height <= decoder.height &&
-                                sampleSize in 1..16 && (sampleSize and (sampleSize - 1)) == 0)
+                            // Strip height is decided in Dart (texture limit, or
+                            // two screens when Split tall images is on); only the
+                            // bounds are checked here.
+                            require(top >= 0 && height > 0 &&
+                                top.toLong() + height <= decoder.height)
                             val options = BitmapFactory.Options().apply {
                                 inPreferredConfig = Bitmap.Config.ARGB_8888
                                 inScaled = false
-                                inSampleSize = sampleSize
                             }
                             val bitmap = requireNotNull(decoder.decodeRegion(
                                 Rect(0, top, decoder.width, top + height), options

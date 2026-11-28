@@ -32,12 +32,19 @@ Future<ui.Size> tallPageIntrinsicSize(String path) async {
   }
 }
 
-/// How a tall page is cut: [stripHeight] is in source pixels and each strip is
-/// decoded at 1/[sampleSize] of the source resolution.
-typedef TallPagePlan = ({int stripHeight, int sampleSize});
-
-/// Upper bound on one strip, in source pixels (mirrored by the native guard).
+/// Memory cap on one strip, in source pixels, applied only when Split tall
+/// images is on.
+///
+/// "Two screens" is measured on screen, not in source pixels: for a typical
+/// page (source about as wide as the screen in device pixels) two screens are
+/// 4000-6000 source rows and this cap never applies. It only bites on sources
+/// much wider than the screen, e.g. a 4000 px wide page drawn 400 dp wide,
+/// where two screens would be 16000 rows (~256 MB RGBA per strip, more while
+/// Android copies it to Dart). Strips are never downscaled, so the cap is what
+/// keeps such pages within the memory budget the setting promises.
 const tallPageMaxStripHeight = 8192;
+
+/// Floor for two-screen strips, so a tiny viewport cannot produce slivers.
 const _minStripHeight = 512;
 
 /// Width the page is drawn at, in logical pixels.
@@ -58,21 +65,28 @@ double tallPageDisplayWidth({
       : crossAxisExtent;
 }
 
-/// Cut plan for a page, or null when it can be decoded whole.
+/// Strip height in source pixels for a page, or null when it is shown whole.
 ///
-/// A page is cut once it would be drawn taller than two viewports or taller
-/// than the GPU texture limit, so no decoded strip ever covers more than two
-/// screens. The page is split into the fewest strips that fit, all of the same
-/// height, so the last one is never a thin leftover: when two screens set the
-/// limit, every strip covers between one and two screens. Strips are
-/// downsampled by a power of two while the result stays at least as wide as
-/// the drawn width in device pixels.
-TallPagePlan? tallPagePlan({
+/// [textureLimit] is the GPU texture limit, or null when the GPU takes any
+/// height. [cutToScreens] is the Split tall images setting.
+///
+/// * Setting off: only correctness matters. A page over the texture limit is
+///   cut so every strip fits in one texture, using strips as tall as the limit
+///   allows (no memory cap). Without a limit, or under it, the page is shown
+///   whole.
+/// * Setting on: memory matters too. A page drawn taller than two viewports is
+///   cut so no strip covers more than two screens, still within the texture
+///   limit and within [tallPageMaxStripHeight].
+///
+/// In both cases strips keep the source resolution, and the page is split into
+/// the fewest strips that fit, all of the same height, so the last one is never
+/// a thin leftover.
+int? tallPageStripHeight({
   required ui.Size source,
   required double displayWidth,
   required double viewportHeight,
-  required double devicePixelRatio,
   required int? textureLimit,
+  required bool cutToScreens,
 }) {
   if (source.width <= 0 ||
       source.height <= 0 ||
@@ -80,24 +94,21 @@ TallPagePlan? tallPagePlan({
       viewportHeight <= 0) {
     return null;
   }
-  var sampleSize = 1;
-  final targetWidth = displayWidth * math.max(devicePixelRatio, 1);
-  while (source.width / (sampleSize * 2) >= targetWidth) {
-    sampleSize *= 2;
+  int maxStripHeight;
+  if (cutToScreens) {
+    maxStripHeight = (2 * viewportHeight * source.width / displayWidth)
+        .floor()
+        .clamp(_minStripHeight, tallPageMaxStripHeight);
+    if (textureLimit != null) {
+      maxStripHeight = math.min(maxStripHeight, textureLimit);
+    }
+  } else {
+    if (textureLimit == null) return null;
+    maxStripHeight = textureLimit;
   }
-  var maxStripHeight = (2 * viewportHeight * source.width / displayWidth)
-      .floor();
-  if (textureLimit != null) {
-    maxStripHeight = math.min(maxStripHeight, textureLimit);
-  }
-  maxStripHeight = maxStripHeight.clamp(
-    _minStripHeight,
-    tallPageMaxStripHeight,
-  );
   if (source.height <= maxStripHeight) return null;
   final stripCount = (source.height / maxStripHeight).ceil();
-  final stripHeight = (source.height / stripCount).ceil();
-  return (stripHeight: stripHeight, sampleSize: sampleSize);
+  return (source.height / stripCount).ceil();
 }
 
 class _StripPixels {
@@ -108,60 +119,38 @@ class _StripPixels {
   final int height;
 }
 
-/// Desktop/iOS (and Android decoder failure) path: one full decode, scaled
-/// down to the strip resolution before cutting so the kept strips stay small.
-List<_StripPixels> _cutStrips((String, int, int) request) {
-  final (path, stripHeight, sampleSize) = request;
+/// Desktop/iOS (and Android decoder failure) path: one full decode cut into
+/// strips at the source resolution.
+List<_StripPixels> _cutStrips((String, int) request) {
+  final (path, stripHeight) = request;
   final bytes = File(path).readAsBytesSync();
-  var decoded = img.decodeImage(normalizeAvifBytesSync(bytes));
+  final decoded = img.decodeImage(normalizeAvifBytesSync(bytes));
   if (decoded == null) throw StateError('Cannot decode page');
-  final sourceHeight = decoded.height;
-  if (sampleSize > 1) {
-    decoded = img.copyResize(
-      decoded,
-      width: math.max(1, (decoded.width / sampleSize).ceil()),
-      height: math.max(1, (decoded.height / sampleSize).ceil()),
-      interpolation: img.Interpolation.average,
-    );
-  }
-  final scale = decoded.height / sourceHeight;
-  final strips = <_StripPixels>[];
-  for (var y = 0; y < sourceHeight; y += stripHeight) {
-    final top = (y * scale).round();
-    final bottom = math.min(
-      ((y + stripHeight) * scale).round(),
-      decoded.height,
-    );
-    final height = math.max(1, bottom - top);
-    strips.add(
+  return [
+    for (var y = 0; y < decoded.height; y += stripHeight)
       _StripPixels(
         img
             .copyCrop(
               decoded,
               x: 0,
-              y: top,
+              y: y,
               width: decoded.width,
-              height: height,
+              height: math.min(stripHeight, decoded.height - y),
             )
             .getBytes(order: img.ChannelOrder.rgba),
         decoded.width,
-        height,
+        math.min(stripHeight, decoded.height - y),
       ),
-    );
-  }
-  return strips;
+  ];
 }
 
 class _TallPageSource {
-  _TallPageSource(this.path, this.cacheKey, this.size, TallPagePlan plan)
-    : stripHeight = plan.stripHeight,
-      sampleSize = plan.sampleSize;
+  _TallPageSource(this.path, this.cacheKey, this.size, this.stripHeight);
 
   final String path;
   final String cacheKey;
   final ui.Size size;
   final int stripHeight;
-  final int sampleSize;
   final String owner = '${_nextStripOwner++}';
   Future<List<_StripPixels>>? _fallback;
   final _decodedStrips = <int>{};
@@ -182,16 +171,14 @@ class _TallPageSource {
               'owner': owner,
               'top': index * stripHeight,
               'height': heightAt(index),
-              'sampleSize': sampleSize,
             });
         final pixels = _StripPixels(
           result!['rgba'] as Uint8List,
           result['width'] as int,
           result['height'] as int,
         );
-        // Region decoders round sampled edges either way; allow one pixel.
-        if ((pixels.width - size.width / sampleSize).abs() > 1 ||
-            (pixels.height - heightAt(index) / sampleSize).abs() > 1 ||
+        if (pixels.width != size.width ||
+            pixels.height != heightAt(index) ||
             pixels.rgba.length != pixels.width * pixels.height * 4) {
           throw StateError('Invalid strip dimensions');
         }
@@ -207,7 +194,6 @@ class _TallPageSource {
     final strips = await (_fallback ??= compute(_cutStrips, (
       path,
       stripHeight,
-      sampleSize,
     )));
     return strips[index];
   }
@@ -263,16 +249,10 @@ class _StripImageProvider extends ImageProvider<_StripImageProvider> {
       other is _StripImageProvider &&
       source.cacheKey == other.source.cacheKey &&
       source.stripHeight == other.source.stripHeight &&
-      source.sampleSize == other.source.sampleSize &&
       index == other.index;
 
   @override
-  int get hashCode => Object.hash(
-    source.cacheKey,
-    index,
-    source.stripHeight,
-    source.sampleSize,
-  );
+  int get hashCode => Object.hash(source.cacheKey, index, source.stripHeight);
 }
 
 class TallPageImage extends HookWidget {
@@ -281,6 +261,7 @@ class TallPageImage extends HookWidget {
     required this.cacheKey,
     required this.filePath,
     required this.limit,
+    required this.cutToScreens,
     required this.crossAxisExtent,
     required this.horizontal,
     required this.naturalSize,
@@ -294,6 +275,9 @@ class TallPageImage extends HookWidget {
 
   /// GPU texture limit, or null when the device has none worth cutting for.
   final int? limit;
+
+  /// Split tall images setting: also cut pages taller than two screens.
+  final bool cutToScreens;
   final double crossAxisExtent;
   final bool horizontal;
   final bool naturalSize;
@@ -317,20 +301,20 @@ class TallPageImage extends HookWidget {
             horizontal: horizontal,
             naturalSize: naturalSize,
           );
-    final plan = data == null
+    final stripHeight = data == null
         ? null
-        : tallPagePlan(
+        : tallPageStripHeight(
             source: data.size,
             displayWidth: width,
             viewportHeight: MediaQuery.sizeOf(context).height,
-            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
             textureLimit: limit,
+            cutToScreens: cutToScreens,
           );
     final source = useMemoized(
-      () => data == null || plan == null
+      () => data == null || stripHeight == null
           ? null
-          : _TallPageSource(data.path, cacheKey, data.size, plan),
-      [data?.path, plan?.stripHeight, plan?.sampleSize],
+          : _TallPageSource(data.path, cacheKey, data.size, stripHeight),
+      [data?.path, stripHeight],
     );
     useEffect(() => source?.dispose, [source]);
     final ready = useState(false);

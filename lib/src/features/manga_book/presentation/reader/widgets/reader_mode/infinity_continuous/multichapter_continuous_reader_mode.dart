@@ -571,14 +571,18 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       notifier.state = false;
       return () => notifier.state = false;
     }, const []);
-    // A null limit means the GPU takes any height; pages are still cut so a
-    // decoded strip never spans more than two screens.
+    // Pages over the texture limit are always cut; the Split tall images
+    // setting also cuts pages taller than two screens. A null limit means the
+    // GPU takes any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
+    final cutToScreens = ref
+        .watch(splitTallImagesProvider)
+        .ifNull(splitTallImagesDefault);
     final splitTallImages =
         !kIsWeb &&
-        ref.watch(splitTallImagesProvider).ifNull(true) &&
-        textureLimitState.hasValue;
+        textureLimitState.hasValue &&
+        (cutToScreens || textureLimit != null);
     final bool cropBorders = ref.watch(cropBordersWebtoonProvider).ifNull();
     final bool alwaysShowTransition = ref
         .watch(alwaysShowChapterTransitionProvider)
@@ -652,8 +656,11 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // Cache decoded aspect-derived extents before display so pages cannot resize on arrival.
     Future<void> decodeAndCacheHeight(String url, int gen) async {
       if (pageHeights.value.containsKey(url)) return;
-      if (!kIsWeb && ref.read(splitTallImagesProvider).ifNull(true)) {
-        final limit = await ref.read(textureLimitProvider.future);
+      final limit = kIsWeb ? null : await ref.read(textureLimitProvider.future);
+      final cutToScreens =
+          !kIsWeb &&
+          ref.read(splitTallImagesProvider).ifNull(splitTallImagesDefault);
+      if (cutToScreens || limit != null) {
         final size = await tallPageIntrinsicSize(
           await serverPageFilePath(ref, url),
         );
@@ -667,14 +674,14 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             : layout.columnWidth;
         // Same decision as TallPageImage, so strip pages reserve their extent
         // from the header alone instead of a full decode.
-        final plan = tallPagePlan(
+        final stripHeight = tallPageStripHeight(
           source: size,
           displayWidth: isHorizontal ? cross * size.width / size.height : cross,
           viewportHeight: MediaQuery.sizeOf(context).height,
-          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           textureLimit: limit,
+          cutToScreens: cutToScreens,
         );
-        if (plan != null) {
+        if (stripHeight != null) {
           if (prefetchGen.value == gen) {
             pageHeights.value[url] = isHorizontal
                 ? cross * size.width / size.height
@@ -1547,6 +1554,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           cacheKey: serverImageRequest(ref, loc.imageUrl).cacheKey,
           filePath: () => serverPageFilePath(ref, loc.imageUrl),
           limit: textureLimit,
+          cutToScreens: cutToScreens,
           crossAxisExtent: crossAxisExtent,
           horizontal: isHorizontal,
           naturalSize: pagesAtNaturalSize,

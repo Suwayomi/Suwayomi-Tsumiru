@@ -596,7 +596,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
                     if (!kIsWeb)
                       _BoolTile(
                         title: context.l10n.splitTallImages,
-                        value: ref.watch(splitTallImagesProvider).ifNull(true),
+                        value: ref
+                            .watch(splitTallImagesProvider)
+                            .ifNull(splitTallImagesDefault),
                         onChanged: ref
                             .read(splitTallImagesProvider.notifier)
                             .update,
