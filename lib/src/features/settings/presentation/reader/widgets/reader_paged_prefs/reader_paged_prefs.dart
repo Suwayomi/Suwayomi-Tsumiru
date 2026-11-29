@@ -6,6 +6,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
@@ -145,6 +146,25 @@ class TrueDualPageSpread extends _$TrueDualPageSpread
 /// and desktops usually have memory to spare, so it is opt-in there.
 bool get splitTallImagesDefault =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Settings save their default the first time they are read, so iOS and
+/// desktop installs that opened the reader before Split tall images became
+/// opt-in there still hold the old `true`. Drop it once, so the platform
+/// default applies; a value saved as `false` is the new default anyway.
+Future<void> migrateSplitTallImagesDefault(
+  SharedPreferences prefs, {
+  bool? isWeb,
+  TargetPlatform? platform,
+}) async {
+  const migratedKey = 'splitTallImagesDefaultOffMigrated';
+  if (prefs.getBool(migratedKey) == true) return;
+  final web = isWeb ?? kIsWeb;
+  final android = (platform ?? defaultTargetPlatform) == TargetPlatform.android;
+  if (!web && !android && prefs.getBool(DBKeys.splitTallImages.name) == true) {
+    await prefs.remove(DBKeys.splitTallImages.name);
+  }
+  await prefs.setBool(migratedKey, true);
+}
 
 @riverpod
 class SplitTallImages extends _$SplitTallImages
