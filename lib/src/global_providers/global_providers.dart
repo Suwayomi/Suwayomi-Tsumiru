@@ -97,7 +97,9 @@ Link _sessionLink(bool Function() isCurrentSession) => Link.function((
 
 final _legacyUserFieldsDetectionProvider =
     Provider.autoDispose<LegacyUserFieldsDetection>((ref) {
-      ref.watch(serverUrlProvider);
+      // The server, not the address it is reached through, decides its fields.
+      ref.watch(serverExternalUrlProvider);
+      ref.watch(serverLanUrlProvider);
       ref.watch(serverPortProvider);
       ref.watch(serverPortToggleProvider);
       return LegacyUserFieldsDetection();
@@ -124,13 +126,25 @@ GraphQLClient graphQlClient(Ref ref) {
 
   final customHeaders = ref.watch(customHttpHeadersProvider).value ?? const {};
 
-  Link link = HttpLink(
+  // Switching between the LAN and external address of the same server must
+  // not rebuild this client: every provider using it would refetch, and the
+  // screens would fall back to loading. Requests read the active address when
+  // they are sent instead; only a change of configured addresses rebuilds.
+  ref.watch(serverExternalUrlProvider);
+  ref.watch(serverLanUrlProvider);
+  final port = ref.watch(serverPortProvider);
+  final addPort = ref.watch(serverPortToggleProvider).ifNull();
+  Uri activeEndpoint() => Uri.parse(
     Endpoints.baseApi(
-      baseUrl: ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: ref.watch(serverPortProvider),
-      addPort: ref.watch(serverPortToggleProvider).ifNull(),
+      baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+      port: port,
+      addPort: addPort,
       isGraphQl: true,
     ),
+  );
+
+  Link link = HttpLink(
+    activeEndpoint().toString(),
     followRedirects: true,
     httpResponseDecoder: tsumiruHttpResponseDecoder,
     defaultHeaders: applyCustomHeaders({
@@ -141,6 +155,7 @@ GraphQLClient graphQlClient(Ref ref) {
       retries: retryCount,
       retryDelay: Duration(milliseconds: retryDelayMs),
       isCurrentSession: isCurrentSession,
+      resolveUrl: (_) => ref.mounted ? activeEndpoint() : null,
       retryHeaders: authType != AuthType.uiLogin
           ? null
           : (headers) async {
@@ -172,14 +187,7 @@ GraphQLClient graphQlClient(Ref ref) {
           // the offline fallback and the unreachable banner, not the probe's.
           return null;
         }
-        return Uri.parse(
-          Endpoints.baseApi(
-            baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-            port: ref.read(serverPortProvider),
-            addPort: ref.read(serverPortToggleProvider).ifNull(),
-            isGraphQl: true,
-          ),
-        );
+        return activeEndpoint();
       },
     ),
   );

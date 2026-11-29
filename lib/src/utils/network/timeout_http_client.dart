@@ -21,6 +21,7 @@ class TimeoutHttpClient extends http.BaseClient {
     this.onConnectionFailure,
     this.isCurrentSession,
     this.retryHeaders,
+    this.resolveUrl,
     http.Client? inner,
   }) : _inner = inner ?? createFastConnectClient(kConnectionEstablishTimeout);
 
@@ -37,6 +38,10 @@ class TimeoutHttpClient extends http.BaseClient {
   final Future<Map<String, String>> Function(Map<String, String> headers)?
   retryHeaders;
 
+  /// The address each request is first sent to, read when it is sent rather
+  /// than when the client was built; null keeps the request's own URL.
+  final Uri? Function(http.BaseRequest request)? resolveUrl;
+
   final http.Client _inner;
 
   void _checkSession() {
@@ -46,7 +51,8 @@ class TimeoutHttpClient extends http.BaseClient {
   }
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+  Future<http.StreamedResponse> send(http.BaseRequest original) async {
+    final request = _atResolvedUrl(original);
     if (request is http.MultipartRequest &&
         request.url.path.endsWith('/api/graphql') &&
         (request.headers['authorization']?.startsWith('Basic ') ?? false)) {
@@ -153,6 +159,22 @@ class TimeoutHttpClient extends http.BaseClient {
   void close() {
     _inner.close();
     super.close();
+  }
+
+  /// Moves a not-yet-sent request to the resolved address; uploads keep
+  /// their unread file streams, which only become single-use once sent.
+  http.BaseRequest _atResolvedUrl(http.BaseRequest original) {
+    final url = resolveUrl?.call(original);
+    if (url == null || url == original.url) return original;
+    if (original is http.MultipartRequest) {
+      return http.MultipartRequest(original.method, url)
+        ..headers.addAll(original.headers)
+        ..fields.addAll(original.fields)
+        ..files.addAll(original.files)
+        ..followRedirects = original.followRedirects
+        ..persistentConnection = original.persistentConnection;
+    }
+    return _cloneRequest(original, url: url) ?? original;
   }
 
   http.BaseRequest? _cloneRequest(http.BaseRequest original, {Uri? url}) {
