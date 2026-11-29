@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import 'library_snapshot_store_stub.dart'
     if (dart.library.io) 'library_snapshot_store_io.dart'
@@ -24,6 +25,21 @@ abstract class LibrarySnapshotStore {
 
   /// Coalesces bursts of library refreshes into one background write.
   void scheduleWrite(String scope, List<MangaDto> mangas);
+
+  /// Deletes the saved list: it holds titles of the account that just left.
+  Future<void> clear();
+}
+
+/// Equal except for `age` and `chaptersAge`, which the server recomputes on
+/// every request; comparing them would rewrite the snapshot on every refresh.
+bool sameLibrarySnapshot(List<MangaDto> a, List<MangaDto> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (b[i].copyWith(age: a[i].age, chaptersAge: a[i].chaptersAge) != a[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// Null where the platform has no file storage (web).

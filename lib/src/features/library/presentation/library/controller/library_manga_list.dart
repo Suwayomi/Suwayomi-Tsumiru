@@ -6,7 +6,8 @@
 
 import 'dart:async';
 
-import 'package:hooks_riverpod/hooks_riverpod.dart' show Provider;
+import 'package:hooks_riverpod/hooks_riverpod.dart'
+    show Notifier, NotifierProvider, Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../features/offline/data/offline_cover_warmer.dart';
@@ -35,18 +36,15 @@ class LibraryStartupHandoff {
   LibraryStartupHandoff({DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
-  /// Older fetches are dropped rather than published over newer state.
+  /// An answer this old is dropped rather than published over newer state.
+  /// Counted from the answer, not the request, so a slow server is not
+  /// asked a second time.
   static const maxAge = Duration(seconds: 60);
 
   final DateTime Function() _now;
   bool _claimed = false;
-  ({
-    Object source,
-    Future<LibraryFetch> future,
-    int fetchGen,
-    DateTime startedAt,
-  })?
-  _offered;
+  ({Object source, Future<LibraryFetch> future, int fetchGen})? _offered;
+  DateTime? _answeredAt;
 
   /// True once per session: only the first library build may show a snapshot.
   bool claimColdStart() {
@@ -55,24 +53,25 @@ class LibraryStartupHandoff {
     return true;
   }
 
-  void offer(Object source, Future<LibraryFetch> future, int fetchGen) =>
-      _offered = (
-        source: source,
-        future: future,
-        fetchGen: fetchGen,
-        startedAt: _now(),
-      );
+  void offer(Object source, Future<LibraryFetch> future, int fetchGen) {
+    _offered = (source: source, future: future, fetchGen: fetchGen);
+    _answeredAt = null;
+    future.then((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (isOffered(future)) _answeredAt = _now();
+    });
+  }
 
   bool isOffered(Future<LibraryFetch> future) =>
       identical(_offered?.future, future);
 
-  /// The offered fetch when it came from the same [source] and is recent.
+  /// The offered fetch when it came from the same [source] and is still
+  /// running or answered recently.
   ({Future<LibraryFetch> future, int fetchGen})? take(Object source) {
     final offered = _offered;
     _offered = null;
     if (offered == null ||
         offered.source != source ||
-        _now().difference(offered.startedAt) > maxAge) {
+        (_answeredAt != null && _now().difference(_answeredAt!) > maxAge)) {
       return null;
     }
     return (future: offered.future, fetchGen: offered.fetchGen);
@@ -80,6 +79,20 @@ class LibraryStartupHandoff {
 
   void discard() => _offered = null;
 }
+
+/// True while the library on screen is the cold-start snapshot and the server
+/// has not answered yet, so the screen can show it is refreshing.
+class LibraryShowsSnapshot extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) {
+    if (state != value) state = value;
+  }
+}
+
+final libraryShowsSnapshotProvider =
+    NotifierProvider<LibraryShowsSnapshot, bool>(LibraryShowsSnapshot.new);
 
 /// One per session container, so a new account starts without a claim.
 final libraryStartupHandoffProvider = Provider<LibraryStartupHandoff>(
@@ -115,6 +128,13 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
   final snapshots = ref.read(librarySnapshotStoreProvider);
   final handoff = ref.read(libraryStartupHandoffProvider);
+  final showsSnapshot = ref.read(libraryShowsSnapshotProvider.notifier);
+  // Deferred: providers may not change others while they build.
+  void markSnapshot(bool value) => Future(() {
+    try {
+      showsSnapshot.set(value);
+    } catch (_) {}
+  });
   final scope = librarySnapshotScope(ref);
   // Capture generation before fetching to order this response against progress push acknowledgements.
   var fetchGen = sync?.syncGeneration ?? 0;
@@ -139,7 +159,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       onReachability: (reachable) {
         Future(() {
           try {
-            if (current()) {
+            // A fetch handed to a later build still reports for this session.
+            if (sessionCurrent()) {
               reachability.set(!reachable, reason: 'library-fetch');
             }
           } catch (_) {}
@@ -185,6 +206,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
           '[${DateTime.now().toIso8601String()}] library-list: '
           'source=snapshot manga=${snapshot.length}\n',
         );
+        markSnapshot(true);
         return snapshot;
       }
       started = future;
@@ -203,6 +225,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
         'offlineFirst=$offlineFirst error=${e.runtimeType}: $e\n',
       ),
     );
+    markSnapshot(false);
     rethrow;
   }
   if (!current()) return null;
@@ -222,5 +245,6 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     // Warm covers even for unopened series so they remain available offline.
     unawaited(coverWarmer.warmLibraryCovers(list));
   }
+  markSnapshot(false);
   return list;
 }

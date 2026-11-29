@@ -51,11 +51,22 @@ class FileLibrarySnapshotStore implements LibrarySnapshotStore {
     if (_pending == null &&
         written != null &&
         written.scope == scope &&
-        listEquals(written.mangas, mangas)) {
+        sameLibrarySnapshot(written.mangas, mangas)) {
       return;
     }
     _pending = (scope: scope, mangas: mangas);
     _writing ??= _drain();
+  }
+
+  @override
+  Future<void> clear() async {
+    _pending = null;
+    await _writing;
+    _written = null;
+    try {
+      final file = await _file();
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   /// Completes once every scheduled list has been written.

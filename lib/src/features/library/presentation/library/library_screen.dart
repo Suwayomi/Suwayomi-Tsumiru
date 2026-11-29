@@ -211,9 +211,25 @@ class LibraryScreen extends HookConsumerWidget {
       lastRunning.value = running;
     });
 
-    return groupType == LibraryGroup.byDefault
+    final screen = groupType == LibraryGroup.byDefault
         ? _DefaultLibraryScreen(categoryId: categoryId)
         : _GroupedLibraryScreen(groupType: groupType);
+    // The cold-start snapshot is last session's list: say it is refreshing.
+    if (!ref.watch(libraryShowsSnapshotProvider)) return screen;
+    return Stack(
+      children: [
+        screen,
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        ),
+      ],
+    );
   }
 }
 

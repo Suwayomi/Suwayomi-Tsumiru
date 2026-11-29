@@ -82,6 +82,10 @@ class _Snapshots implements LibrarySnapshotStore {
   @override
   void scheduleWrite(String scope, List<MangaDto> mangas) =>
       writes.add((scope, mangas));
+
+  int clears = 0;
+  @override
+  Future<void> clear() async => clears++;
 }
 
 class _Sync extends Fake implements OfflineSync {
@@ -168,6 +172,25 @@ void main() {
       await store.idle();
       expect(file.lastModifiedSync().isAfter(DateTime(2000)), isTrue);
     });
+
+    test('ages the server recomputes on every request do not count', () async {
+      final aged = _manga(1).copyWith(age: '99', chaptersAge: '99');
+      expect(sameLibrarySnapshot([_manga(1)], [aged]), isTrue);
+      expect(
+        sameLibrarySnapshot([_manga(1)], [_manga(1, 'Renamed')]),
+        isFalse,
+      );
+      expect(sameLibrarySnapshot([_manga(1)], [_manga(1), _manga(2)]), isFalse);
+    });
+
+    test('clear deletes the saved list', () async {
+      final file = File('${dir.path}/library_snapshot.json');
+      final store = FileLibrarySnapshotStore(() async => file);
+      store.scheduleWrite('s', [_manga(1)]);
+      await store.clear();
+      expect(file.existsSync(), isFalse);
+      expect(await store.read('s'), isNull);
+    });
   });
 
   group('library list at cold start', () {
@@ -213,6 +236,8 @@ void main() {
         (await container.read(libraryMangaListProvider.future))?.single.title,
         'Old 1',
       );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(libraryShowsSnapshotProvider), isTrue);
       expect(library.calls, 1, reason: 'the server is asked before the read');
       expect(sync.synced, isEmpty, reason: 'snapshots are never mirrored');
 
@@ -221,6 +246,8 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       final fresh = await container.read(libraryMangaListProvider.future);
       expect(fresh?.map((m) => m.title), ['New 1', 'New 2']);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(libraryShowsSnapshotProvider), isFalse);
       expect(library.calls, 1, reason: 'the rebuild reuses the cold-start fetch');
       // Mirroring may wait for the list to paint, so allow it a moment.
       for (var i = 0; i < 40 && sync.synced.length < 2; i++) {
@@ -268,7 +295,7 @@ void main() {
   });
 
   group('startup handoff', () {
-    test('hands an offered fetch only to the same source, once, while fresh', () {
+    test('hands an offered fetch only to the same source, once, while fresh', () async {
       var now = DateTime(2026);
       final handoff = LibraryStartupHandoff(now: () => now);
       final source = Object();
@@ -284,8 +311,18 @@ void main() {
       expect(handoff.take(source), isNull, reason: 'taken once');
 
       handoff.offer(source, future, 3);
+      await Future<void>.delayed(Duration.zero);
       now = now.add(LibraryStartupHandoff.maxAge + const Duration(seconds: 1));
-      expect(handoff.take(source), isNull, reason: 'too old to publish');
+      expect(handoff.take(source), isNull, reason: 'answered too long ago');
+    });
+
+    test('a slow fetch still running is handed over, however long', () {
+      var now = DateTime(2026);
+      final handoff = LibraryStartupHandoff(now: () => now);
+      final source = Object();
+      handoff.offer(source, Completer<LibraryFetch>().future, 1);
+      now = now.add(LibraryStartupHandoff.maxAge * 3);
+      expect(handoff.take(source)?.fetchGen, 1);
     });
   });
 }
