@@ -564,6 +564,13 @@ extractNewUpdatesFromPage(
   return (items: nodes.toList(), boundaryFound: false);
 }
 
+/// A client change only restarts a list that has nothing to lose: no rows yet, or a failed load.
+@visibleForTesting
+bool updatesNeedFirstPageRetry({
+  required bool hasPages,
+  required bool hasError,
+}) => hasError || !hasPages;
+
 class UpdatesScreen extends HookConsumerWidget {
   const UpdatesScreen({super.key});
 
@@ -630,6 +637,24 @@ class UpdatesScreen extends HookConsumerWidget {
       selectionAnchor.value = null;
       controller.refresh();
     }, []);
+    // An endpoint switch replaces the client; a first page still pending on
+    // the old one would wait out its timeouts, so ask the new client instead.
+    final previousRepository = usePrevious(updatesRepository);
+    useEffect(() {
+      if (previousRepository == null ||
+          identical(previousRepository, updatesRepository) ||
+          !updatesNeedFirstPageRetry(
+            hasPages: controller.pages?.isNotEmpty ?? false,
+            hasError: controller.value.error != null,
+          )) {
+        return null;
+      }
+      // Effects run during build, when notifying the list is forbidden.
+      Future.microtask(() {
+        if (screenContext.mounted) resetList();
+      });
+      return null;
+    }, [updatesRepository]);
     // Custom covers arrive through meta the cached rows were fetched without.
     final coverRevision = ref.watch(customCoverRevisionProvider);
     final isCoverRevisionMount = useRef(true);

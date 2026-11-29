@@ -50,6 +50,18 @@ Fragment$ChapterWithMangaDto _chapter(int id) => Fragment$ChapterWithMangaDto(
 );
 
 void main() {
+  group('updatesNeedFirstPageRetry', () {
+    test('restarts a list that is still waiting for its first page', () {
+      expect(updatesNeedFirstPageRetry(hasPages: false, hasError: false), isTrue);
+    });
+    test('restarts a list whose load failed', () {
+      expect(updatesNeedFirstPageRetry(hasPages: true, hasError: true), isTrue);
+    });
+    test('keeps loaded rows and scroll position', () {
+      expect(updatesNeedFirstPageRetry(hasPages: true, hasError: false), isFalse);
+    });
+  });
+
   group('extractNewUpdatesFromPage', () {
     test(
       'boundary in the middle — returns items before it, boundaryFound=true',
