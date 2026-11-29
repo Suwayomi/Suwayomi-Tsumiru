@@ -157,13 +157,13 @@ Link _perfLink(String Function() endpointLabel) =>
       void report(String result) {
         if (reported) return;
         reported = true;
-        PerfTimeline.record('gql', {
+        PerfTimeline.recordRequest({
           'op': op,
           'ep': endpoint,
           'start': startedAt,
           'ms': PerfTimeline.elapsedMs - startedAt,
           'result': result,
-        });
+        }, ok: !result.startsWith('error'));
       }
 
       return forward!(request)

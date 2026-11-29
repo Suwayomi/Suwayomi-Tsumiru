@@ -76,7 +76,11 @@ final Map<String, _Metric> _metrics = {
   },
   'endpoint refresh skipped (in-flight)': (e) =>
       _all(e, 'endpoint-skip').length,
-  'gql failed time before content (ms)': (e) {
+  // Detail lines exist only in TSUMIRU_PERF_VERBOSE builds; otherwise the
+  // 90 s gql-summary line carries the totals.
+  'gql failed time (ms; verbose: before content)': (e) {
+    final summary = _first(e, 'gql-summary');
+    if (_all(e, 'gql').isEmpty) return summary?.n('failedMs');
     final content = _first(e, 'library-content-frame')?.t;
     return _all(e, 'gql')
         .where(
@@ -86,13 +90,22 @@ final Map<String, _Metric> _metrics = {
         )
         .fold<int>(0, (sum, x) => sum + (x.n('ms') ?? 0));
   },
-  'gql requests (first 90 s)': (e) => _all(e, 'gql').length,
-  'gql bytes (first 90 s, KB)': (e) =>
-      _all(e, 'gql-body').fold<int>(0, (sum, x) => sum + (x.n('bytes') ?? 0)) ~/
-      1024,
+  'gql requests (first 90 s)': (e) => _all(e, 'gql').isEmpty
+      ? _first(e, 'gql-summary')?.n('requests')
+      : _all(e, 'gql').length,
+  'gql bytes (first 90 s, KB)': (e) {
+    final bytes = _all(e, 'gql-body').isEmpty
+        ? _first(e, 'gql-summary')?.n('bytes')
+        : _all(
+            e,
+            'gql-body',
+          ).fold<int>(0, (sum, x) => sum + (x.n('bytes') ?? 0));
+    return bytes == null ? null : bytes ~/ 1024;
+  },
   'gql max decode on UI isolate (ms)': (e) {
     final all = _all(e, 'gql-body').map((x) => x.n('decodeMs')).nonNulls;
-    return all.isEmpty ? null : all.reduce((a, b) => a > b ? a : b);
+    if (all.isEmpty) return _first(e, 'gql-summary')?.n('maxDecodeMs');
+    return all.reduce((a, b) => a > b ? a : b);
   },
   'library sync after fetch (ms)': (e) =>
       _first(e, 'library-sync-done')?.n('ms'),

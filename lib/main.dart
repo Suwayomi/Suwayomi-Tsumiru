@@ -522,6 +522,12 @@ Future<void> _startApp() async {
     _logBoot('first frame');
     PerfTimeline.record('first-frame');
   });
+  // Buffered timing lines reach the crash log before the app may be killed.
+  // The binding keeps the listener registered for the app's lifetime.
+  AppLifecycleListener(
+    onPause: PerfTimeline.flush,
+    onHide: PerfTimeline.flush,
+  );
 }
 
 ProviderContainer _createSessionContainer(
