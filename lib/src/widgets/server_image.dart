@@ -30,6 +30,7 @@ import '../utils/hooks/debounced_hook.dart';
 import '../utils/misc/app_utils.dart';
 import '../utils/motion/reduce_motion.dart';
 import '../utils/network/server_file_url.dart';
+import '../utils/network/server_image_cache_url.dart';
 import '../utils/texture_limit.dart';
 import 'cover_cache/cover_cache.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -358,7 +359,14 @@ class ServerImage extends HookConsumerWidget {
 
     // External covers cache under their own URL and carry no server credentials.
     final serverCacheKey = accountImageCacheKey(
-      baseApi,
+      serverImageCacheUrl(
+        path: imageUrl,
+        activeBaseUrl: serverUrl,
+        stableBaseUrl: ref.watch(serverExternalUrlProvider),
+        port: serverPort,
+        addPort: serverAddPort,
+        appendApiToUrl: appendApiToUrl,
+      ),
       authType: authType,
       store: ref.read(authCredentialsStoreProvider.notifier),
       credentials: credentials,
@@ -768,7 +776,14 @@ serverImageRequest(
   headers = withUiLoginImageAuth(headers, uiToken);
   final fetchUrl = uiLoginImageUrl(rawUrl, uiToken);
   final cacheKey = accountImageCacheKey(
-    rawUrl,
+    serverImageCacheUrl(
+      path: imageUrl,
+      activeBaseUrl: serverUrl,
+      stableBaseUrl: ref.read(serverExternalUrlProvider),
+      port: serverPort,
+      addPort: serverAddPort,
+      appendApiToUrl: appendApiToUrl,
+    ),
     authType: authType,
     store: ref.read(authCredentialsStoreProvider.notifier),
     credentials: creds,

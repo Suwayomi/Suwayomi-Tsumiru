@@ -14,6 +14,7 @@ import '../../../../constants/app_distribution.dart';
 import '../../../../constants/endpoints.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/server_file_url.dart';
+import '../../../../utils/network/server_image_cache_url.dart';
 import '../../../../widgets/cover_cache/cover_cache_key.dart';
 import '../../../../widgets/cover_cache/cover_cache_manager_stub.dart'
     if (dart.library.io) '../../../../widgets/cover_cache/cover_cache_manager_io.dart';
@@ -441,9 +442,11 @@ mutation NotifEnqueue($ids: [Int!]!) {
   String? _coverCacheKey(String cover, String? coverVersion) {
     final keyEndpoint = cacheEndpoint;
     if (keyEndpoint == null) return null;
-    final url = serverFileUrl(
+    // The app keys server images by its external address, whichever one it fetched from.
+    final url = serverImageCacheUrl(
       path: cover,
-      baseUrl: keyEndpoint.baseUrl,
+      activeBaseUrl: keyEndpoint.baseUrl,
+      stableBaseUrl: keyEndpoint.externalUrl,
       port: keyEndpoint.port,
       addPort: keyEndpoint.addPort,
       appendApiToUrl: false,
