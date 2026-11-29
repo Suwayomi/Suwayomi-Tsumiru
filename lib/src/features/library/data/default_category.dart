@@ -68,3 +68,15 @@ final settledDefaultCategoryIdProvider = Provider<int?>((ref) {
   final value = ref.watch(defaultCategoryIdProvider);
   return value.isLoading || value.hasError ? null : value.value;
 });
+
+/// The id to split the library by: the resolved one, or the last known one
+/// while the lookup runs. Equal ids do not notify, so a lookup confirming the
+/// remembered id rebuilds nothing.
+final libraryDefaultCategoryIdProvider = Provider<AsyncValue<int?>>((ref) {
+  final lookup = ref.watch(defaultCategoryIdProvider);
+  if (lookup.hasValue) return AsyncData(lookup.value);
+  if (lookup.isLoading) {
+    return AsyncData(ref.watch(lastKnownDefaultCategoryIdProvider));
+  }
+  return lookup;
+});
