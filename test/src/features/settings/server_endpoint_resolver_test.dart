@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -115,6 +116,23 @@ void main() {
         },
       );
       expect(probed, lan);
+    });
+  });
+
+  group('lanMayBeReachable', () {
+    test('cellular alone cannot reach a LAN address', () {
+      expect(lanMayBeReachable([ConnectivityResult.mobile]), isFalse);
+      expect(lanMayBeReachable([ConnectivityResult.none]), isFalse);
+    });
+
+    test('Wi-Fi, Ethernet, a VPN or an unknown state keep the probe', () {
+      expect(lanMayBeReachable([ConnectivityResult.wifi]), isTrue);
+      expect(lanMayBeReachable([ConnectivityResult.ethernet]), isTrue);
+      expect(
+        lanMayBeReachable([ConnectivityResult.mobile, ConnectivityResult.vpn]),
+        isTrue,
+      );
+      expect(lanMayBeReachable(const []), isTrue);
     });
   });
 }

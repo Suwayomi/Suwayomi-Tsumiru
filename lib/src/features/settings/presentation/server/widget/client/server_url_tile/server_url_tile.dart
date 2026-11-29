@@ -243,6 +243,28 @@ bool lanProbeConfirmsServer({
       false;
 }
 
+/// False only when every network is cellular (or there is none): a private
+/// LAN address cannot answer then, and probing it waits out the timeout
+/// (2 s on a phone away from home). A VPN, such as Tailscale, or any other
+/// local transport keeps the probe; an unknown state probes too.
+@visibleForTesting
+bool lanMayBeReachable(List<ConnectivityResult> networks) =>
+    networks.isEmpty ||
+    networks.any(
+      (network) =>
+          network != ConnectivityResult.mobile &&
+          network != ConnectivityResult.none,
+    );
+
+Future<List<ConnectivityResult>> _currentNetworks() async {
+  try {
+    return await Connectivity().checkConnectivity();
+  } catch (_) {
+    // Missing plugins or D-Bus leave the state unknown, which keeps the probe.
+    return const [];
+  }
+}
+
 /// Handles asynchronous connectivity failures, including missing D-Bus in sandboxed Linux.
 @visibleForTesting
 StreamSubscription<List<ConnectivityResult>> listenToConnectivity(
@@ -321,6 +343,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         externalUrl: external,
         lanUrl: lan,
         isReachable: (url) async {
+          // On cellular alone the probe can only wait out its timeout.
+          if (!lanMayBeReachable(await _currentNetworks())) {
+            return lanReachable = false;
+          }
           probe.start();
           lanReachable = await serverUrlIsReachable(
             url,
