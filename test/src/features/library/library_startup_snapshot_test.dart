@@ -222,6 +222,10 @@ void main() {
       final fresh = await container.read(libraryMangaListProvider.future);
       expect(fresh?.map((m) => m.title), ['New 1', 'New 2']);
       expect(library.calls, 1, reason: 'the rebuild reuses the cold-start fetch');
+      // Mirroring may wait for the list to paint, so allow it a moment.
+      for (var i = 0; i < 40 && sync.synced.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       expect(sync.synced, [1, 2]);
       expect(snapshots.writes.single.$2.length, 2);
       expect(snapshots.writes.single.$1, contains('https://suwayomi.example'));
