@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -63,8 +65,9 @@ class AccountActions {
       await store.clearSimpleLoginCookie();
       await store.clearBasicCredentials();
       ref.read(needsReauthProvider.notifier).set(false);
-      // The library snapshot holds the signed-out account's titles.
-      await ref.read(librarySnapshotStoreProvider)?.clear();
+      // The library snapshot holds the signed-out account's titles; its scope
+      // already hides it from the next account, so deletion runs alongside.
+      unawaited(ref.read(librarySnapshotStoreProvider)?.clear());
     }, expectedEpoch: store.serverEpoch);
   }
 
