@@ -112,26 +112,38 @@ class _MouseWheelSpeedState extends State<MouseWheelSpeed>
     return false;
   }
 
-  /// Match Scrollable axis modifiers (scrollable.dart:933-951); do not flip trackpad axes.
-  double _axisDelta(PointerScrollEvent event) {
+  /// Match Scrollable axis modifiers (scrollable.dart:933-951); plain vertical wheel on horizontal strips follows reading order, trackpads unchanged.
+  ({double delta, bool reverse}) _scrollInput(PointerScrollEvent event) {
     final pressed = HardwareKeyboard.instance.logicalKeysPressed;
     final flipAxes =
         pressed.any(
           (_behavior ?? const ScrollBehavior()).pointerAxisModifiers.contains,
         ) &&
         event.kind == PointerDeviceKind.mouse;
+    if (widget.axis == Axis.horizontal && !flipAxes) {
+      final dx = event.scrollDelta.dx;
+      final dy = event.scrollDelta.dy;
+      if (dx != 0 && dx.abs() >= dy.abs()) {
+        return (delta: dx, reverse: widget.reverse);
+      }
+      return (delta: dy, reverse: false);
+    }
     final axis = flipAxes ? flipAxis(widget.axis) : widget.axis;
-    return axis == Axis.horizontal
-        ? event.scrollDelta.dx
-        : event.scrollDelta.dy;
+    return (
+      delta: axis == Axis.horizontal
+          ? event.scrollDelta.dx
+          : event.scrollDelta.dy,
+      reverse: widget.reverse,
+    );
   }
 
   double? _targetFor(ScrollPosition position, PointerScrollEvent event) {
+    final input = _scrollInput(event);
     return wheelScrollTarget(
       pixels: position.pixels,
       pendingTarget: identical(_pendingOn, position) ? _pendingTarget : null,
-      rawDelta: _axisDelta(event),
-      reverse: widget.reverse,
+      rawDelta: input.delta,
+      reverse: input.reverse,
       speed: widget.speed,
       minExtent: position.minScrollExtent,
       maxExtent: position.maxScrollExtent,

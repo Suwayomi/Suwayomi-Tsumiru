@@ -23,7 +23,6 @@ import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../../utils/texture_limit.dart';
 import '../../../../../../../widgets/server_image.dart';
 import '../../../../../../../widgets/zoom/scroll_offset_to_scroll_controller.dart';
@@ -1495,15 +1494,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final mouseScrollSpeed =
         ref.watch(readerMouseScrollSpeedKeyProvider) ??
         DBKeys.readerMouseScrollSpeed.initial;
-    final wheelAware = isKeyboardRuntime
-        ? MouseWheelSpeed(
-            speed: mouseScrollSpeed,
-            axis: scrollDirection,
-            reverse: reverse,
-            positionOf: () => scrollOffsetController.position,
-            child: edgeAwareList,
-          )
-        : edgeAwareList;
+    final wheelAware = MouseWheelSpeed(
+      speed: mouseScrollSpeed,
+      axis: scrollDirection,
+      reverse: reverse,
+      positionOf: () => scrollOffsetController.position,
+      child: edgeAwareList,
+    );
 
     // Pointer-down is the last moment the fling is still live before the drag
     // cancels it, so the arrest decision is snapshotted here.
