@@ -22,6 +22,7 @@ import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.d
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
+import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -232,6 +233,31 @@ void main() {
         isNot(first.notificationSessionId),
       );
       expect(controller.acceptsNotification(payload), isFalse);
+    },
+  );
+
+  test(
+    'the detection key survives a launch and a switch to the LAN address',
+    () async {
+      await prefs.setString(DBKeys.serverExternalUrl.name, 'https://server.test');
+      await prefs.setString(DBKeys.serverLanUrl.name, 'http://192.168.1.10:4567');
+      final controller = container.read(notificationsControllerProvider);
+      await controller.sync();
+      final store = NotificationStateStore(prefs);
+      final first = store.readConfig()!;
+
+      // A launch bumps the background identity epoch, then the LAN is picked.
+      final controls = CatchupStateStore(prefs);
+      await controls.setIdentityAuthorized(false);
+      await controls.setIdentityAuthorized(true);
+      await prefs.setString(DBKeys.serverUrl.name, 'http://192.168.1.10:4567');
+      container.invalidate(serverUrlProvider);
+      await controller.sync();
+      final second = store.readConfig()!;
+
+      expect(second.sessionFingerprint, isNot(first.sessionFingerprint));
+      expect(second.detectionKey, isNotNull);
+      expect(second.detectionKey, first.detectionKey);
     },
   );
 

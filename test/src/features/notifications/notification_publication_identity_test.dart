@@ -147,7 +147,7 @@ void main() {
     await store.writeTokenRecord(_token('A'));
     if (!seed) {
       await store.writeWatermark(
-        _config('A').sessionFingerprint!,
+        _config('A'),
         const NewChapterWatermark(fetchedAt: 100),
       );
     }
@@ -159,7 +159,7 @@ void main() {
     await store.writeConfig(_config('B'));
     await store.writeTokenRecord(_token('B'));
     await store.writeWatermark(
-      _config('B').sessionFingerprint!,
+      _config('B'),
       const NewChapterWatermark(fetchedAt: 999),
     );
     await store.writeOutbox(
@@ -193,7 +193,7 @@ void main() {
         final current = await NotificationStateStore.open();
         expect(notifier.titles, isEmpty, reason: stage);
         expect(
-          current.readWatermark(_config('B').sessionFingerprint!).fetchedAt,
+          current.readWatermark(_config('B')).fetchedAt,
           999,
           reason: stage,
         );
@@ -225,7 +225,7 @@ void main() {
       final current = await NotificationStateStore.open();
       expect(notifier.titles, ['A private title']);
       expect(
-        current.readWatermark(_config('B').sessionFingerprint!).fetchedAt,
+        current.readWatermark(_config('B')).fetchedAt,
         999,
       );
       expect(current.readOutbox()!.matchesConfig(_config('B')), isTrue);

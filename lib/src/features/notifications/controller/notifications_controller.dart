@@ -14,6 +14,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
+import '../../account/domain/server_account_origin.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/jwt_utils.dart';
@@ -25,6 +26,7 @@ import '../../offline/data/offline_server_identity_repository.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
+import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/background/notification_background_client.dart';
 import '../data/background/notification_background_entry.dart';
 import '../data/local_notification_service.dart';
@@ -51,6 +53,23 @@ class NotificationsController {
     externalUrl:
         _ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial,
   );
+
+  /// The account this device notifies for, whichever address and session it
+  /// currently uses; null until that identity is reliably known.
+  String? _detectionKey(BackgroundTokenRecord token) {
+    final external = _ref.read(serverExternalUrlProvider);
+    return notificationDetectionKey(
+      origin: serverAccountOrigin(
+        mode: _ref.read(authTypeKeyProvider) ?? AuthType.none,
+        configuredServer: external == null || external.trim().isEmpty
+            ? _ref.read(serverUrlProvider)
+            : external,
+        username: _ref.read(authUsernameProvider),
+        binding: _ref.read(authCredentialsStoreProvider).value?.accountBinding,
+      ),
+      catalogServerId: token.catalogServerId,
+    );
+  }
 
   BackgroundTokenRecord _tokenRecord() {
     final authType = _ref.read(authTypeKeyProvider) ?? AuthType.none;
@@ -169,6 +188,7 @@ class NotificationsController {
       }
       final config = NotificationWorkerConfig(
         sessionFingerprint: notificationIdentityFingerprint(token),
+        detectionKey: _detectionKey(token),
         serverId: _serverId(),
         endpoint: _endpoint(),
         newChaptersEnabled: newChapters,

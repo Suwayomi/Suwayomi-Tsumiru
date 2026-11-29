@@ -503,7 +503,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   }) async {
     final credentials = _ref.read(authCredentialsStoreProvider.notifier);
     return credentials.withIdentityChange(
-      () => _changeIdentityOwned(action),
+      () => _changeIdentityOwned(action, handover: preserveSession),
       preserveSession: preserveSession,
       expectedEpoch: preserveSession ? null : credentials.serverEpoch,
     );
@@ -528,7 +528,10 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   final _storageRootZone = Object();
   String? get ownedStorageRoot => Zone.current[_storageRootZone] as String?;
 
-  Future<T> _changeIdentityOwned<T>(Future<T> Function() action) async {
+  Future<T> _changeIdentityOwned<T>(
+    Future<T> Function() action, {
+    bool handover = false,
+  }) async {
     if (Zone.current[_controlZone] == this) return action();
     if (!_isAndroid() && !_ref.read(offlineEnabledProvider)) return action();
     final previous = _identityTail;
@@ -552,7 +555,12 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         }
         await withBackgroundScheduleLock(() async {
           await state.clearState(preserveLedger: true);
-          await NotificationStateStore(preferences).clearSession();
+          // A handover keeps the account, so it keeps what was already seen;
+          // the worker re-adopts that state through its detection key.
+          final notifications = NotificationStateStore(preferences);
+          await (handover
+              ? notifications.clearSessionKeepingDetection()
+              : notifications.clearSession());
         }, baseDir: root);
         if (_isAndroid() && _ref.read(offlineEnabledProvider)) {
           await _clearStall();

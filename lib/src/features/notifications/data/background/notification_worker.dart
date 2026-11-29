@@ -228,7 +228,7 @@ Future<bool> runNewChapters(
     }
   }
 
-  var watermark = store.readWatermark(config.sessionFingerprint!);
+  var watermark = store.readWatermark(config);
 
   // Seed on first enable so existing chapters are not announced as new.
   if (watermark.fetchedAt == 0 && watermark.recent.isEmpty) {
@@ -236,7 +236,7 @@ Future<bool> runNewChapters(
     if (seed == null) return false; // transient — retry next wake
     await _withNotificationOwner(
       config,
-      (current) => current.writeWatermark(config.sessionFingerprint!, seed),
+      (current) => current.writeWatermark(config, seed),
     );
     return true;
   }
@@ -314,7 +314,7 @@ Future<bool> runNewChapters(
     await _withNotificationOwner(
       config,
       (current) =>
-          current.writeWatermark(config.sessionFingerprint!, result.watermark),
+          current.writeWatermark(config, result.watermark),
     );
     return true;
   }
@@ -542,6 +542,7 @@ Future<bool> _publish(
         pending: pending,
         nextWatermark: watermark,
         sessionFingerprint: config.sessionFingerprint,
+        detectionKey: config.detectionKey,
       ),
     );
     await notifier.showNewChapters(
@@ -557,7 +558,7 @@ Future<bool> _publish(
       catalogServerId: config.catalogServerId,
       sessionFingerprint: config.sessionFingerprint,
     );
-    await current.writeWatermark(config.sessionFingerprint!, watermark);
+    await current.writeWatermark(config, watermark);
     await current.clearOutbox();
   });
 }
