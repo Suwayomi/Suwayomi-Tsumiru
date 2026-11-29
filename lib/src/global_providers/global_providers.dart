@@ -165,7 +165,13 @@ GraphQLClient graphQlClient(Ref ref) {
             },
       onConnectionFailure: (request) async {
         if (!_isGraphQlRead(request)) return null;
-        await ref.read(serverEndpointResolverProvider.notifier).refresh();
+        try {
+          await ref.read(serverEndpointResolverProvider.notifier).refresh();
+        } catch (_) {
+          // The request must fail with its own connection error, which drives
+          // the offline fallback and the unreachable banner, not the probe's.
+          return null;
+        }
         return Uri.parse(
           Endpoints.baseApi(
             baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
