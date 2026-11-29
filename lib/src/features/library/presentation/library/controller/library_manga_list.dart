@@ -6,7 +6,8 @@
 
 import 'dart:async';
 
-import 'package:hooks_riverpod/hooks_riverpod.dart' show Provider;
+import 'package:hooks_riverpod/hooks_riverpod.dart'
+    show Notifier, NotifierProvider, Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../features/offline/data/offline_cover_warmer.dart';
@@ -31,6 +32,20 @@ part 'library_manga_list.g.dart';
 typedef LibraryFetch = ({List<MangaDto>? list, bool fromServer});
 
 typedef LibraryStartupHandoff = StartupHandoff<LibraryFetch>;
+
+/// True while the library on screen is the cold-start snapshot and the server
+/// has not answered yet, so the screen can show it is refreshing.
+class LibraryShowsSnapshot extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) {
+    if (state != value) state = value;
+  }
+}
+
+final libraryShowsSnapshotProvider =
+    NotifierProvider<LibraryShowsSnapshot, bool>(LibraryShowsSnapshot.new);
 
 /// One per session container, so a new account starts without a claim.
 final libraryStartupHandoffProvider = Provider<LibraryStartupHandoff>(
@@ -79,6 +94,13 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
   final snapshots = librarySnapshotsFor(ref);
   final handoff = ref.read(libraryStartupHandoffProvider);
+  final showsSnapshot = ref.read(libraryShowsSnapshotProvider.notifier);
+  // Deferred: providers may not change others while they build.
+  void markSnapshot(bool value) => Future(() {
+    try {
+      showsSnapshot.set(value);
+    } catch (_) {}
+  });
   // Capture generation before fetching to order this response against progress push acknowledgements.
   var fetchGen = sync?.syncGeneration ?? 0;
   final offlineFirst =
@@ -102,7 +124,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       onReachability: (reachable) {
         Future(() {
           try {
-            if (current()) {
+            // A fetch handed to a later build still reports for this session.
+            if (sessionCurrent()) {
               reachability.set(!reachable, reason: 'library-fetch');
             }
           } catch (_) {}
@@ -148,6 +171,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
           '[${DateTime.now().toIso8601String()}] library-list: '
           'source=snapshot manga=${snapshot.length}\n',
         );
+        markSnapshot(true);
         return snapshot;
       }
       started = future;
@@ -166,6 +190,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
         'offlineFirst=$offlineFirst error=${e.runtimeType}: $e\n',
       ),
     );
+    markSnapshot(false);
     rethrow;
   }
   if (!current()) return null;
@@ -185,5 +210,6 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     // Warm covers even for unopened series so they remain available offline.
     unawaited(coverWarmer.warmLibraryCovers(list));
   }
+  markSnapshot(false);
   return list;
 }

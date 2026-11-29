@@ -9,12 +9,15 @@
 class StartupHandoff<T> {
   StartupHandoff({DateTime Function()? now}) : _now = now ?? DateTime.now;
 
-  /// Older fetches are dropped rather than published over newer state.
+  /// An answer this old is dropped rather than published over newer state.
+  /// Counted from the answer, not the request, so a slow server is not asked
+  /// a second time.
   static const maxAge = Duration(seconds: 60);
 
   final DateTime Function() _now;
   bool _claimed = false;
-  ({Object source, Future<T> future, int tag, DateTime startedAt})? _offered;
+  ({Object source, Future<T> future, int tag})? _offered;
+  DateTime? _answeredAt;
 
   /// True once per session: only the first build may show a snapshot.
   bool claimColdStart() {
@@ -24,23 +27,33 @@ class StartupHandoff<T> {
   }
 
   /// [tag] travels with the fetch, such as the sync generation captured before it.
-  void offer(Object source, Future<T> future, {int tag = 0}) =>
-      _offered = (source: source, future: future, tag: tag, startedAt: _now());
+  void offer(Object source, Future<T> future, {int tag = 0}) {
+    _offered = (source: source, future: future, tag: tag);
+    _answeredAt = null;
+    future.then((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (isOffered(future)) _answeredAt = _now();
+    });
+  }
 
   bool isOffered(Future<T> future) => identical(_offered?.future, future);
 
-  /// The offered fetch when it came from an equal [source] and is recent;
-  /// each fetch is handed out once.
+  /// The offered fetch when it came from an equal [source] and is still
+  /// running or answered recently; each fetch is handed out once.
   ({Future<T> future, int tag})? take(Object source) {
     final offered = _offered;
+    final answeredAt = _answeredAt;
     _offered = null;
+    _answeredAt = null;
     if (offered == null ||
         offered.source != source ||
-        _now().difference(offered.startedAt) > maxAge) {
+        (answeredAt != null && _now().difference(answeredAt) > maxAge)) {
       return null;
     }
     return (future: offered.future, tag: offered.tag);
   }
 
-  void discard() => _offered = null;
+  void discard() {
+    _offered = null;
+    _answeredAt = null;
+  }
 }

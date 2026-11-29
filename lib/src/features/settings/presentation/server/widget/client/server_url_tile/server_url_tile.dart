@@ -16,6 +16,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/endpoints.dart';
 import '../../../../../../../features/auth/data/auth_credentials_store.dart';
+import '../../../../../../../features/library/data/library_snapshot_store.dart';
 import '../../../../../../../global_providers/global_providers.dart';
 import '../../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
@@ -308,6 +309,8 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
   await ref
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
+  // The library snapshot holds the previous server's titles.
+  await ref.read(librarySnapshotStoreProvider)?.clear();
 }
 
 class ServerUrlTile extends ConsumerWidget {
