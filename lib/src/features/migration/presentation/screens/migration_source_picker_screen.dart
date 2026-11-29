@@ -525,22 +525,10 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
             )
           : null,
     );
-    if (!topBar) return scaffold;
-    if (selecting) {
-      return TopBarSlot(
-        slotKey: 'selection',
-        content: DesktopTitleSlot(
-          leading: closeSelection,
-          title: title,
-          actions: actions,
-        ),
-        minWidth: titleTopBarSlotMinWidth(actions.length),
-        child: scaffold,
-      );
-    }
     return titleTopBarSlot(
       topBar: topBar,
-      leading: detailNavigationBackButton(context),
+      slotKey: selecting ? 'selection' : 'default',
+      leading: selecting ? closeSelection : detailNavigationBackButton(context),
       title: title,
       actions: actions,
       child: scaffold,

@@ -157,6 +157,7 @@ EdgeInsets? settingsPagePadding(
 /// With the merged bar, suppress the page AppBar and provide its toolbar; otherwise return child unchanged.
 Widget titleTopBarSlot({
   required bool topBar,
+  Object slotKey = 'default',
   Widget? leading,
   required Widget title,
   List<Widget> actions = const [],
@@ -202,6 +203,7 @@ Widget titleTopBarSlot({
     }
     return topBar
         ? TopBarSlot(
+            slotKey: slotKey,
             content: DesktopTitleSlot(
               leading: leading,
               title: title,

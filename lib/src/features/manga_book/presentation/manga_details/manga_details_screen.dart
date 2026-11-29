@@ -566,30 +566,22 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             ),
           );
-          if (topBar && !twoColumn && selectedChapters.value.isNotEmpty) {
-            return TopBarSlot(
-              slotKey: 'selection',
-              content: DesktopTitleSlot(
-                leading: IconButton(
-                  onPressed: () => selectedChapters.value = ({}),
-                  icon: const Icon(FluentIcons.dismiss_24_regular),
-                ),
-                title: Text(
-                  context.l10n.numSelected(selectedChapters.value.length),
-                ),
-                actions: selectionActions,
-              ),
-              minWidth: titleTopBarSlotMinWidth(selectionActions.length),
-              child: scaffold,
-            );
-          }
+          final selectingSlot = !twoColumn && selectedChapters.value.isNotEmpty;
           return titleTopBarSlot(
             topBar: topBar,
-            leading: detailNavigationBackButton(context),
-            title: twoColumn
+            slotKey: selectingSlot ? 'selection' : 'default',
+            leading: selectingSlot
+                ? IconButton(
+                    onPressed: () => selectedChapters.value = ({}),
+                    icon: const Icon(FluentIcons.dismiss_24_regular),
+                  )
+                : detailNavigationBackButton(context),
+            title: selectingSlot
+                ? Text(context.l10n.numSelected(selectedChapters.value.length))
+                : twoColumn
                 ? SeriesAppBarTitle(title: data?.title ?? context.l10n.manga)
                 : Text(data?.title ?? context.l10n.manga),
-            actions: pageActions,
+            actions: selectingSlot ? selectionActions : pageActions,
             child: scaffold,
           );
         },
