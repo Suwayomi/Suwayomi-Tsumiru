@@ -106,7 +106,7 @@ void _recordResponseSize(http.Response response, int decodeMs) {
   final op = request is http.Request
       ? graphQlOperationName(request.body)
       : null;
-  PerfTimeline.record('gql-body', {
+  PerfTimeline.recordResponse({
     'op': op ?? '?',
     'status': response.statusCode,
     'bytes': response.bodyBytes.length,
