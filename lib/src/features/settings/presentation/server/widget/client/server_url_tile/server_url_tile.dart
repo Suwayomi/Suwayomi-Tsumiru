@@ -276,6 +276,12 @@ StreamSubscription<List<ConnectivityResult>> listenToConnectivity(
 class ServerEndpointResolver extends _$ServerEndpointResolver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final _flight = SingleFlight();
+  final _firstSelection = Completer<void>();
+
+  /// Completes once the first endpoint selection of the session has settled,
+  /// whatever its outcome; the first requests wait for it (bounded) so they
+  /// are not sent to a stale LAN address that only times out.
+  Future<void> get firstSelection => _firstSelection.future;
 
   @override
   String? build() {
@@ -310,11 +316,17 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// handover reads the endpoint that probe selects rather than the stale one.
   Future<void> refresh({String trigger = 'connection-failure'}) {
     var attemptTrigger = trigger;
-    return _flight.run(() async {
+    final run = _flight.run(() async {
       final rerun = await _refreshOnce(attemptTrigger);
       attemptTrigger = 'settings-changed';
       return rerun;
     });
+    unawaited(
+      run.then((_) {}, onError: (Object _) {}).whenComplete(() {
+        if (!_firstSelection.isCompleted) _firstSelection.complete();
+      }),
+    );
+    return run;
   }
 
   /// Returns true when the inputs changed mid-probe and selection must run again.

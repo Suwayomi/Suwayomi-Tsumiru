@@ -42,6 +42,9 @@ import '../utils/network/timeout_http_client.dart';
 
 part 'global_providers.g.dart';
 
+/// Longest wait for the startup endpoint selection: the LAN probe timeout plus a switch.
+const kFirstSelectionBudget = Duration(milliseconds: 2500);
+
 /// Replay only reads after handover: a mutation may already have reached the server.
 bool _isGraphQlRead(http.BaseRequest request) {
   if (request is! http.Request) return false;
@@ -155,7 +158,19 @@ GraphQLClient graphQlClient(Ref ref) {
       retries: retryCount,
       retryDelay: Duration(milliseconds: retryDelayMs),
       isCurrentSession: isCurrentSession,
-      resolveUrl: (_) => ref.mounted ? activeEndpoint() : null,
+      resolveUrl: (_) async {
+        if (!ref.mounted) return null;
+        try {
+          // Until the first selection settles the saved address may be a LAN
+          // one this network cannot reach; waiting (2 s probe at most)
+          // beats a request stuck on its 8 s connect timeout.
+          await ref
+              .read(serverEndpointResolverProvider.notifier)
+              .firstSelection
+              .timeout(kFirstSelectionBudget, onTimeout: () {});
+        } catch (_) {}
+        return ref.mounted ? activeEndpoint() : null;
+      },
       retryHeaders: authType != AuthType.uiLogin
           ? null
           : (headers) async {

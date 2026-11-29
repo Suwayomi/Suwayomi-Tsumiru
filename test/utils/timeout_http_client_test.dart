@@ -18,7 +18,7 @@ void main() {
       final seen = <Uri>[];
       final client = TimeoutHttpClient(
         const Duration(seconds: 5),
-        resolveUrl: (_) => active,
+        resolveUrl: (_) async => active,
         inner: MockClient((request) async {
           seen.add(request.url);
           return http.Response('{}', 200);
@@ -38,7 +38,7 @@ void main() {
       var body = '';
       final client = TimeoutHttpClient(
         const Duration(seconds: 5),
-        resolveUrl: (_) => Uri.parse('https://ext/api/graphql'),
+        resolveUrl: (_) async => Uri.parse('https://ext/api/graphql'),
         inner: MockClient.streaming((request, bodyStream) async {
           sent = request;
           body = await utf8.decodeStream(bodyStream);
