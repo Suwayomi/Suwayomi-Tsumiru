@@ -94,14 +94,19 @@ class AboutRepository {
 }
 
 @riverpod
-AboutRepository aboutRepository(Ref ref) => AboutRepository(
-  client: ref.watch(graphQlClientProvider),
-  packageInfo: ref.watch(packageInfoProvider),
-  isServerHosted: () async {
-    await ref.read(startupWebRevisionProvider.future);
-    return ref.read(serverHostedWebProvider);
-  },
-);
+AboutRepository aboutRepository(Ref ref) {
+  // Callers read this provider once and keep only the repository, so the ref
+  // can be disposed while checkUpdate awaits. Read through the container.
+  final container = ref.container;
+  return AboutRepository(
+    client: ref.watch(graphQlClientProvider),
+    packageInfo: ref.watch(packageInfoProvider),
+    isServerHosted: () async {
+      await container.read(startupWebRevisionProvider.future);
+      return container.read(serverHostedWebProvider);
+    },
+  );
+}
 
 /// Empty until the user opts to skip a release version.
 @riverpod
