@@ -197,6 +197,9 @@ class LibraryScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final groupType =
         ref.watch(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType;
+    // Tabs mount their lists only once categories have loaded; asking for the
+    // library here runs both queries side by side instead of one after the other.
+    ref.listen(libraryMangaListProvider, (_, _) {});
 
     // Seed from the current socket state; refresh on running→idle and ignore reconnect nulls.
     final lastRunning = useRef<bool>(
