@@ -51,9 +51,15 @@ class CategoryController extends _$CategoryController {
       mirrorCategories();
     });
     final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
+    // The list does not depend on the default id (only the offline fallback
+    // does), so request it alongside that lookup's round trips. Offline-first
+    // reads may never fetch, so they keep requesting lazily.
+    final eagerFetch = viewOffline ? null : categoryRepository.getCategoryList();
+    // Errors still reach fetch(); this only stops an unused failure surfacing as uncaught.
+    eagerFetch?.ignore();
     defaultId = await defaultIdFuture.catchError((Object _) => null);
     result = await categoriesWithOfflineFallback(
-      fetch: () => categoryRepository.getCategoryList(),
+      fetch: () => eagerFetch ?? categoryRepository.getCategoryList(),
       db: offlineDb,
       offlineEnabled: offlineDb != null,
       offlineFirst: viewOffline,
