@@ -29,7 +29,8 @@ Future<void> migrateBadgePreferences(SharedPreferences prefs) async {
   }
 
   // The legacy language-icon switch only applied while the language badge was enabled.
-  final langIconStandsIn = prefs.getBool(_kLegacyUseLangIcon) == true &&
+  final langIconStandsIn =
+      prefs.getBool(_kLegacyUseLangIcon) == true &&
       prefs.getBool(DBKeys.languageBadge.name) == true;
 
   if (langIconStandsIn || prefs.getBool(_kLegacyLocalBadge) == true) {

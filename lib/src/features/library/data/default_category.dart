@@ -23,14 +23,15 @@ final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
     accountAccessProvider.selectAsync((access) => access.capability),
   );
   final repository = ref.watch(categoryRepositoryProvider);
-  final capability = await capabilityFuture.catchError(
-    (Object error, StackTrace stack) {
-      if (serverUnreachable || isConnectionError(error)) {
-        return AccountCapability.unknown;
-      }
-      Error.throwWithStackTrace(error, stack);
-    },
-  );
+  final capability = await capabilityFuture.catchError((
+    Object error,
+    StackTrace stack,
+  ) {
+    if (serverUnreachable || isConnectionError(error)) {
+      return AccountCapability.unknown;
+    }
+    Error.throwWithStackTrace(error, stack);
+  });
   return switch (capability) {
     AccountCapability.unsupported => 0,
     AccountCapability.supported => repository.getDefaultCategoryId(),

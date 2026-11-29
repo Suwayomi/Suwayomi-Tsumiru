@@ -13,53 +13,95 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../utils/crash/diagnostics.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../domain/category/category_model.dart';
 import 'library_snapshot_store.dart';
 
-LibrarySnapshotStore? createLibrarySnapshotStore() => FileLibrarySnapshotStore(
-  () async => File(
-    '${(await getApplicationSupportDirectory()).path}/library_snapshot.json',
-  ),
-);
+LibrarySnapshotStore? createLibrarySnapshotStore() {
+  Future<File> file(String name) async =>
+      File('${(await getApplicationSupportDirectory()).path}/$name');
+  return FileLibrarySnapshotStore(
+    () => file('library_snapshot.json'),
+    categoriesFile: () => file('library_categories_snapshot.json'),
+  );
+}
 
 /// Encodes and decodes off the UI isolate; a list is ~1.5 MB for 360 series.
 class FileLibrarySnapshotStore implements LibrarySnapshotStore {
-  FileLibrarySnapshotStore(this._file);
+  FileLibrarySnapshotStore(
+    Future<File> Function() file, {
+    Future<File> Function()? categoriesFile,
+  }) : _mangas = SnapshotFile(
+         file,
+         encode: encodeLibrarySnapshot,
+         decode: decodeLibrarySnapshot,
+       ),
+       _categories = SnapshotFile(
+         categoriesFile ??
+             () async => File('${(await file()).path}.categories'),
+         encode: encodeCategorySnapshot,
+         decode: decodeCategorySnapshot,
+       );
 
-  final Future<File> Function() _file;
-  ({String scope, List<MangaDto> mangas})? _pending;
-  Future<void>? _writing;
+  final SnapshotFile<MangaDto> _mangas;
+  final SnapshotFile<CategoryDto> _categories;
 
   @override
-  Future<List<MangaDto>?> read(String scope) async {
+  Future<List<MangaDto>?> read(String scope) => _mangas.read(scope);
+
+  @override
+  void scheduleWrite(String scope, List<MangaDto> mangas) =>
+      _mangas.scheduleWrite(scope, mangas);
+
+  @override
+  Future<List<CategoryDto>?> readCategories(String scope) =>
+      _categories.read(scope);
+
+  @override
+  void scheduleCategoriesWrite(String scope, List<CategoryDto> categories) =>
+      _categories.scheduleWrite(scope, categories);
+
+  /// Completes once every scheduled list has been written.
+  @visibleForTesting
+  Future<void> idle() => Future.wait([_mangas.idle(), _categories.idle()]);
+}
+
+/// One snapshot file; [encode] and [decode] must be top-level or static
+/// functions, since they run on another isolate.
+class SnapshotFile<T> {
+  SnapshotFile(this._file, {required this.encode, required this.decode});
+
+  final Future<File> Function() _file;
+  final String Function(String scope, List<T> items) encode;
+  final List<T>? Function(String raw, String scope) decode;
+  ({String scope, List<T> items})? _pending;
+  ({String scope, List<T> items})? _written;
+  Future<void>? _writing;
+
+  Future<List<T>?> read(String scope) async {
     try {
       final file = await _file();
       if (!await file.exists()) return null;
       final raw = await file.readAsString();
-      return await _decodeOffUiIsolate(raw, scope);
+      return await _decodeOffUiIsolate(decode, raw, scope);
     } catch (_) {
       return null;
     }
   }
 
-  ({String scope, List<MangaDto> mangas})? _written;
-
   /// Lists arriving during a write replace each other; only the last is written
   /// next. The library refetches often (downloads, reader exits), mostly unchanged.
-  @override
-  void scheduleWrite(String scope, List<MangaDto> mangas) {
+  void scheduleWrite(String scope, List<T> items) {
     final written = _written;
     if (_pending == null &&
         written != null &&
         written.scope == scope &&
-        listEquals(written.mangas, mangas)) {
+        listEquals(written.items, items)) {
       return;
     }
-    _pending = (scope: scope, mangas: mangas);
+    _pending = (scope: scope, items: items);
     _writing ??= _drain();
   }
 
-  /// Completes once every scheduled list has been written.
-  @visibleForTesting
   Future<void> idle() => _writing ?? Future.value();
 
   Future<void> _drain() async {
@@ -74,9 +116,13 @@ class FileLibrarySnapshotStore implements LibrarySnapshotStore {
     }
   }
 
-  Future<void> _write(({String scope, List<MangaDto> mangas}) pending) async {
+  Future<void> _write(({String scope, List<T> items}) pending) async {
     try {
-      final raw = await _encodeOffUiIsolate(pending.scope, pending.mangas);
+      final raw = await _encodeOffUiIsolate(
+        encode,
+        pending.scope,
+        pending.items,
+      );
       final file = await _file();
       final temp = File('${file.path}.tmp');
       await temp.writeAsString(raw, flush: true);
@@ -92,9 +138,15 @@ class FileLibrarySnapshotStore implements LibrarySnapshotStore {
   }
 }
 
-// Top-level so the isolate closures capture only their arguments, never the store.
-Future<List<MangaDto>?> _decodeOffUiIsolate(String raw, String scope) =>
-    Isolate.run(() => decodeLibrarySnapshot(raw, scope));
+// Top-level so the isolate closures capture only their arguments, never a store.
+Future<List<T>?> _decodeOffUiIsolate<T>(
+  List<T>? Function(String raw, String scope) decode,
+  String raw,
+  String scope,
+) => Isolate.run(() => decode(raw, scope));
 
-Future<String> _encodeOffUiIsolate(String scope, List<MangaDto> mangas) =>
-    Isolate.run(() => encodeLibrarySnapshot(scope, mangas));
+Future<String> _encodeOffUiIsolate<T>(
+  String Function(String scope, List<T> items) encode,
+  String scope,
+  List<T> items,
+) => Isolate.run(() => encode(scope, items));

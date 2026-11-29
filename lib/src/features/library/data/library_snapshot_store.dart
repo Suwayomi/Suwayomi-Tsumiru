@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../domain/category/category_model.dart';
 import 'library_snapshot_store_stub.dart'
     if (dart.library.io) 'library_snapshot_store_io.dart'
     as platform;
@@ -16,14 +17,19 @@ import 'library_snapshot_store_stub.dart'
 /// Bump when a snapshot written by an older build must no longer be shown.
 const kLibrarySnapshotVersion = 1;
 
-/// The last library list the server returned, shown at cold start while the
-/// next fetch runs. Never mirrored into the offline catalog.
+/// The last library list and categories the server returned, shown at cold
+/// start while the next fetch runs. Never mirrored into the offline catalog.
 abstract class LibrarySnapshotStore {
   /// Null when nothing was saved for [scope] or the file cannot be read.
   Future<List<MangaDto>?> read(String scope);
 
   /// Coalesces bursts of library refreshes into one background write.
   void scheduleWrite(String scope, List<MangaDto> mangas);
+
+  /// Null when nothing was saved for [scope] or the file cannot be read.
+  Future<List<CategoryDto>?> readCategories(String scope);
+
+  void scheduleCategoriesWrite(String scope, List<CategoryDto> categories);
 }
 
 /// Null where the platform has no file storage (web).
@@ -31,14 +37,22 @@ final librarySnapshotStoreProvider = Provider<LibrarySnapshotStore?>(
   (ref) => platform.createLibrarySnapshotStore(),
 );
 
-String encodeLibrarySnapshot(String scope, List<MangaDto> mangas) => jsonEncode({
+String _encode<T>(
+  String scope,
+  List<T> items,
+  Map<String, dynamic> Function(T item) toJson,
+) => jsonEncode({
   'version': kLibrarySnapshotVersion,
   'scope': scope,
-  'mangas': [for (final manga in mangas) manga.toJson()],
+  'items': [for (final item in items) toJson(item)],
 });
 
 /// Null for another account or server, another format, or unreadable content.
-List<MangaDto>? decodeLibrarySnapshot(String raw, String scope) {
+List<T>? _decode<T>(
+  String raw,
+  String scope,
+  T Function(Map<String, dynamic> json) fromJson,
+) {
   try {
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic> ||
@@ -47,10 +61,22 @@ List<MangaDto>? decodeLibrarySnapshot(String raw, String scope) {
       return null;
     }
     return [
-      for (final manga in decoded['mangas'] as List)
-        MangaDto.fromJson(manga as Map<String, dynamic>),
+      for (final item in decoded['items'] as List)
+        fromJson(item as Map<String, dynamic>),
     ];
   } catch (_) {
     return null;
   }
 }
+
+String encodeLibrarySnapshot(String scope, List<MangaDto> mangas) =>
+    _encode(scope, mangas, (manga) => manga.toJson());
+
+List<MangaDto>? decodeLibrarySnapshot(String raw, String scope) =>
+    _decode(raw, scope, MangaDto.fromJson);
+
+String encodeCategorySnapshot(String scope, List<CategoryDto> categories) =>
+    _encode(scope, categories, (category) => category.toJson());
+
+List<CategoryDto>? decodeCategorySnapshot(String raw, String scope) =>
+    _decode(raw, scope, CategoryDto.fromJson);

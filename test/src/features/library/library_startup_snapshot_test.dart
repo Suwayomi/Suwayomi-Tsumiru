@@ -13,8 +13,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/library/data/category_repository.dart';
+import 'package:tsumiru/src/features/library/data/default_category.dart';
 import 'package:tsumiru/src/features/library/data/library_snapshot_store.dart';
 import 'package:tsumiru/src/features/library/data/library_snapshot_store_io.dart';
+import 'package:tsumiru/src/features/library/domain/category/category_model.dart';
+import 'package:tsumiru/src/features/library/domain/category/graphql/__generated__/fragment.graphql.dart';
+import 'package:tsumiru/src/features/library/presentation/category/controller/edit_category_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
@@ -82,7 +86,48 @@ class _Snapshots implements LibrarySnapshotStore {
   @override
   void scheduleWrite(String scope, List<MangaDto> mangas) =>
       writes.add((scope, mangas));
+
+  final readCategories$ = Completer<List<CategoryDto>?>();
+  int categoryReads = 0;
+  final categoryWrites = <List<CategoryDto>>[];
+  @override
+  Future<List<CategoryDto>?> readCategories(String scope) {
+    categoryReads++;
+    return readCategories$.future;
+  }
+
+  @override
+  void scheduleCategoriesWrite(String scope, List<CategoryDto> categories) =>
+      categoryWrites.add(categories);
 }
+
+class _Categories extends CategoryRepository {
+  _Categories()
+    : super(
+        GraphQLClient(
+          link: HttpLink('http://localhost:0'),
+          cache: GraphQLCache(),
+        ),
+      );
+  int calls = 0;
+  final response = Completer<List<CategoryDto>?>();
+  @override
+  Future<List<CategoryDto>?> getCategoryList() {
+    calls++;
+    return response.future;
+  }
+}
+
+CategoryDto _category(int id, String name) => CategoryDto(
+  defaultCategory: false,
+  id: id,
+  includeInDownload: Enum$IncludeOrExclude.UNSET,
+  includeInUpdate: Enum$IncludeOrExclude.UNSET,
+  name: name,
+  order: id,
+  mangas: Fragment$CategoryDto$mangas(totalCount: 1),
+  meta: const [],
+);
 
 class _Sync extends Fake implements OfflineSync {
   final synced = <int>[];
@@ -148,7 +193,10 @@ void main() {
       await store.idle();
       expect((await store.read('s'))?.map((m) => m.id), [3]);
       expect(await store.read('other'), isNull);
-      expect(File('${dir.path}/library_snapshot.json.tmp').existsSync(), isFalse);
+      expect(
+        File('${dir.path}/library_snapshot.json.tmp').existsSync(),
+        isFalse,
+      );
     });
 
     test('skips rewriting an unchanged list', () async {
@@ -201,35 +249,45 @@ void main() {
       await container.read(authCredentialsStoreProvider.future);
     }
 
-    test('shows the snapshot, then the server list without asking twice', () async {
-      await setUpContainer();
-      final values = <List<int>?>[];
-      container.listen(
-        libraryMangaListProvider,
-        (_, next) => values.add(next.value?.map((m) => m.id).toList()),
-      );
-      snapshots.read$.complete([_manga(1, 'Old')]);
-      expect(
-        (await container.read(libraryMangaListProvider.future))?.single.title,
-        'Old 1',
-      );
-      expect(library.calls, 1, reason: 'the server is asked before the read');
-      expect(sync.synced, isEmpty, reason: 'snapshots are never mirrored');
+    test(
+      'shows the snapshot, then the server list without asking twice',
+      () async {
+        await setUpContainer();
+        final values = <List<int>?>[];
+        container.listen(
+          libraryMangaListProvider,
+          (_, next) => values.add(next.value?.map((m) => m.id).toList()),
+        );
+        snapshots.read$.complete([_manga(1, 'Old')]);
+        expect(
+          (await container.read(libraryMangaListProvider.future))?.single.title,
+          'Old 1',
+        );
+        expect(library.calls, 1, reason: 'the server is asked before the read');
+        expect(sync.synced, isEmpty, reason: 'snapshots are never mirrored');
 
-      library.response.complete([_manga(1, 'New'), _manga(2, 'New')]);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      final fresh = await container.read(libraryMangaListProvider.future);
-      expect(fresh?.map((m) => m.title), ['New 1', 'New 2']);
-      expect(library.calls, 1, reason: 'the rebuild reuses the cold-start fetch');
-      // Mirroring may wait for the list to paint, so allow it a moment.
-      for (var i = 0; i < 40 && sync.synced.length < 2; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      expect(sync.synced, [1, 2]);
-      expect(snapshots.writes.single.$2.length, 2);
-      expect(snapshots.writes.single.$1, contains('https://suwayomi.example'));
-    });
+        library.response.complete([_manga(1, 'New'), _manga(2, 'New')]);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        final fresh = await container.read(libraryMangaListProvider.future);
+        expect(fresh?.map((m) => m.title), ['New 1', 'New 2']);
+        expect(
+          library.calls,
+          1,
+          reason: 'the rebuild reuses the cold-start fetch',
+        );
+        // Mirroring may wait for the list to paint, so allow it a moment.
+        for (var i = 0; i < 40 && sync.synced.length < 2; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(sync.synced, [1, 2]);
+        expect(snapshots.writes.single.$2.length, 2);
+        expect(
+          snapshots.writes.single.$1,
+          contains('https://suwayomi.example'),
+        );
+      },
+    );
 
     test('skips the snapshot when the server answers first', () async {
       await setUpContainer();
@@ -268,24 +326,72 @@ void main() {
   });
 
   group('startup handoff', () {
-    test('hands an offered fetch only to the same source, once, while fresh', () {
-      var now = DateTime(2026);
-      final handoff = LibraryStartupHandoff(now: () => now);
-      final source = Object();
-      final future = Future<LibraryFetch>.value((list: null, fromServer: true));
+    test(
+      'hands an offered fetch only to the same source, once, while fresh',
+      () {
+        var now = DateTime(2026);
+        final handoff = LibraryStartupHandoff(now: () => now);
+        final source = Object();
+        final future = Future<LibraryFetch>.value((
+          list: null,
+          fromServer: true,
+        ));
 
-      expect(handoff.claimColdStart(), isTrue);
-      expect(handoff.claimColdStart(), isFalse);
+        expect(handoff.claimColdStart(), isTrue);
+        expect(handoff.claimColdStart(), isFalse);
 
-      handoff.offer(source, future, 3);
-      expect(handoff.take(Object()), isNull, reason: 'another client');
-      handoff.offer(source, future, 3);
-      expect(handoff.take(source)?.fetchGen, 3);
-      expect(handoff.take(source), isNull, reason: 'taken once');
+        handoff.offer(source, future, tag: 3);
+        expect(handoff.take(Object()), isNull, reason: 'another client');
+        handoff.offer(source, future, tag: 3);
+        expect(handoff.take(source)?.tag, 3);
+        expect(handoff.take(source), isNull, reason: 'taken once');
 
-      handoff.offer(source, future, 3);
-      now = now.add(LibraryStartupHandoff.maxAge + const Duration(seconds: 1));
-      expect(handoff.take(source), isNull, reason: 'too old to publish');
+        handoff.offer(source, future, tag: 3);
+        now = now.add(
+          LibraryStartupHandoff.maxAge + const Duration(seconds: 1),
+        );
+        expect(handoff.take(source), isNull, reason: 'too old to publish');
+      },
+    );
+  });
+
+  group('categories at cold start', () {
+    test('shows the last categories, then the server ones', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final categories = _Categories();
+      final snapshots = _Snapshots();
+      final defaultId = Completer<int?>();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authCredentialsStoreProvider.overrideWith(_Session.new),
+          categoryRepositoryProvider.overrideWithValue(categories),
+          defaultCategoryIdProvider.overrideWith((ref) => defaultId.future),
+          offlineReadDatabaseProvider.overrideWithValue(null),
+          offlineSyncProvider.overrideWithValue(null),
+          librarySnapshotStoreProvider.overrideWithValue(snapshots),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authCredentialsStoreProvider.future);
+      container.listen(categoryControllerProvider, (_, _) {});
+
+      snapshots.readCategories$.complete([_category(1, 'Old')]);
+      final shown = await container.read(categoryControllerProvider.future);
+      expect(shown?.single.name, 'Old', reason: 'no wait on the default id');
+      expect(categories.calls, 1);
+      expect(snapshots.categoryWrites, isEmpty);
+
+      categories.response.complete([_category(1, 'New'), _category(2, 'Two')]);
+      defaultId.complete(0);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final fresh = await container.read(categoryControllerProvider.future);
+      expect(fresh?.map((c) => c.name), ['New', 'Two']);
+      expect(categories.calls, 1, reason: 'the rebuild reuses the fetch');
+      expect(snapshots.categoryWrites.single, hasLength(2));
+      expect(snapshots.categoryReads, 1);
     });
   });
 }

@@ -24,78 +24,42 @@ import '../../../../auth/data/auth_credentials_store.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/library_snapshot_store.dart';
+import '../../../data/startup_handoff.dart';
 
 part 'library_manga_list.g.dart';
 
 typedef LibraryFetch = ({List<MangaDto>? list, bool fromServer});
 
-/// Hands the server fetch started at cold start, behind a snapshot, to the
-/// rebuild that publishes it, so that rebuild does not request again.
-class LibraryStartupHandoff {
-  LibraryStartupHandoff({DateTime Function()? now})
-    : _now = now ?? DateTime.now;
-
-  /// Older fetches are dropped rather than published over newer state.
-  static const maxAge = Duration(seconds: 60);
-
-  final DateTime Function() _now;
-  bool _claimed = false;
-  ({
-    Object source,
-    Future<LibraryFetch> future,
-    int fetchGen,
-    DateTime startedAt,
-  })?
-  _offered;
-
-  /// True once per session: only the first library build may show a snapshot.
-  bool claimColdStart() {
-    if (_claimed) return false;
-    _claimed = true;
-    return true;
-  }
-
-  void offer(Object source, Future<LibraryFetch> future, int fetchGen) =>
-      _offered = (
-        source: source,
-        future: future,
-        fetchGen: fetchGen,
-        startedAt: _now(),
-      );
-
-  bool isOffered(Future<LibraryFetch> future) =>
-      identical(_offered?.future, future);
-
-  /// The offered fetch when it came from the same [source] and is recent.
-  ({Future<LibraryFetch> future, int fetchGen})? take(Object source) {
-    final offered = _offered;
-    _offered = null;
-    if (offered == null ||
-        offered.source != source ||
-        _now().difference(offered.startedAt) > maxAge) {
-      return null;
-    }
-    return (future: offered.future, fetchGen: offered.fetchGen);
-  }
-
-  void discard() => _offered = null;
-}
+typedef LibraryStartupHandoff = StartupHandoff<LibraryFetch>;
 
 /// One per session container, so a new account starts without a claim.
 final libraryStartupHandoffProvider = Provider<LibraryStartupHandoff>(
   (ref) => LibraryStartupHandoff(),
 );
 
-/// Separates snapshots of different servers and accounts sharing one device.
-String librarySnapshotScope(Ref ref) {
-  final binding = ref.read(authCredentialsStoreProvider).value?.accountBinding;
-  return [
-    ref.read(serverExternalUrlProvider) ?? '',
-    ref.read(authTypeKeyProvider)?.name ?? '',
-    ref.read(authUsernameProvider) ?? '',
-    binding?.catalogId ?? '',
-    binding?.userId ?? '',
-  ].join('|');
+typedef LibrarySnapshots = ({LibrarySnapshotStore store, String scope});
+
+/// The snapshot store and this session's scope in it, which separates servers
+/// and accounts sharing one device; null without file storage or settings.
+LibrarySnapshots? librarySnapshotsFor(Ref ref) {
+  final store = ref.read(librarySnapshotStoreProvider);
+  if (store == null) return null;
+  try {
+    final binding = ref
+        .read(authCredentialsStoreProvider)
+        .value
+        ?.accountBinding;
+    final scope = [
+      ref.read(serverExternalUrlProvider) ?? '',
+      ref.read(authTypeKeyProvider)?.name ?? '',
+      ref.read(authUsernameProvider) ?? '',
+      binding?.catalogId ?? '',
+      binding?.userId ?? '',
+    ].join('|');
+    return (store: store, scope: scope);
+  } catch (_) {
+    return null;
+  }
 }
 
 @riverpod
@@ -113,9 +77,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   final reachability = ref.read(serverUnreachableProvider.notifier);
   final sync = ref.read(offlineSyncProvider);
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
-  final snapshots = ref.read(librarySnapshotStoreProvider);
+  final snapshots = librarySnapshotsFor(ref);
   final handoff = ref.read(libraryStartupHandoffProvider);
-  final scope = librarySnapshotScope(ref);
   // Capture generation before fetching to order this response against progress push acknowledgements.
   var fetchGen = sync?.syncGeneration ?? 0;
   final offlineFirst =
@@ -158,7 +121,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     final offered = handoff.take(source);
     if (offered != null) {
       started = offered.future;
-      fetchGen = offered.fetchGen;
+      fetchGen = offered.tag;
     } else if (snapshots != null && handoff.claimColdStart()) {
       // Ask the server first so reading the snapshot never delays it.
       final future = fetch();
@@ -170,12 +133,12 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       // An answer that beats the read is used at once: waiting on would let
       // its deferred reachability update rebuild this provider mid-build.
       final snapshot = await Future.any<List<MangaDto>?>([
-        snapshots.read(scope),
+        snapshots.store.read(snapshots.scope),
         answered,
       ]);
       if (!current()) return null;
       if (!settled && snapshot != null && snapshot.isNotEmpty) {
-        handoff.offer(source, future, fetchGen);
+        handoff.offer(source, future, tag: fetchGen);
         unawaited(
           future.then((_) {}, onError: (Object _) {}).whenComplete(() {
             if (ref.mounted && handoff.isOffered(future)) ref.invalidateSelf();
@@ -212,7 +175,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     'offlineFirst=$offlineFirst\n',
   );
   if (list != null && fromServer) {
-    snapshots?.scheduleWrite(scope, list);
+    if (snapshots != null) snapshots.store.scheduleWrite(snapshots.scope, list);
     if (sync != null) {
       for (final manga in list) {
         unawaited(sync.syncManga(manga, fetchedAtGen: fetchGen));

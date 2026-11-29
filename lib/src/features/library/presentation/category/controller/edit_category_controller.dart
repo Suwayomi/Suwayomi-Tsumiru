@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart' show Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../features/offline/data/offline_read_fallback.dart';
@@ -15,12 +16,21 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/default_category.dart';
+import '../../../data/startup_handoff.dart';
 import '../../../domain/category/category_model.dart';
 import '../../library/controller/category_library_options.dart';
 import '../../library/controller/library_controller.dart';
 import '../../library/controller/library_grouping.dart';
+import '../../library/controller/library_manga_list.dart'
+    show librarySnapshotsFor;
 
 part 'edit_category_controller.g.dart';
+
+/// One per session container, so a new account starts without a claim.
+final categoryStartupHandoffProvider =
+    Provider<StartupHandoff<List<CategoryDto>?>>(
+      (ref) => StartupHandoff<List<CategoryDto>?>(),
+    );
 
 @riverpod
 class CategoryController extends _$CategoryController {
@@ -51,12 +61,48 @@ class CategoryController extends _$CategoryController {
       mirrorCategories();
     });
     final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
+    final snapshots = librarySnapshotsFor(ref);
+    final handoff = ref.read(categoryStartupHandoffProvider);
+    // A fetch handed over from the cold-start build is this build's answer.
+    final offered = viewOffline ? null : handoff.take(categoryRepository);
+    if (viewOffline) handoff.discard();
     // The list does not depend on the default id (only the offline fallback
     // does), so request it alongside that lookup's round trips. Offline-first
     // reads may never fetch, so they keep requesting lazily.
-    final eagerFetch = viewOffline ? null : categoryRepository.getCategoryList();
+    final eagerFetch = viewOffline
+        ? null
+        : (offered?.future ?? categoryRepository.getCategoryList());
     // Errors still reach fetch(); this only stops an unused failure surfacing as uncaught.
     eagerFetch?.ignore();
+    // The library tabs need the categories before any list shows, so the
+    // first build of a session shows the last ones while the server answers.
+    if (eagerFetch != null &&
+        offered == null &&
+        snapshots != null &&
+        handoff.claimColdStart()) {
+      var settled = false;
+      final answered = eagerFetch
+          .then((_) => null, onError: (Object _) => null)
+          .whenComplete(() => settled = true);
+      final snapshot = await Future.any<List<CategoryDto>?>([
+        snapshots.store.readCategories(snapshots.scope),
+        answered,
+      ]);
+      if (!ref.mounted) return null;
+      if (!settled && snapshot != null && snapshot.isNotEmpty) {
+        handoff.offer(categoryRepository, eagerFetch);
+        unawaited(
+          eagerFetch.then((_) {}, onError: (Object _) {}).whenComplete(() {
+            if (ref.mounted && handoff.isOffered(eagerFetch)) {
+              ref.invalidateSelf();
+            }
+          }),
+        );
+        // Snapshots are echoes too and must not be mirrored.
+        servedFromCatalog = true;
+        return result = snapshot;
+      }
+    }
     defaultId = await defaultIdFuture.catchError((Object _) => null);
     result = await categoriesWithOfflineFallback(
       fetch: () => eagerFetch ?? categoryRepository.getCategoryList(),
@@ -66,6 +112,10 @@ class CategoryController extends _$CategoryController {
       defaultCategoryId: defaultId,
       onCatalogServe: () => servedFromCatalog = true,
     );
+    final fresh = result;
+    if (fresh != null && !servedFromCatalog) {
+      snapshots?.store.scheduleCategoriesWrite(snapshots.scope, fresh);
+    }
     mirrorCategories();
     return result;
   }
