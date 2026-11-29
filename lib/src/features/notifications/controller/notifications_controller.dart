@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
@@ -215,6 +216,20 @@ class NotificationsController {
       await store.writeConfig(config);
 
       if (!newChapters) await store.clearState();
+      // A network handover leaves chapters fetched meanwhile unchecked until
+      // the periodic run; ask for one check soon instead.
+      if (store.catchUpPending) {
+        if (newChapters && isAndroidNative) {
+          await Workmanager().registerOneOffTask(
+            kNewChapterCatchUpName,
+            kNewChapterCheckTask,
+            initialDelay: kCatchUpCheckDelay,
+            constraints: catchUpCheckConstraints(config),
+            existingWorkPolicy: ExistingWorkPolicy.keep,
+          );
+        }
+        await store.clearCatchUp();
+      }
     });
     await reconcileBackgroundSchedule();
   }
@@ -244,6 +259,22 @@ class NotificationsController {
     for (final s in raw ?? const <String>[]) int.parse(s),
   };
 }
+
+/// Leaves the re-verification that follows a handover time to authorize the
+/// background run before it starts.
+const kCatchUpCheckDelay = Duration(minutes: 1);
+
+/// The periodic check's network and charging rules, so a catch-up never
+/// runs where the user would not let the regular one.
+@visibleForTesting
+Constraints catchUpCheckConstraints(NotificationWorkerConfig config) =>
+    Constraints(
+      networkType: config.wifiOnly
+          ? NetworkType.unmetered
+          : NetworkType.connected,
+      requiresCharging: config.chargingOnly,
+      requiresBatteryNotLow: true,
+    );
 
 final notificationsControllerProvider = Provider<NotificationsController>(
   (ref) => NotificationsController(ref),

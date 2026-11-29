@@ -229,6 +229,16 @@ Future<bool> runNewChapters(
   }
 
   var watermark = store.readWatermark(config);
+  // A cursor adopted from an earlier session (a launch or an address switch)
+  // is what keeps the chapters fetched meanwhile from being skipped.
+  if (store.cursorFingerprint != config.sessionFingerprint &&
+      (watermark.fetchedAt != 0 || watermark.recent.isNotEmpty)) {
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] new-chapter-cursor: kept '
+      'across session change fetchedAt=${watermark.fetchedAt} '
+      'recent=${watermark.recent.length}\n',
+    );
+  }
 
   // Seed on first enable so existing chapters are not announced as new.
   if (watermark.fetchedAt == 0 && watermark.recent.isEmpty) {

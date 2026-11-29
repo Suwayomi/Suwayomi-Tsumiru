@@ -132,6 +132,23 @@ void main() {
     expect(store.readOutbox(), isNull);
   });
 
+  test('a handover asks the next sync for a catch-up check', () async {
+    final config = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
+    await store.writeWatermark(config, const NewChapterWatermark(fetchedAt: 5));
+    expect(store.cursorFingerprint, 'session-1');
+    expect(store.catchUpPending, isFalse);
+
+    await store.clearSessionKeepingDetection();
+    expect(store.catchUpPending, isTrue);
+    await store.clearCatchUp();
+    expect(store.catchUpPending, isFalse);
+
+    // A real identity change starts over and owes no catch-up.
+    await store.clearSessionKeepingDetection();
+    await store.clearSession();
+    expect(store.catchUpPending, isFalse);
+  });
+
   test('the config persists its detection key', () {
     final config = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
     expect(

@@ -261,6 +261,38 @@ void main() {
     },
   );
 
+  test('the sync after a handover consumes the catch-up request', () async {
+    final controller = container.read(notificationsControllerProvider);
+    final store = NotificationStateStore(prefs);
+    await store.clearSessionKeepingDetection();
+    expect(store.catchUpPending, isTrue);
+    await controller.sync();
+    expect(store.catchUpPending, isFalse);
+  });
+
+  test('a catch-up check follows the periodic network and charging rules', () {
+    NotificationWorkerConfig config({required bool wifi, required bool charging}) =>
+        NotificationWorkerConfig(
+          serverId: 'https://server.test|-',
+          endpoint: const NotificationEndpoint(
+            baseUrl: 'https://server.test',
+            addPort: false,
+          ),
+          newChaptersEnabled: true,
+          includedCategoryIds: const {},
+          excludedCategoryIds: const {},
+          hideContent: false,
+          wifiOnly: wifi,
+          chargingOnly: charging,
+        );
+    final strict = catchUpCheckConstraints(config(wifi: true, charging: true));
+    expect(strict.networkType, NetworkType.unmetered);
+    expect(strict.requiresCharging, isTrue);
+    final loose = catchUpCheckConstraints(config(wifi: false, charging: false));
+    expect(loose.networkType, NetworkType.connected);
+    expect(loose.requiresCharging, isFalse);
+  });
+
   test('stale app-only config schedules only outside Play', () async {
     await config();
     final store = NotificationStateStore(prefs);
