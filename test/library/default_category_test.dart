@@ -214,6 +214,65 @@ void main() {
     container.read(libraryActiveCategoryProvider.notifier).update(2);
     expect(shown(), [1, 2]);
   });
+  group('splitting the library while the default id resolves', () {
+    Future<(ProviderContainer, Completer<int?>)> setUpSplit({
+      int? lastKnown,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final lookup = Completer<int?>();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          defaultCategoryIdProvider.overrideWith((ref) => lookup.future),
+          lastKnownDefaultCategoryIdProvider.overrideWithValue(lastKnown),
+          libraryMangaListProvider.overrideWith(
+            (ref) async => [
+              _filterManga(1, unread: 1, categories: [3]),
+              _filterManga(2, unread: 1, categories: []),
+            ],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(categoryMangaListProvider(81), (_, _) {});
+      return (container, lookup);
+    }
+
+    List<int>? ids(ProviderContainer c, int category) =>
+        c.read(categoryMangaListProvider(category)).value?.map((m) => m.id).toList();
+
+    test('uses the last resolved id instead of waiting', () async {
+      final (container, lookup) = await setUpSplit(lastKnown: 81);
+      await container.read(categoryMangaListProvider(81).future);
+      expect(ids(container, 81), [2], reason: 'uncategorized under default');
+      lookup.complete(81);
+      await container.read(defaultCategoryIdProvider.future);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        (await container.read(categoryMangaListProvider(81).future))
+            ?.map((m) => m.id),
+        [2],
+      );
+    });
+
+    test('follows the lookup once it lands', () async {
+      final (container, lookup) = await setUpSplit();
+      expect(
+        await container.read(categoryMangaListProvider(81).future),
+        isEmpty,
+        reason: 'no id known yet: only explicit members',
+      );
+      lookup.complete(81);
+      await container.read(defaultCategoryIdProvider.future);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        (await container.read(categoryMangaListProvider(81).future))
+            ?.map((m) => m.id),
+        [2],
+      );
+    });
+  });
 }
 
 class _EmptyCategories extends CategoryController {

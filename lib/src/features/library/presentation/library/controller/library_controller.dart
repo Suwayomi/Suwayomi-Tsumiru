@@ -284,9 +284,19 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
 
 @riverpod
 Future<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) async {
-  final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
+  final lookup = ref.watch(defaultCategoryIdProvider);
   final allFuture = ref.watch(libraryMangaListProvider.future);
-  final defaultId = await defaultIdFuture;
+  // Under UI login the default id costs account round trips (~0.4 s on a LAN)
+  // after the library itself has arrived; split by the last resolved id in
+  // the meantime, and again once the lookup lands. Failures still surface.
+  final int? defaultId;
+  if (lookup.hasValue) {
+    defaultId = lookup.value;
+  } else if (lookup.isLoading) {
+    defaultId = ref.watch(lastKnownDefaultCategoryIdProvider);
+  } else {
+    defaultId = await ref.watch(defaultCategoryIdProvider.future);
+  }
   final all = await allFuture;
   if (all == null) return null;
   return all.where((m) {

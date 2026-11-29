@@ -7,7 +7,23 @@ import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../offline/data/server_reachability.dart';
+import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
+import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import 'category_repository.dart';
+
+/// Remembers the resolved id per server and user: splitting the library into
+/// tabs uses it while the lookup's account round trips run again.
+String _lastDefaultCategoryIdKey(Ref ref) =>
+    'lastDefaultCategoryId/${ref.read(serverExternalUrlProvider) ?? ''}'
+    '/${ref.read(authUsernameProvider) ?? ''}';
+
+/// The id to split the library by until [defaultCategoryIdProvider] resolves.
+final lastKnownDefaultCategoryIdProvider = Provider<int?>((ref) {
+  if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) return 0;
+  return ref
+      .watch(sharedPreferencesProvider)
+      .getInt(_lastDefaultCategoryIdKey(ref));
+});
 
 final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
   if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) return 0;
@@ -31,11 +47,21 @@ final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
       Error.throwWithStackTrace(error, stack);
     },
   );
-  return switch (capability) {
+  final id = switch (capability) {
     AccountCapability.unsupported => 0,
-    AccountCapability.supported => repository.getDefaultCategoryId(),
+    AccountCapability.supported => await repository.getDefaultCategoryId(),
     _ => null,
   };
+  if (id != null && ref.mounted) {
+    try {
+      await ref
+          .read(sharedPreferencesProvider)
+          .setInt(_lastDefaultCategoryIdKey(ref), id);
+    } catch (_) {
+      // Remembering is an optimisation; the lookup result stands.
+    }
+  }
+  return id;
 });
 
 final settledDefaultCategoryIdProvider = Provider<int?>((ref) {
