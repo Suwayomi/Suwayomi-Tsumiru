@@ -160,15 +160,19 @@ GraphQLClient graphQlClient(Ref ref) {
       isCurrentSession: isCurrentSession,
       resolveUrl: (_) async {
         if (!ref.mounted) return null;
-        try {
-          // Until the first selection settles the saved address may be a LAN
-          // one this network cannot reach; waiting (2 s probe at most)
-          // beats a request stuck on its 8 s connect timeout.
-          await ref
-              .read(serverEndpointResolverProvider.notifier)
-              .firstSelection
-              .timeout(kFirstSelectionBudget, onTimeout: () {});
-        } catch (_) {}
+        // Only wait on a resolver the app started: reading it here would
+        // create one, with its connectivity listener, for a mere request.
+        if (ref.read(serverEndpointResolverProvider.exists)) {
+          try {
+            // Until the first selection settles the saved address may be a
+            // LAN one this network cannot reach; waiting (2 s probe at most)
+            // beats a request stuck on its 8 s connect timeout.
+            await ref
+                .read(serverEndpointResolverProvider.notifier)
+                .firstSelection
+                .timeout(kFirstSelectionBudget, onTimeout: () {});
+          } catch (_) {}
+        }
         return ref.mounted ? activeEndpoint() : null;
       },
       retryHeaders: authType != AuthType.uiLogin
