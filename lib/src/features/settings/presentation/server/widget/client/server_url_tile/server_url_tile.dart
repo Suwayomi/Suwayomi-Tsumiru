@@ -309,8 +309,9 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
   await ref
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
-  // The library snapshot holds the previous server's titles.
-  await ref.read(librarySnapshotStoreProvider)?.clear();
+  // The library snapshot holds the previous server's titles; its scope already
+  // hides it from the new server, so deleting it need not hold the switch.
+  unawaited(ref.read(librarySnapshotStoreProvider)?.clear());
 }
 
 class ServerUrlTile extends ConsumerWidget {
