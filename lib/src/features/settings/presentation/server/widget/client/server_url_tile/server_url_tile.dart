@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -16,9 +17,13 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/endpoints.dart';
 import '../../../../../../../features/auth/data/auth_credentials_store.dart';
+import '../../../../../../../features/auth/data/custom_headers_store.dart';
+import '../../../../../../../features/onboarding/data/server_resolver.dart'
+    show classifyProbeBody, kAboutProbeQuery;
 import '../../../../../../../global_providers/global_providers.dart';
 import '../../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
@@ -184,20 +189,79 @@ Future<String> selectServerUrl({
   return await isReachable(lan) ? lan : externalUrl;
 }
 
-Future<bool> serverUrlIsReachable(String url, {http.Client? client}) async {
+/// True only when [url] answers as a Suwayomi server: another device holding
+/// the same private address on a foreign network must not be selected.
+Future<bool> serverUrlIsReachable(
+  String url, {
+  http.Client? client,
+  Map<String, String>? customHeaders,
+  Duration timeout = const Duration(seconds: 2),
+}) async {
   final httpClient = client ?? http.Client();
   try {
-    // An auth-required response proves reachability even when the shared session expired.
-    await httpClient
-        .head(Uri.parse(Endpoints.baseApi(baseUrl: url, appendApiToUrl: false)))
-        .timeout(const Duration(seconds: 2));
-    return true;
+    // aboutServer is auth-exempt, so an expired shared session still proves the server.
+    final request =
+        http.Request(
+            'POST',
+            Uri.parse(Endpoints.baseApi(baseUrl: url, isGraphQl: true)),
+          )
+          ..followRedirects = false
+          ..headers.addAll(
+            applyCustomHeaders({
+              'Content-Type': 'application/json',
+            }, customHeaders),
+          )
+          ..body = jsonEncode({'query': kAboutProbeQuery});
+    final response = await httpClient.send(request).timeout(timeout);
+    final body = await response.stream.bytesToString().timeout(timeout);
+    return lanProbeConfirmsServer(
+      statusCode: response.statusCode,
+      wwwAuthenticate: response.headers['www-authenticate'],
+      body: body,
+    );
   } catch (_) {
     return false;
   } finally {
     if (client == null) {
       httpClient.close();
     }
+  }
+}
+
+/// A Basic challenge also counts: Basic auth hides the identity of the whole server.
+@visibleForTesting
+bool lanProbeConfirmsServer({
+  required int statusCode,
+  required String? wwwAuthenticate,
+  required String body,
+}) {
+  if ((statusCode == 401 || statusCode == 404) &&
+      (wwwAuthenticate?.toLowerCase().startsWith('basic') ?? false)) {
+    return true;
+  }
+  return classifyProbeBody(url: '', aboutBody: body, authBody: '')?.confirmed ??
+      false;
+}
+
+/// False only when every network is cellular (or there is none): a private
+/// LAN address cannot answer then, and probing it waits out the timeout
+/// (2 s on a phone away from home). A VPN, such as Tailscale, or any other
+/// local transport keeps the probe; an unknown state probes too.
+@visibleForTesting
+bool lanMayBeReachable(List<ConnectivityResult> networks) =>
+    networks.isEmpty ||
+    networks.any(
+      (network) =>
+          network != ConnectivityResult.mobile &&
+          network != ConnectivityResult.none,
+    );
+
+Future<List<ConnectivityResult>> _currentNetworks() async {
+  try {
+    return await Connectivity().checkConnectivity();
+  } catch (_) {
+    // Missing plugins or D-Bus leave the state unknown, which keeps the probe.
+    return const [];
   }
 }
 
@@ -211,7 +275,7 @@ StreamSubscription<List<ConnectivityResult>> listenToConnectivity(
 @Riverpod(keepAlive: true)
 class ServerEndpointResolver extends _$ServerEndpointResolver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
-  bool _refreshing = false;
+  final _flight = SingleFlight();
 
   @override
   String? build() {
@@ -233,15 +297,30 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         () => unawaited(refresh(trigger: 'connectivity')),
       );
     } catch (_) {}
-    ref.onDispose(() => _connectivitySubscription?.cancel());
+    // Rebuilds also dispose; clear the field so the next build subscribes again.
+    ref.onDispose(() {
+      _connectivitySubscription?.cancel();
+      _connectivitySubscription = null;
+    });
     Future.microtask(() => refresh(trigger: 'startup'));
     return external;
   }
 
-  Future<void> refresh({String trigger = 'connection-failure'}) async {
-    if (_refreshing) return;
+  /// Callers arriving during a probe await it, so a connection-failure
+  /// handover reads the endpoint that probe selects rather than the stale one.
+  Future<void> refresh({String trigger = 'connection-failure'}) {
+    var attemptTrigger = trigger;
+    return _flight.run(() async {
+      final rerun = await _refreshOnce(attemptTrigger);
+      attemptTrigger = 'settings-changed';
+      return rerun;
+    });
+  }
+
+  /// Returns true when the inputs changed mid-probe and selection must run again.
+  Future<bool> _refreshOnce(String trigger) async {
     final credentials = ref.read(authCredentialsStoreProvider.notifier);
-    if (credentials.sessionChanging) return;
+    if (credentials.sessionChanging) return false;
     final epoch = credentials.sessionEpoch;
     final external =
         ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial;
@@ -253,7 +332,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         (ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial) ==
             external &&
         ref.read(serverLanUrlProvider) == lan;
-    _refreshing = true;
+    // Inputs that changed mid-probe make the selection stale, so it runs again.
+    bool inputsChanged() =>
+        ref.mounted && !credentials.sessionChanging && !current();
+    final customHeaders = ref.read(customHttpHeadersProvider).value;
     try {
       final probe = Stopwatch();
       bool? lanReachable;
@@ -261,13 +343,20 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         externalUrl: external,
         lanUrl: lan,
         isReachable: (url) async {
+          // On cellular alone the probe can only wait out its timeout.
+          if (!lanMayBeReachable(await _currentNetworks())) {
+            return lanReachable = false;
+          }
           probe.start();
-          lanReachable = await serverUrlIsReachable(url);
+          lanReachable = await serverUrlIsReachable(
+            url,
+            customHeaders: customHeaders,
+          );
           probe.stop();
           return lanReachable!;
         },
       );
-      if (!current()) return;
+      if (!current()) return inputsChanged();
       final previous = ref.read(serverUrlProvider);
       if (lanReachable != null || selected != previous) {
         recordDiagnostic(
@@ -285,11 +374,11 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
           .read(serverUrlProvider.notifier)
           .setActive(selected, isCurrent: current);
       if (current()) state = selected;
-    } finally {
-      _refreshing = false;
-      if (ref.mounted && !credentials.sessionChanging && !current()) {
-        unawaited(refresh());
-      }
+      return inputsChanged();
+    } catch (_) {
+      // A rerun on the new inputs supersedes this attempt's failure.
+      if (inputsChanged()) return true;
+      rethrow;
     }
   }
 }
