@@ -133,7 +133,10 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                             }
                             entry.second.add(owner)
                             val decoder = entry.first
-                            require(top >= 0 && height > 0 && height <= 4096 &&
+                            // Strip height is decided in Dart (texture limit, or
+                            // two screens when Split tall images is on); only the
+                            // bounds are checked here.
+                            require(top >= 0 && height > 0 &&
                                 top.toLong() + height <= decoder.height)
                             val options = BitmapFactory.Options().apply {
                                 inPreferredConfig = Bitmap.Config.ARGB_8888

@@ -32,6 +32,85 @@ Future<ui.Size> tallPageIntrinsicSize(String path) async {
   }
 }
 
+/// Memory cap on one strip, in source pixels, applied only when Split tall
+/// images is on.
+///
+/// "Two screens" is measured on screen, not in source pixels: for a typical
+/// page (source about as wide as the screen in device pixels) two screens are
+/// 4000-6000 source rows and this cap never applies. It only bites on sources
+/// much wider than the screen, e.g. a 4000 px wide page drawn 400 dp wide,
+/// where two screens would be 16000 rows (~256 MB RGBA per strip, more while
+/// Android copies it to Dart). Strips are never downscaled, so the cap is what
+/// keeps such pages within the memory budget the setting promises.
+const tallPageMaxStripHeight = 8192;
+
+/// Floor for two-screen strips, so a tiny viewport cannot produce slivers.
+const _minStripHeight = 512;
+
+/// Width the page is drawn at, in logical pixels.
+double tallPageDisplayWidth({
+  required ui.Size source,
+  required double crossAxisExtent,
+  required bool horizontal,
+  required bool naturalSize,
+}) {
+  if (horizontal) {
+    final height = naturalSize
+        ? math.min(crossAxisExtent, source.height)
+        : crossAxisExtent;
+    return height * source.width / source.height;
+  }
+  return naturalSize
+      ? math.min(crossAxisExtent, source.width)
+      : crossAxisExtent;
+}
+
+/// Strip height in source pixels for a page, or null when it is shown whole.
+///
+/// [textureLimit] is the GPU texture limit, or null when the GPU takes any
+/// height. [cutToScreens] is the Split tall images setting.
+///
+/// * Setting off: only correctness matters. A page over the texture limit is
+///   cut so every strip fits in one texture, using strips as tall as the limit
+///   allows (no memory cap). Without a limit, or under it, the page is shown
+///   whole.
+/// * Setting on: memory matters too. A page drawn taller than two viewports is
+///   cut so no strip covers more than two screens, still within the texture
+///   limit and within [tallPageMaxStripHeight].
+///
+/// In both cases strips keep the source resolution, and the page is split into
+/// the fewest strips that fit, all of the same height, so the last one is never
+/// a thin leftover.
+int? tallPageStripHeight({
+  required ui.Size source,
+  required double displayWidth,
+  required double viewportHeight,
+  required int? textureLimit,
+  required bool cutToScreens,
+}) {
+  if (source.width <= 0 ||
+      source.height <= 0 ||
+      displayWidth <= 0 ||
+      viewportHeight <= 0) {
+    return null;
+  }
+  int maxStripHeight;
+  if (cutToScreens) {
+    maxStripHeight = (2 * viewportHeight * source.width / displayWidth)
+        .floor()
+        .clamp(_minStripHeight, tallPageMaxStripHeight);
+    if (textureLimit != null) {
+      maxStripHeight = math.min(maxStripHeight, textureLimit);
+    }
+  } else {
+    if (textureLimit == null) return null;
+    maxStripHeight = textureLimit;
+  }
+  if (source.height <= maxStripHeight) return null;
+  final stripCount = (source.height / maxStripHeight).ceil();
+  return (source.height / stripCount).ceil();
+}
+
 class _StripPixels {
   const _StripPixels(this.rgba, this.width, this.height);
 
@@ -40,29 +119,33 @@ class _StripPixels {
   final int height;
 }
 
+/// Desktop/iOS (and Android decoder failure) path: one full decode cut into
+/// strips at the source resolution.
 List<_StripPixels> _cutStrips((String, int) request) {
-  final bytes = File(request.$1).readAsBytesSync();
+  final (path, stripHeight) = request;
+  final bytes = File(path).readAsBytesSync();
   final decoded = img.decodeImage(normalizeAvifBytesSync(bytes));
   if (decoded == null) throw StateError('Cannot decode page');
   return [
-    for (var y = 0; y < decoded.height; y += request.$2)
+    for (var y = 0; y < decoded.height; y += stripHeight)
       _StripPixels(
-        img.copyCrop(
-          decoded,
-          x: 0,
-          y: y,
-          width: decoded.width,
-          height: math.min(request.$2, decoded.height - y),
-        ).getBytes(order: img.ChannelOrder.rgba),
+        img
+            .copyCrop(
+              decoded,
+              x: 0,
+              y: y,
+              width: decoded.width,
+              height: math.min(stripHeight, decoded.height - y),
+            )
+            .getBytes(order: img.ChannelOrder.rgba),
         decoded.width,
-        math.min(request.$2, decoded.height - y),
+        math.min(stripHeight, decoded.height - y),
       ),
   ];
 }
 
 class _TallPageSource {
-  _TallPageSource(this.path, this.cacheKey, this.size, int limit)
-    : stripHeight = math.min(limit, 4096);
+  _TallPageSource(this.path, this.cacheKey, this.size, this.stripHeight);
 
   final String path;
   final String cacheKey;
@@ -75,24 +158,20 @@ class _TallPageSource {
   bool _disposed = false;
 
   int get count => (size.height / stripHeight).ceil();
-  int heightAt(int index) => math.min(
-    stripHeight,
-    size.height.toInt() - index * stripHeight,
-  );
+  int heightAt(int index) =>
+      math.min(stripHeight, size.height.toInt() - index * stripHeight);
 
   Future<_StripPixels> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
     if (defaultTargetPlatform == TargetPlatform.android && !_nativeFailed) {
       try {
-        final result = await _stripChannel.invokeMapMethod<String, dynamic>(
-          'decodeStrip',
-          {
-            'path': path,
-            'owner': owner,
-            'top': index * stripHeight,
-            'height': heightAt(index),
-          },
-        );
+        final result = await _stripChannel
+            .invokeMapMethod<String, dynamic>('decodeStrip', {
+              'path': path,
+              'owner': owner,
+              'top': index * stripHeight,
+              'height': heightAt(index),
+            });
         final pixels = _StripPixels(
           result!['rgba'] as Uint8List,
           result['width'] as int,
@@ -112,17 +191,19 @@ class _TallPageSource {
       }
     }
     if (_disposed) throw StateError('Page has been released');
-    final strips = await (_fallback ??= compute(_cutStrips, (path, stripHeight)));
+    final strips = await (_fallback ??= compute(_cutStrips, (
+      path,
+      stripHeight,
+    )));
     return strips[index];
   }
 
   void _releaseNative() {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     unawaited(
-      _stripChannel.invokeMethod<void>('release', {
-        'path': path,
-        'owner': owner,
-      }).catchError((Object _) {}),
+      _stripChannel
+          .invokeMethod<void>('release', {'path': path, 'owner': owner})
+          .catchError((Object _) {}),
     );
   }
 
@@ -180,6 +261,7 @@ class TallPageImage extends HookWidget {
     required this.cacheKey,
     required this.filePath,
     required this.limit,
+    required this.cutToScreens,
     required this.crossAxisExtent,
     required this.horizontal,
     required this.naturalSize,
@@ -190,7 +272,12 @@ class TallPageImage extends HookWidget {
 
   final String cacheKey;
   final Future<String> Function() filePath;
-  final int limit;
+
+  /// GPU texture limit, or null when the device has none worth cutting for.
+  final int? limit;
+
+  /// Split tall images setting: also cut pages taller than two screens.
+  final bool cutToScreens;
   final double crossAxisExtent;
   final bool horizontal;
   final bool naturalSize;
@@ -202,33 +289,41 @@ class TallPageImage extends HookWidget {
   Widget build(BuildContext context) {
     final future = useMemoized(() async {
       final path = await filePath();
-      final size = await tallPageIntrinsicSize(path);
-      return size.height > limit
-          ? _TallPageSource(path, cacheKey, size, limit)
-          : null;
-    }, [cacheKey, limit]);
-    useEffect(() {
-      return () {
-        unawaited(
-          future.then((source) => source?.dispose()).catchError((Object _) {}),
-        );
-      };
-    }, [future]);
+      return (path: path, size: await tallPageIntrinsicSize(path));
+    }, [cacheKey]);
     final snapshot = useFuture(future);
+    final data = snapshot.data;
+    final width = data == null
+        ? 0.0
+        : tallPageDisplayWidth(
+            source: data.size,
+            crossAxisExtent: crossAxisExtent,
+            horizontal: horizontal,
+            naturalSize: naturalSize,
+          );
+    final stripHeight = data == null
+        ? null
+        : tallPageStripHeight(
+            source: data.size,
+            displayWidth: width,
+            viewportHeight: MediaQuery.sizeOf(context).height,
+            textureLimit: limit,
+            cutToScreens: cutToScreens,
+          );
+    final source = useMemoized(
+      () => data == null || stripHeight == null
+          ? null
+          : _TallPageSource(data.path, cacheKey, data.size, stripHeight),
+      [data?.path, stripHeight],
+    );
+    useEffect(() => source?.dispose, [source]);
     final ready = useState(false);
     useEffect(() {
       ready.value = false;
       return null;
-    }, [future]);
+    }, [source]);
     if (snapshot.connectionState != ConnectionState.done) return placeholder;
-    final source = snapshot.data;
     if (source == null) return fallback;
-    final width = horizontal
-        ? (naturalSize ? math.min(crossAxisExtent, source.size.height)
-            : crossAxisExtent) * source.size.width / source.size.height
-        : naturalSize
-            ? math.min(crossAxisExtent, source.size.width)
-            : crossAxisExtent;
     final column = SizedBox(
       width: width,
       child: Column(
@@ -296,23 +391,32 @@ class _LazyStripState extends State<_LazyStrip> {
       final box = context.findRenderObject();
       final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
       final position = _position;
-      if (box is! RenderBox || !box.hasSize ||
-          viewport == null || position == null) {
+      if (box is! RenderBox ||
+          !box.hasSize ||
+          viewport == null ||
+          position == null) {
         return;
       }
       final start = viewport.getOffsetToReveal(box, 0).offset;
       final extent = position.axis == Axis.vertical
-          ? box.size.height : box.size.width;
+          ? box.size.height
+          : box.size.width;
       final margin = position.viewportDimension;
-      final near = start + extent >= position.pixels - margin &&
+      final near =
+          start + extent >= position.pixels - margin &&
           start <= position.pixels + position.viewportDimension + margin;
-      if (near != _nearViewport) setState(() => _nearViewport = near);
+      if (near == _nearViewport) return;
+      // Drop a strip from the image cache once it leaves the window so only
+      // the strips around the viewport stay decoded.
+      if (!near) unawaited(widget.image.evict());
+      setState(() => _nearViewport = near);
     });
   }
 
   @override
   void dispose() {
     _position?.removeListener(_schedule);
+    if (_nearViewport) unawaited(widget.image.evict());
     super.dispose();
   }
 
