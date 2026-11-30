@@ -42,6 +42,10 @@ import '../utils/network/timeout_http_client.dart';
 
 part 'global_providers.g.dart';
 
+/// Longest wait for the startup endpoint selection: its own deadline
+/// (kEndpointSelectionDeadline, connectivity check included) plus a switch.
+const kFirstSelectionBudget = Duration(seconds: 2);
+
 /// Replay only reads after handover: a mutation may already have reached the server.
 bool _isGraphQlRead(http.BaseRequest request) {
   if (request is! http.Request) return false;
@@ -97,7 +101,9 @@ Link _sessionLink(bool Function() isCurrentSession) => Link.function((
 
 final _legacyUserFieldsDetectionProvider =
     Provider.autoDispose<LegacyUserFieldsDetection>((ref) {
-      ref.watch(serverUrlProvider);
+      // The server, not the address it is reached through, decides its fields.
+      ref.watch(serverExternalUrlProvider);
+      ref.watch(serverLanUrlProvider);
       ref.watch(serverPortProvider);
       ref.watch(serverPortToggleProvider);
       return LegacyUserFieldsDetection();
@@ -124,13 +130,25 @@ GraphQLClient graphQlClient(Ref ref) {
 
   final customHeaders = ref.watch(customHttpHeadersProvider).value ?? const {};
 
-  Link link = HttpLink(
+  // Switching between the LAN and external address of the same server must
+  // not rebuild this client: every provider using it would refetch, and the
+  // screens would fall back to loading. Requests read the active address when
+  // they are sent instead; only a change of configured addresses rebuilds.
+  ref.watch(serverExternalUrlProvider);
+  ref.watch(serverLanUrlProvider);
+  final port = ref.watch(serverPortProvider);
+  final addPort = ref.watch(serverPortToggleProvider).ifNull();
+  Uri activeEndpoint() => Uri.parse(
     Endpoints.baseApi(
-      baseUrl: ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: ref.watch(serverPortProvider),
-      addPort: ref.watch(serverPortToggleProvider).ifNull(),
+      baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+      port: port,
+      addPort: addPort,
       isGraphQl: true,
     ),
+  );
+
+  Link link = HttpLink(
+    activeEndpoint().toString(),
     followRedirects: true,
     httpResponseDecoder: tsumiruHttpResponseDecoder,
     defaultHeaders: applyCustomHeaders({
@@ -141,6 +159,23 @@ GraphQLClient graphQlClient(Ref ref) {
       retries: retryCount,
       retryDelay: Duration(milliseconds: retryDelayMs),
       isCurrentSession: isCurrentSession,
+      resolveUrl: (_) async {
+        if (!ref.mounted) return null;
+        // Only wait on a resolver the app started: reading it here would
+        // create one, with its connectivity listener, for a mere request.
+        if (ref.read(serverEndpointResolverProvider.exists)) {
+          try {
+            // Until the first selection settles the saved address may be a
+            // LAN one this network cannot reach; waiting (1.5 s selection at
+            // most) beats a request stuck on its 8 s connect timeout.
+            await ref
+                .read(serverEndpointResolverProvider.notifier)
+                .firstSelection
+                .timeout(kFirstSelectionBudget, onTimeout: () {});
+          } catch (_) {}
+        }
+        return ref.mounted ? activeEndpoint() : null;
+      },
       retryHeaders: authType != AuthType.uiLogin
           ? null
           : (headers) async {
@@ -172,14 +207,7 @@ GraphQLClient graphQlClient(Ref ref) {
           // the offline fallback and the unreachable banner, not the probe's.
           return null;
         }
-        return Uri.parse(
-          Endpoints.baseApi(
-            baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-            port: ref.read(serverPortProvider),
-            addPort: ref.read(serverPortToggleProvider).ifNull(),
-            isGraphQl: true,
-          ),
-        );
+        return activeEndpoint();
       },
     ),
   );

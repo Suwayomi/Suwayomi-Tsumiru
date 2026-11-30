@@ -12,6 +12,9 @@ import '../../../global_providers/global_providers.dart';
 import 'credential_snapshot.dart';
 import 'secure_credentials_provider.dart';
 
+// Provider-free, so the background isolate's endpoint probe can use it too.
+export '../../../utils/network/custom_headers.dart' show applyCustomHeaders;
+
 /// Custom headers are bearer-equivalent secrets and must remain in secure storage.
 /// Preloaded before the first frame for synchronous request builders.
 class CustomHttpHeadersStore extends AsyncNotifier<Map<String, String>> {
@@ -92,18 +95,4 @@ String? validateCustomHeaderName(String name, {Map<String, String>? existing}) {
   }
   if (trimmed.length > 256) return 'too-long';
   return null;
-}
-
-/// Merges custom headers without overwriting Authorization or Cookie; returns [headers].
-Map<String, String> applyCustomHeaders(
-  Map<String, String> headers, [
-  Map<String, String>? custom,
-]) {
-  if (custom == null || custom.isEmpty) return headers;
-  for (final entry in custom.entries) {
-    final lower = entry.key.toLowerCase();
-    if (lower == 'authorization' || lower == 'cookie') continue;
-    headers[entry.key] = entry.value;
-  }
-  return headers;
 }

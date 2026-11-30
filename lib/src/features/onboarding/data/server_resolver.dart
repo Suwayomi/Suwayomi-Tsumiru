@@ -10,8 +10,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../../constants/enum.dart';
+import '../../../utils/network/endpoint_selection.dart'
+    show kAboutProbeQuery, readAboutServer;
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
+
+export '../../../utils/network/endpoint_selection.dart' show kAboutProbeQuery;
 
 
 
@@ -237,8 +241,6 @@ List<String> _dedup(List<String?> urls) {
 }
 
 
-// aboutServer is auth-exempt and confirms Suwayomi even when auth is configured.
-const String kAboutProbeQuery = 'query { aboutServer { name version } }';
 
 // downloadStatus requires auth and reports Unauthorized in GraphQL errors when denied.
 const String kAuthProbeQuery = 'query { downloadStatus { __typename } }';
@@ -253,7 +255,7 @@ ProbeResult? classifyProbeBody({
   final about = _tryDecode(aboutBody);
   if (about == null) return null;
 
-  final aboutServer = _readAboutServer(about);
+  final aboutServer = readAboutServer(about);
   if (aboutServer == null) return null; // not a Suwayomi GraphQL body
 
   final name = aboutServer['name'];
@@ -280,13 +282,6 @@ Map<String, dynamic>? _tryDecode(String body) {
   } catch (_) {
     return null;
   }
-}
-
-Map<String, dynamic>? _readAboutServer(Map<String, dynamic> body) {
-  final data = body['data'];
-  if (data is! Map<String, dynamic>) return null;
-  final about = data['aboutServer'];
-  return about is Map<String, dynamic> ? about : null;
 }
 
 bool _bodyIndicatesUnauthorised(String authBody) {
@@ -865,7 +860,7 @@ Future<bool> basicAuthConfirms(
     final body = await streamed.stream.bytesToString().timeout(timeout);
     if (streamed.statusCode != 200) return false;
     final decoded = _tryDecode(body);
-    return decoded != null && _readAboutServer(decoded) != null;
+    return decoded != null && readAboutServer(decoded) != null;
   } catch (_) {
     return false;
   }
