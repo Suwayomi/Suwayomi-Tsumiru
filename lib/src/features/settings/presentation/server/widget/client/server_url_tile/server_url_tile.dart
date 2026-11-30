@@ -343,8 +343,11 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         externalUrl: external,
         lanUrl: lan,
         isReachable: (url) async {
-          // On cellular alone the probe can only wait out its timeout.
-          if (!lanMayBeReachable(await _currentNetworks())) {
+          // Only phones report cellular reliably; the Linux portal reports metered Wi-Fi as mobile.
+          if (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS) &&
+              !lanMayBeReachable(await _currentNetworks())) {
             return lanReachable = false;
           }
           probe.start();
