@@ -26,6 +26,15 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Show the hidden window once Flutter draws, even if Dart startup fails.
+  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    if (!IsWindowVisible(GetHandle())) {
+      ShowWindow(GetHandle(), SW_SHOWNORMAL);
+    }
+  });
+  flutter_controller_->ForceRedraw();
+
   return true;
 }
 

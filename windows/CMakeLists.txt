@@ -2,6 +2,9 @@
 cmake_minimum_required(VERSION 3.14)
 project(tsumiru LANGUAGES CXX)
 
+# MSVC misreads UTF-8 plugin sources on non-UTF-8 code pages (C4819 under /WX).
+add_compile_options(/utf-8)
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "tsumiru")

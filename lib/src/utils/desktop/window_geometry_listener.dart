@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -73,7 +74,13 @@ class WindowGeometryListener with WindowListener {
       await _flush().timeout(const Duration(seconds: 2));
     } catch (_) {
     } finally {
-      await windowManager.destroy();
+      if (Platform.isWindows) {
+        // window_manager#478: destroy() stalls for seconds on Windows.
+        await windowManager.setPreventClose(false);
+        await windowManager.close();
+      } else {
+        await windowManager.destroy();
+      }
     }
   }
 
