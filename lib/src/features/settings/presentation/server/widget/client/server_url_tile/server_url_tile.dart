@@ -5,12 +5,10 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -18,13 +16,12 @@ import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/endpoints.dart';
 import '../../../../../../../features/auth/data/auth_credentials_store.dart';
 import '../../../../../../../features/auth/data/custom_headers_store.dart';
-import '../../../../../../../features/onboarding/data/server_resolver.dart'
-    show classifyProbeBody, kAboutProbeQuery;
 import '../../../../../../../global_providers/global_providers.dart';
 import '../../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
@@ -171,99 +168,7 @@ String webInitialServerUrl() {
   return Uri.base.origin;
 }
 
-String? _normaliseUrl(String? value) {
-  final trimmed = value?.trim();
-  if (trimmed == null || trimmed.isEmpty) return null;
-  return trimmed.endsWith('/')
-      ? trimmed.substring(0, trimmed.length - 1)
-      : trimmed;
-}
-
-Future<String> selectServerUrl({
-  required String externalUrl,
-  required String? lanUrl,
-  required Future<bool> Function(String url) isReachable,
-}) async {
-  final lan = _normaliseUrl(lanUrl);
-  if (lan == null) return externalUrl;
-  return await isReachable(lan) ? lan : externalUrl;
-}
-
-/// True only when [url] answers as a Suwayomi server: another device holding
-/// the same private address on a foreign network must not be selected.
-Future<bool> serverUrlIsReachable(
-  String url, {
-  http.Client? client,
-  Map<String, String>? customHeaders,
-  Duration timeout = const Duration(seconds: 2),
-}) async {
-  final httpClient = client ?? http.Client();
-  try {
-    // aboutServer is auth-exempt, so an expired shared session still proves the server.
-    final request =
-        http.Request(
-            'POST',
-            Uri.parse(Endpoints.baseApi(baseUrl: url, isGraphQl: true)),
-          )
-          ..followRedirects = false
-          ..headers.addAll(
-            applyCustomHeaders({
-              'Content-Type': 'application/json',
-            }, customHeaders),
-          )
-          ..body = jsonEncode({'query': kAboutProbeQuery});
-    final response = await httpClient.send(request).timeout(timeout);
-    final body = await response.stream.bytesToString().timeout(timeout);
-    return lanProbeConfirmsServer(
-      statusCode: response.statusCode,
-      wwwAuthenticate: response.headers['www-authenticate'],
-      body: body,
-    );
-  } catch (_) {
-    return false;
-  } finally {
-    if (client == null) {
-      httpClient.close();
-    }
-  }
-}
-
-/// A Basic challenge also counts: Basic auth hides the identity of the whole server.
-@visibleForTesting
-bool lanProbeConfirmsServer({
-  required int statusCode,
-  required String? wwwAuthenticate,
-  required String body,
-}) {
-  if ((statusCode == 401 || statusCode == 404) &&
-      (wwwAuthenticate?.toLowerCase().startsWith('basic') ?? false)) {
-    return true;
-  }
-  return classifyProbeBody(url: '', aboutBody: body, authBody: '')?.confirmed ??
-      false;
-}
-
-/// False only when every network is cellular (or there is none): a private
-/// LAN address cannot answer then, and probing it waits out the timeout
-/// (2 s on a phone away from home). A VPN, such as Tailscale, or any other
-/// local transport keeps the probe; an unknown state probes too.
-@visibleForTesting
-bool lanMayBeReachable(List<ConnectivityResult> networks) =>
-    networks.isEmpty ||
-    networks.any(
-      (network) =>
-          network != ConnectivityResult.mobile &&
-          network != ConnectivityResult.none,
-    );
-
-Future<List<ConnectivityResult>> _currentNetworks() async {
-  try {
-    return await Connectivity().checkConnectivity();
-  } catch (_) {
-    // Missing plugins or D-Bus leave the state unknown, which keeps the probe.
-    return const [];
-  }
-}
+String? _normaliseUrl(String? value) => normaliseServerUrl(value);
 
 /// Handles asynchronous connectivity failures, including missing D-Bus in sandboxed Linux.
 @visibleForTesting
@@ -277,6 +182,9 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final _flight = SingleFlight();
   final _firstSelection = Completer<void>();
+
+  /// Bumped by every selection, so a late LAN answer from an older one is ignored.
+  int _generation = 0;
 
   /// Completes once the first endpoint selection of the session has settled,
   /// whatever its outcome; the first requests wait for it (bounded) so they
@@ -348,39 +256,22 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
     bool inputsChanged() =>
         ref.mounted && !credentials.sessionChanging && !current();
     final customHeaders = ref.read(customHttpHeadersProvider).value;
+    final generation = ++_generation;
     try {
-      final probe = Stopwatch();
-      bool? lanReachable;
-      final selected = await selectServerUrl(
+      final watch = Stopwatch()..start();
+      final race = await selectServerEndpoint(
         externalUrl: external,
         lanUrl: lan,
-        isReachable: (url) async {
-          // Only phones report cellular reliably; the Linux portal reports metered Wi-Fi as mobile.
-          if (!kIsWeb &&
-              (defaultTargetPlatform == TargetPlatform.android ||
-                  defaultTargetPlatform == TargetPlatform.iOS) &&
-              !lanMayBeReachable(await _currentNetworks())) {
-            return lanReachable = false;
-          }
-          probe.start();
-          lanReachable = await serverUrlIsReachable(
-            url,
-            customHeaders: customHeaders,
-          );
-          probe.stop();
-          return lanReachable!;
-        },
+        customHeaders: customHeaders,
       );
+      watch.stop();
       if (!current()) return inputsChanged();
+      final selected = race.selected;
       final previous = ref.read(serverUrlProvider);
-      if (lanReachable != null || selected != previous) {
+      if (_normaliseUrl(lan) != null || selected != previous) {
         recordDiagnostic(
           '[${DateTime.now().toIso8601String()}] endpoint: trigger=$trigger '
-          'lan=${switch (lanReachable) {
-            null => 'none',
-            true => 'reachable',
-            false => 'unreachable',
-          }} probeMs=${probe.elapsedMilliseconds} '
+          'lan=${race.lanDiagnostic} probeMs=${watch.elapsedMilliseconds} '
           'selected=${selected == external ? 'external' : 'lan'}'
           '${selected == previous ? '' : ' switched'}\n',
         );
@@ -389,11 +280,62 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
           .read(serverUrlProvider.notifier)
           .setActive(selected, isCurrent: current);
       if (current()) state = selected;
+      final pendingLan = race.pendingLan;
+      if (pendingLan != null) {
+        unawaited(
+          _moveToLanWhenItAnswers(
+            pendingLan,
+            lan: _normaliseUrl(lan)!,
+            generation: generation,
+            current: current,
+          ),
+        );
+      }
       return inputsChanged();
     } catch (_) {
       // A rerun on the new inputs supersedes this attempt's failure.
       if (inputsChanged()) return true;
       rethrow;
+    }
+  }
+
+  /// Moves the session to the LAN when its probe confirms after the external
+  /// address was selected, unless a newer selection or input change came first.
+  /// Rare (a LAN slower than the external address plus [kLanGrace]), and the
+  /// same session-preserving handover as a Wi-Fi switch: requests already sent
+  /// finish on the external address, later ones use the LAN.
+  Future<void> _moveToLanWhenItAnswers(
+    Future<bool> pendingLan, {
+    required String lan,
+    required int generation,
+    required bool Function() current,
+  }) async {
+    if (!await pendingLan) return;
+    bool stillCurrent() => generation == _generation && current();
+    // The selection's own flight may still be running; once it ends, this
+    // move runs in a flight of its own so no selection interleaves with it.
+    while (stillCurrent()) {
+      var ran = false;
+      try {
+        await _flight.run(() async {
+          ran = true;
+          if (!stillCurrent() || ref.read(serverUrlProvider) == lan) {
+            return false;
+          }
+          recordDiagnostic(
+            '[${DateTime.now().toIso8601String()}] endpoint: trigger=late-lan '
+            'lan=reachable selected=lan switched\n',
+          );
+          await ref
+              .read(serverUrlProvider.notifier)
+              .setActive(lan, isCurrent: stillCurrent);
+          if (stillCurrent()) state = lan;
+          return false;
+        });
+      } catch (_) {
+        return;
+      }
+      if (ran) return;
     }
   }
 }
