@@ -3375,5 +3375,310 @@
     "authCredentialsNotSaved": "已登入。此裝置無法保存您的登入訊息，因此您下次啟動時需要重新登入。",
     "@authCredentialsNotSaved": {
         "description": "Toast shown after signing in when the device refused to save the credentials; the sign-in works for this run only"
+    },
+    "splitTallImages": "分割長圖片",
+    "offsetDoublePages": "跨頁圖偏移",
+    "@offsetDoublePages": {
+        "description": "Paged reader toggle: shift double-page pairing by one"
+    },
+    "backupData": "備份數據",
+    "@backupData": {
+        "description": "Title for the automatic backup contents row"
+    },
+    "backupDataExclude": "排除: {list}",
+    "@backupDataExclude": {
+        "description": "Automatic backup contents summary, excluded kinds comma separated",
+        "placeholders": {
+            "list": {
+                "type": "String"
+            }
+        }
+    },
+    "backupDataInclude": "包含: {list}",
+    "@backupDataInclude": {
+        "description": "Automatic backup contents summary, included kinds comma separated",
+        "placeholders": {
+            "list": {
+                "type": "String"
+            }
+        }
+    },
+    "bookmark": "書籤",
+    "removeBookmark": "移除書籤",
+    "bold": "加粗",
+    "bulletedList": "項目符號列表",
+    "showEmptyCategoriesSearch": "搜尋/篩選時顯示空白類別",
+    "@showEmptyCategoriesSearch": {
+        "description": "Library Group checkbox to keep categories with no matching series visible while a search or filter is active"
+    },
+    "sourceRemoved": "來源已移除",
+    "@sourceRemoved": {
+        "description": "Downloads queue state when the series' source is no longer installed on the server"
+    },
+    "cancelAllForThisSeries": "取消該系列所有下載",
+    "@cancelAllForThisSeries": {
+        "description": "Downloads queue menu item: dequeue every queued chapter of the same series"
+    },
+    "clearCookiesAndCache": "清除Cookie與快取",
+    "clearedWebViewCookiesAndCache": "已清除WebView的Cookie與快取",
+    "couldNotClearWebViewCookiesAndCache": "無法清除 WebView的Cookie與快取",
+    "onboardingChooseServer": "選擇伺服器",
+    "webUnsupportedAuthMode": "此伺服器使用的登入方式在瀏覽器版本中無法支援。請將伺服器的身份驗證模式設定為 UI 登錄，或使用 Android、iOS 或桌面應用程式。",
+    "@webUnsupportedAuthMode": {
+        "description": "Shown on web instead of the generic unreachable message when the server answers but uses Basic auth or Simple login, which a cross-origin page cannot use"
+    },
+    "webServerAuthUnconfirmed": "此伺服器未接受瀏覽器的請求。如果使用基本驗證或簡單登錄，請將其驗證模式設定為 UI 登錄，或使用 Android、iOS 或桌面應用程式。否則，請檢查地址是否正確。",
+    "@webServerAuthUnconfirmed": {
+        "description": "Shown on web when the server answers 404 Not Found, which can mean Basic auth or a mistyped subpath"
+    },
+    "webUiLoginOnlyHint": "瀏覽器版本僅支援 UI 登入（伺服器設定：server.authMode）。",
+    "@webUiLoginOnlyHint": {
+        "description": "Short note under the web sign-in method picker explaining why only UI login is offered"
+    },
+    "debugInformation": "除錯資訊",
+    "defaultFolderPath": "預設",
+    "deleteFromServer": "從伺服器刪除…",
+    "filterShortDownloaded": "已下載",
+    "@filterShortDownloaded": {
+        "description": "Short filter segment heading for the downloaded tri-state"
+    },
+    "filterShortStarted": "已開始",
+    "@filterShortStarted": {
+        "description": "Short filter segment heading for the started tri-state"
+    },
+    "filterShortBookmarked": "已加入書籤",
+    "@filterShortBookmarked": {
+        "description": "Short filter segment heading for the bookmarked tri-state"
+    },
+    "filterShortCompleted": "已完結",
+    "@filterShortCompleted": {
+        "description": "Short filter segment heading for the completed tri-state"
+    },
+    "filterShortLewd": "18+",
+    "@filterShortLewd": {
+        "description": "Short filter segment heading for the lewd tri-state"
+    },
+    "allTags": "所有標籤",
+    "@allTags": {
+        "description": "Tags filter row that clears the tag selection"
+    },
+    "anyCategory": "任何類別",
+    "@anyCategory": {
+        "description": "Categories filter summary when no category is included or excluded"
+    },
+    "searchTags": "搜尋標籤…",
+    "@searchTags": {
+        "description": "Hint in the tags filter search field"
+    },
+    "groupStyleSections": "分節",
+    "@groupStyleSections": {
+        "description": "Group display radio in the desktop Display panel: sections style"
+    },
+    "editNotes": "編輯筆記",
+    "incognitoShort": "隱藏",
+    "@incognitoShort": {
+        "description": "Short Incognito label for the desktop sidebar foot row and its collapsed tooltip"
+    },
+    "ignoreReuploadedChapters": "忽略重新上傳的章節",
+    "responseFallback": "備援回應",
+    "responseFallbackDescription": "當伺服器遇到 Cloudflare 驗證，而 FlareSolverr 無法解題時，改用 FlareSolverr 的回應（不適用於圖片）",
+    "githubServer": "GitHub伺服器",
+    "githubTsumiru": "Tsumiru的GitHub倉庫",
+    "helpTranslate": "幫助翻譯",
+    "informAboutAvailableUpdate": "通知可用的更新",
+    "informAboutVersionUpdate": "通知版本更新",
+    "includeManga": "書櫃條目",
+    "includeServerSettings": "伺服器設定",
+    "italic": "斜體",
+    "lockToPortrait": "鎖定為縱向",
+    "@lockToPortrait": {
+        "description": "General setting: lock the app to portrait orientation"
+    },
+    "mangaThumbnailBackdrop": "漫畫略縮圖作為背景",
+    "notInYourLibrary": "未在書櫃中",
+    "@notInYourLibrary": {
+        "description": "Downloads queue group for queued chapters of series outside the current account's library"
+    },
+    "notes": "筆記",
+    "numberedList": "編號清單",
+    "missingChapters": "{count, plural, =1{缺少 1 章} other{缺少 {count} 章}}",
+    "@missingChapters": {
+        "description": "Notice inserted in a manga chapter list when numbered chapters are absent",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "3"
+            }
+        }
+    },
+    "readerChapterGapWarning": "{count, plural, =1{跳過 1 章。可能來源文件缺失或已被過濾。} other{跳過 {count} 章。可能來源文件缺失或已被過濾。}}",
+    "@readerChapterGapWarning": {
+        "description": "Reader warning before crossing a gap in chapter numbering, including filtered chapters",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "3"
+            }
+        }
+    },
+    "readerChapterGapContinue": "繼續",
+    "@readerChapterGapContinue": {
+        "description": "Confirm skipping chapters in the reader"
+    },
+    "seriesSeeAll": "查看全部",
+    "seriesTagsMore": "還有{count} 個",
+    "@seriesTagsMore": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "seriesNextChapterExpected": "下一章節預計 {days, plural, =0{很快} =1{ 1 天內} other{{days} 天內}}",
+    "@seriesNextChapterExpected": {
+        "placeholders": {
+            "days": {
+                "type": "int"
+            }
+        }
+    },
+    "seriesPage": "系列頁面",
+    "removeFromDevice": "從設備上移除",
+    "download": "下載",
+    "undo": "取消",
+    "filtered": "已過濾",
+    "unreadCount": "{count, plural, =1{1 條未讀} other{{count} 條未讀}}",
+    "@unreadCount": {
+        "description": "Chapter header subline unread segment",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "6"
+            }
+        }
+    },
+    "onDeviceSize": "設備上的{size}",
+    "@onDeviceSize": {
+        "description": "Chapter header subline on-device segment",
+        "placeholders": {
+            "size": {
+                "type": "String",
+                "example": "2.1 GB"
+            }
+        }
+    },
+    "opds": "OPDS",
+    "opdsBinaryFileSize": "二進制檔案大小",
+    "opdsBinaryFileSizeDescription": "顯示文件大小時以二進制 (KiB, MiB, GiB) 顯示而非十進制 (KB, MB, GB)",
+    "opdsItemsPerPage": "每頁項目數",
+    "opdsItemsPerPageDescription": "OPDS 摘要來源（例如：書櫃歷史記錄、漫畫章節）每頁顯示的項目數。\n數值越高越可能影響客戶端效能。",
+    "opdsEnablePageReadProgress": "啟用頁面閱讀進度",
+    "opdsEnablePageReadProgressDescription": "在頁面串流閱讀過程中，逐頁追蹤並更新每章的閱讀進度",
+    "opdsMarkAsReadOnDownload": "下載時將章節標記為已讀",
+    "opdsMarkAsReadOnDownloadDescription": "下載章節後自動將其標記為已讀。",
+    "opdsShowOnlyUnreadChapters": "只顯示未讀章節",
+    "opdsShowOnlyUnreadChaptersDescription": "篩選漫畫來源，只顯示你尚未閱讀過的章節。",
+    "opdsShowOnlyDownloadedChapters": "只顯示已下載的章節",
+    "opdsShowOnlyDownloadedChaptersDescription": "篩選漫畫來源，僅顯示您已下載的章節。",
+    "opdsSkipChapterMetadataFeed": "跳過章節元資料來源",
+    "opdsSkipChapterMetadataFeedDescription": "下載連結直接顯示在章節清單中。",
+    "opdsChapterSortOrder": "章節排序",
+    "opdsChapterSortOrderDescription": "選擇章節的顯示順序。",
+    "opdsSortAscending": "升序",
+    "opdsSortDescending": "降序",
+    "opdsCbzMimeType": "CBZ MIME 類型",
+    "opdsCbzMimeTypeDescription": "控制 Suwayomi 在 CBZ 封存檔的 OPDS 項目中所傳送的 MimeType，同時也會影響全域 CBZ 下載。\nModern 遵循較新的 IANA 標準（2017），而 LEGACY（已淘汰的 .cbz 專用 mimetype）與 COMPATIBLE（已淘汰的通用漫畫封存檔 mimetype）對較舊的客戶端可能具有較佳相容性。",
+    "opdsCbzLegacy": "傳統",
+    "opdsCbzModern": "現代",
+    "opdsCbzCompatible": "相容的",
+    "onlyMyDownloads": "只顯示我的下載",
+    "@onlyMyDownloads": {
+        "description": "Downloads queue toggle: show only queued chapters of series in the current account's library"
+    },
+    "openInBrowser": "在瀏覽器中打開",
+    "pageOfTotal": "第 {current} 頁，共 {total} 頁",
+    "@pageOfTotal": {
+        "description": "Tooltip on the current chapter's progress line",
+        "placeholders": {
+            "current": {
+                "type": "int",
+                "example": "12"
+            },
+            "total": {
+                "type": "int",
+                "example": "45"
+            }
+        }
+    },
+    "readerNoPages": "未找到頁面",
+    "@readerNoPages": {
+        "description": "Shown instead of the reader when the source returns a chapter with no pages."
+    },
+    "readerNoPagesSubtitle": "本章節可能已被鎖定，或造訪該網站可能需要您登入。",
+    "@readerNoPagesSubtitle": {
+        "description": "Explains why a chapter can have no pages, under readerNoPages. Paid chapters that are still locked come back empty."
+    },
+    "migrationDataUnavailable": "此次遷移未恢復。請返回並重新開始。",
+    "migrationSourceNotInstalled": "來源尚未安裝",
+    "migrationSortCount": "計數",
+    "migrationSourcesAndOptions": "資源和選項",
+    "migrationReviewMatches": "檢視符合項目",
+    "migrationSeriesCount": "{count} 個系列",
+    "@migrationSeriesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "migrationSeriesFromSource": "{count} 個系列來自 {source}",
+    "@migrationSeriesFromSource": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "source": {
+                "type": "String"
+            }
+        }
+    },
+    "migrationNoObsoleteSources": "沒有廢棄的來源",
+    "migrationShowAllSources": "顯示所有來源",
+    "migrationClearSearch": "清除搜尋",
+    "migrationFailedGeneric": "遷移失敗",
+    "migrationFailedCount": "{count} 個失敗",
+    "@migrationFailedCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "migrationFailedSnack": "{count, plural, =1{1 個系列遷移失敗} other{{count} 個系列遷移失敗}}",
+    "@migrationFailedSnack": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "migrationBlockedNoChapters": "{source} 上沒有章節",
+    "@migrationBlockedNoChapters": {
+        "placeholders": {
+            "source": {
+                "type": "String"
+            }
+        }
+    },
+    "migrationBlockedUnmatched": "{count, plural, =1{1 個章節進度在 {source} 上沒有匹配項} other{{count} 個章節進度在 {source}上沒有匹配項}}",
+    "@migrationBlockedUnmatched": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "source": {
+                "type": "String"
+            }
+        }
     }
 }
