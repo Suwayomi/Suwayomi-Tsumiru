@@ -9,7 +9,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
@@ -48,8 +47,7 @@ class NotificationsController {
     addPort: _ref.read(serverPortToggleProvider).ifNull(),
     // Persist both addresses so the worker can choose for its current network.
     lanUrl: _ref.read(serverLanUrlProvider),
-    externalUrl:
-        _ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial,
+    externalUrl: _ref.read(serverExternalUrlProvider),
   );
 
   BackgroundTokenRecord _tokenRecord() {
