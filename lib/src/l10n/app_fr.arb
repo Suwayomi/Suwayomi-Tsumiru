@@ -1989,7 +1989,7 @@
         "description": "Menu item: open the manga page on the original source website"
     },
     "openInBrowser": "Ouvrir dans le navigateur",
-    "openOnServer": "Ouvrir sur le serveur",
+    "openOnServer": "Ouvrir dans la WebUI",
     "@openOnServer": {
         "description": "Menu item: open the manga in the Suwayomi server WebUI"
     },

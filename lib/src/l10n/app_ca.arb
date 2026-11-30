@@ -2103,7 +2103,7 @@
     "@openSourceInBrowser": {
         "description": "Menu item: open the manga page on the original source website"
     },
-    "openOnServer": "Obre al servidor",
+    "openOnServer": "Obre a la WebUI",
     "@openOnServer": {
         "description": "Menu item: open the manga in the Suwayomi server WebUI"
     },
