@@ -74,20 +74,21 @@ mixin SharedPreferenceClientMixin<T extends Object> {
       if (existing is String && existing == encoded) return true;
       return await _client.setString(_key, encoded);
     }
+    if (existing == value ||
+        (value is List<String> &&
+            existing is List &&
+            listEquals(existing, value))) {
+      return true;
+    }
     if (value is bool) {
-      if (existing is bool && existing == value) return true;
       return await _client.setBool(_key, value);
     } else if (value is double) {
-      if (existing is double && existing == value) return true;
       return await _client.setDouble(_key, value);
     } else if (value is int) {
-      if (existing is int && existing == value) return true;
       return await _client.setInt(_key, value);
     } else if (value is String) {
-      if (existing is String && existing == value) return true;
       return await _client.setString(_key, value);
     } else if (value is List<String>) {
-      if (existing is List && listEquals(existing, value)) return true;
       return await _client.setStringList(_key, value);
     }
     return false;

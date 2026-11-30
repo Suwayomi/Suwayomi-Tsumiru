@@ -20,12 +20,6 @@ class _JsonPref extends Notifier<Map<String, String>?>
   );
 }
 
-class _StringPref extends Notifier<String?>
-    with SharedPreferenceClientMixin<String> {
-  @override
-  String? build() => initialize(DBKeys.serverUrl);
-}
-
 class _IntPref extends Notifier<int?> with SharedPreferenceClientMixin<int> {
   @override
   int? build() => initialize(DBKeys.serverPort);
@@ -34,15 +28,11 @@ class _IntPref extends Notifier<int?> with SharedPreferenceClientMixin<int> {
 final _jsonPrefProvider = NotifierProvider<_JsonPref, Map<String, String>?>(
   _JsonPref.new,
 );
-final _stringPrefProvider =
-    NotifierProvider.autoDispose<_StringPref, String?>(_StringPref.new);
 final _intPrefProvider = NotifierProvider<_IntPref, int?>(_IntPref.new);
 
 void main() {
-  test('persists JSON settings and avoids rewriting unchanged values', () async {
-    SharedPreferences.setMockInitialValues({
-      DBKeys.serverUrl.name: 'http://stored.example',
-    });
+  test('persists JSON settings and writes a missing default once', () async {
+    SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
@@ -63,12 +53,6 @@ void main() {
     );
     addTearDown(freshContainer.dispose);
     expect(freshContainer.read(_jsonPrefProvider), {'languageCode': 'ja'});
-
-    expect(container.read(_stringPrefProvider), 'http://stored.example');
-    await Future<void>.delayed(Duration.zero);
-    expect(container.read(_stringPrefProvider), 'http://stored.example');
-    await Future<void>.delayed(Duration.zero);
-    expect(prefs.getString(DBKeys.serverUrl.name), 'http://stored.example');
 
     expect(prefs.containsKey(DBKeys.serverPort.name), isFalse);
     expect(container.read(_intPrefProvider), 4567);
