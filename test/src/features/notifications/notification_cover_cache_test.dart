@@ -122,6 +122,30 @@ void main() {
     expect(cache.downloads, isEmpty);
   });
 
+  test('keys by the external address while the app runs on the LAN', () async {
+    // The app keys server images by its external address on either network.
+    final cache = _Cache()..cachedKeys.add('https://server$cover#cover-5');
+    final onLan = NotificationBackgroundClient(
+      endpoint: lan,
+      cacheEndpoint: const NotificationEndpoint(
+        baseUrl: 'http://lan',
+        addPort: false,
+        lanUrl: 'http://lan',
+        externalUrl: 'https://server',
+      ),
+      record: _record('basic'),
+      broker: TokenBroker(
+        read: () async => _record('basic'),
+        write: (_) async {},
+        refreshFn: (_) async => (tokens: null, transient: false),
+      ),
+      httpClient: MockClient((_) async => http.Response('', 200)),
+      coverCache: cache,
+    );
+    expect(await onLan.fetchCover(cover, coverVersion: '5'), [7]);
+    expect(cache.downloads, isEmpty, reason: 'served from the shared entry');
+  });
+
   test(
     'external custom covers go without credentials under their URL',
     () async {
