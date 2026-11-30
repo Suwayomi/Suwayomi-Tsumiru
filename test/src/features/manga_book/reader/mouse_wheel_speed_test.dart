@@ -145,4 +145,32 @@ void main() {
     await _wheel(tester, const Offset(0, 53), shift: true);
     expect(scaled.position.pixels, closeTo(base * 1.7, 0.5));
   });
+
+  testWidgets('plain vertical wheel scrolls horizontal LTR and RTL strips', (
+    tester,
+  ) async {
+    for (final reverse in [false, true]) {
+      final controller = await _pump(
+        tester,
+        speed: 1.7,
+        axis: Axis.horizontal,
+        reverse: reverse,
+      );
+      await _wheel(tester, const Offset(0, 53));
+      expect(controller.position.pixels, closeTo(53 * 1.7, 0.5));
+      await _wheel(tester, const Offset(0, -53));
+      expect(controller.position.pixels, closeTo(0, 0.5));
+    }
+
+    final rtl = await _pump(
+      tester,
+      speed: 1.7,
+      axis: Axis.horizontal,
+      reverse: true,
+    );
+    await _wheel(tester, const Offset(-53, 0));
+    expect(rtl.position.pixels, closeTo(53 * 1.7, 0.5));
+    await _wheel(tester, const Offset(2, 53));
+    expect(rtl.position.pixels, closeTo(53 * 1.7 * 2, 0.5));
+  });
 }
