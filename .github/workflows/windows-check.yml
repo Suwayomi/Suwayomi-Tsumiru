@@ -1,0 +1,29 @@
+name: Windows build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "windows/**"
+      - "lib/src/utils/desktop/**"
+      - "lib/src/widgets/desktop/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".fvmrc"
+      - ".github/workflows/windows-check.yml"
+
+jobs:
+  windows-build:
+    # windows-latest (Server 2025) ships a VS layout Flutter can't detect yet.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build windows --release
