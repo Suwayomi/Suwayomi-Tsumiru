@@ -39,4 +39,3 @@ body:
       options:
         - label: I searched existing issues, including closed ones, and this is not a duplicate.
           required: true
-        - label: This report was written by AI with no human review.
