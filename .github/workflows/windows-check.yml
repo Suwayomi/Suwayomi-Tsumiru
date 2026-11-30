@@ -27,3 +27,21 @@ jobs:
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter build windows --release
+      - name: Bundle Windows runtime DLLs
+        shell: pwsh
+        run: |
+          # Bundle MSVC runtime DLLs so the build runs without VC++ Redistributable installed.
+          $redist = vswhere -latest -find 'VC\Redist\MSVC\*\x64\*\*.dll'
+          Copy-Item $redist build\windows\x64\runner\Release\ -Force
+          $sqlite = Get-ChildItem build\windows\x64\runner\Release\ -Filter *.dll |
+            Where-Object { $_.Name -match 'sqlite3' }
+          if (-not $sqlite) {
+            Get-ChildItem build\windows\x64\runner\Release\ | Select-Object Name
+            throw "sqlite3 native library missing from the Windows bundle"
+          }
+          Write-Host "Bundled SQLite: $($sqlite.Name)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsumiru-windows-pr-${{ github.event.pull_request.number }}
+          path: build/windows/x64/runner/Release/
+          retention-days: 7
