@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../features/offline/data/offline_cover_warmer.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
+import '../../../../../features/offline/data/offline_runtime_storage.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../utils/crash/diagnostics.dart';
 import '../../../../../utils/crash/redact_tokens.dart';
@@ -35,15 +36,34 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       .ifNull(false);
   // Capture dependencies before awaiting; this provider may be disposed during the fetch.
   final reachability = ref.read(serverUnreachableProvider.notifier);
-  final sync = ref.read(offlineSyncProvider);
+  var sync = ref.read(offlineSyncProvider);
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
   // Capture generation before fetching to order this response against progress push acknowledgements.
-  final fetchGen = sync?.syncGeneration ?? 0;
+  final fetchGen =
+      ref.read(offlineRuntimeStorageProvider)?.db.syncGeneration ?? 0;
   // Never mirror catalog echoes: that reapplies unread corrections and loses timestamp/chapter details.
   var fromServer = false;
+  List<MangaDto>? list;
+  var mirrored = false;
+  void mirrorLibrary() {
+    final pending = list;
+    if (mirrored || pending == null || !fromServer || sync == null ||
+        !current()) {
+      return;
+    }
+    mirrored = true;
+    for (final manga in pending) {
+      unawaited(sync!.syncManga(manga, fetchedAtGen: fetchGen));
+    }
+    unawaited(sync!.pruneRemovedLibraryManga(pending));
+  }
+
+  ref.listen(offlineSyncProvider, (_, next) {
+    sync = next;
+    mirrorLibrary();
+  });
   final offlineFirst =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
-  final List<MangaDto>? list;
   try {
     list = await libraryWithOfflineFallback(
       fetch: () async {
@@ -83,15 +103,11 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     'source=${fromServer ? 'server' : 'catalog'} manga=${list?.length} '
     'offlineFirst=$offlineFirst\n',
   );
-  if (list != null && fromServer) {
-    if (sync != null) {
-      for (final manga in list) {
-        unawaited(sync.syncManga(manga, fetchedAtGen: fetchGen));
-      }
-      unawaited(sync.pruneRemovedLibraryManga(list));
-    }
+  mirrorLibrary();
+  final result = list;
+  if (result != null && fromServer) {
     // Warm covers even for unopened series so they remain available offline.
-    unawaited(coverWarmer.warmLibraryCovers(list));
+    unawaited(coverWarmer.warmLibraryCovers(result));
   }
-  return list;
+  return result;
 }
