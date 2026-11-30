@@ -8,6 +8,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,8 +68,17 @@ mixin SharedPreferenceClientMixin<T extends Object> {
 
   Future<bool> _set(T? value) async {
     if (value == null) return _client.remove(_key);
+    final existing = _client.containsKey(_key) ? _client.get(_key) : null;
     if (_toJson != null) {
-      _client.setString(_key, jsonEncode(_toJson(value)));
+      final encoded = jsonEncode(_toJson(value));
+      if (existing is String && existing == encoded) return true;
+      return await _client.setString(_key, encoded);
+    }
+    if (existing == value ||
+        (value is List<String> &&
+            existing is List &&
+            listEquals(existing, value))) {
+      return true;
     }
     if (value is bool) {
       return await _client.setBool(_key, value);
@@ -118,9 +128,11 @@ mixin SharedPreferenceEnumClientMixin<T extends Enum> {
 
   T? get _get => _getEnumFromIndex(_client.getInt(_key));
 
-  Future<bool> _set(int? value) {
+  Future<bool> _set(int? value) async {
     if (value == null) return _client.remove(_key);
-    return _client.setInt(_key, value);
+    final existing = _client.containsKey(_key) ? _client.get(_key) : null;
+    if (existing is int && existing == value) return true;
+    return await _client.setInt(_key, value);
   }
 
   void _persistenceRefreshLogic() => listenSelf(

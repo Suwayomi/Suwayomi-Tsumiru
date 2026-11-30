@@ -76,15 +76,8 @@ class Emoticons extends HookWidget {
       ),
     );
     return WebSelectionArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) => constraints.hasBoundedHeight
-            ? SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: content,
-                ),
-              )
-            : content,
+      child: Center(
+        child: SingleChildScrollView(child: content),
       ),
     );
   }
