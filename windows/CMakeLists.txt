@@ -2,8 +2,7 @@
 cmake_minimum_required(VERSION 3.14)
 project(tsumiru LANGUAGES CXX)
 
-# Plugin sources are UTF-8; MSVC on a GBK (code page 936) host misreads them
-# and /WX turns the resulting C4819 warning into an error.
+# MSVC misreads UTF-8 plugin sources on non-UTF-8 code pages (C4819 under /WX).
 add_compile_options(/utf-8)
 
 # The name of the executable created for the application. Change this to change

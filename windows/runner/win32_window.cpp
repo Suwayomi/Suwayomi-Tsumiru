@@ -116,8 +116,7 @@ bool Win32Window::CreateAndShow(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  // Born hidden: window_manager restores geometry and shows the window
-  // after Flutter's first frame, so the default-size flash never appears.
+  // Hidden until window_manager shows it after the first frame, avoiding a size flash.
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
