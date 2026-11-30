@@ -316,79 +316,77 @@ class MangaDescription extends HookConsumerWidget {
         else
           Stack(
             children: [
-              if (showBackdrop && manga.displayCoverUrl.isNotBlank)
-                Positioned.fill(
-                  child: ClipRect(
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: ColorFiltered(
-                        colorFilter: BrandColors.of(context).neutral
-                            ? const ColorFilter.matrix(<double>[
-                                0.2126,
-                                0.7152,
-                                0.0722,
-                                0,
-                                0,
-                                0.2126,
-                                0.7152,
-                                0.0722,
-                                0,
-                                0,
-                                0.2126,
-                                0.7152,
-                                0.0722,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                1,
-                                0,
-                              ])
-                            : const ColorFilter.mode(
-                                Colors.transparent,
-                                BlendMode.dst,
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (manga.displayCoverUrl.isNotBlank)
+                        ClipRect(
+                          child: ImageFiltered(
+                            imageFilter: ImageFilter.blur(
+                              sigmaX: 4.5,
+                              sigmaY: 4.5,
+                            ),
+                            child: ColorFiltered(
+                              colorFilter:
+                                  BrandColors.of(context).neutral
+                                      ? const ColorFilter.matrix(<double>[
+                                          0.15945, 0.5364, 0.05415, 0, 0,
+                                          0.15945, 0.5364, 0.05415, 0, 0,
+                                          0.15945, 0.5364, 0.05415, 0, 0,
+                                          0, 0, 0, 1, 0,
+                                        ])
+                                      : const ColorFilter.matrix(<double>[
+                                          0.75, 0, 0, 0, 0,
+                                          0, 0.75, 0, 0, 0,
+                                          0, 0, 0.75, 0, 0,
+                                          0, 0, 0, 1, 0,
+                                        ]),
+                              child: ServerImage(
+                                imageUrl: manga.displayCoverUrl,
+                                fallbackImageUrl: manga.thumbnailUrl,
+                                coverVersion: manga.coverVersion,
+                                fallbackCoverVersion:
+                                    manga.thumbnailUrlLastFetched,
+                                memCacheWidth: 360,
+                                fit: BoxFit.cover,
                               ),
-                        child: ServerImage(
-                          imageUrl: manga.displayCoverUrl,
-                          fallbackImageUrl: manga.thumbnailUrl,
-                          coverVersion: manga.coverVersion,
-                          fallbackCoverVersion:
-                              manga.thumbnailUrlLastFetched,
-                          fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (showBackdrop)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        cs.primary.withValues(alpha: 0.30),
-                        surface.withValues(alpha: 0.55),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (showBackdrop)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        surface.withValues(alpha: 0.10),
-                        surface.withValues(alpha: 0.70),
-                        surface,
-                      ],
-                    ),
+                      for (final (begin, end, stop) in const [
+                        (
+                          Alignment.bottomCenter,
+                          Alignment.topCenter,
+                          1.0,
+                        ),
+                        (
+                          Alignment.centerLeft,
+                          Alignment.centerRight,
+                          0.5,
+                        ),
+                        (Alignment.topCenter, Alignment.bottomCenter, 0.5),
+                        (
+                          Alignment.centerRight,
+                          Alignment.centerLeft,
+                          0.5,
+                        ),
+                      ])
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: begin,
+                              end: end,
+                              colors: [
+                                surface,
+                                surface.withValues(alpha: 0),
+                              ],
+                              stops: [0, stop],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
