@@ -36,7 +36,7 @@ void main() {
       expect(find.text('Nothing here'), findsOneWidget);
     });
 
-    testWidgets('scrolls in a short bounded container without overflowing', (
+    testWidgets('fits a short container without overflowing', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 600);
