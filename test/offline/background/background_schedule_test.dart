@@ -22,6 +22,7 @@ import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.d
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
+import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -234,6 +235,63 @@ void main() {
       expect(controller.acceptsNotification(payload), isFalse);
     },
   );
+
+  test(
+    'the detection key survives a launch and a switch to the LAN address',
+    () async {
+      await prefs.setString(DBKeys.serverExternalUrl.name, 'https://server.test');
+      await prefs.setString(DBKeys.serverLanUrl.name, 'http://192.168.1.10:4567');
+      final controller = container.read(notificationsControllerProvider);
+      await controller.sync();
+      final store = NotificationStateStore(prefs);
+      final first = store.readConfig()!;
+
+      // A launch bumps the background identity epoch, then the LAN is picked.
+      final controls = CatchupStateStore(prefs);
+      await controls.setIdentityAuthorized(false);
+      await controls.setIdentityAuthorized(true);
+      await prefs.setString(DBKeys.serverUrl.name, 'http://192.168.1.10:4567');
+      container.invalidate(serverUrlProvider);
+      await controller.sync();
+      final second = store.readConfig()!;
+
+      expect(second.sessionFingerprint, isNot(first.sessionFingerprint));
+      expect(second.detectionKey, isNotNull);
+      expect(second.detectionKey, first.detectionKey);
+    },
+  );
+
+  test('the sync after a handover consumes the catch-up request', () async {
+    final controller = container.read(notificationsControllerProvider);
+    final store = NotificationStateStore(prefs);
+    await store.clearSessionKeepingDetection();
+    expect(store.catchUpPending, isTrue);
+    await controller.sync();
+    expect(store.catchUpPending, isFalse);
+  });
+
+  test('a catch-up check follows the periodic network and charging rules', () {
+    NotificationWorkerConfig config({required bool wifi, required bool charging}) =>
+        NotificationWorkerConfig(
+          serverId: 'https://server.test|-',
+          endpoint: const NotificationEndpoint(
+            baseUrl: 'https://server.test',
+            addPort: false,
+          ),
+          newChaptersEnabled: true,
+          includedCategoryIds: const {},
+          excludedCategoryIds: const {},
+          hideContent: false,
+          wifiOnly: wifi,
+          chargingOnly: charging,
+        );
+    final strict = catchUpCheckConstraints(config(wifi: true, charging: true));
+    expect(strict.networkType, NetworkType.unmetered);
+    expect(strict.requiresCharging, isTrue);
+    final loose = catchUpCheckConstraints(config(wifi: false, charging: false));
+    expect(loose.networkType, NetworkType.connected);
+    expect(loose.requiresCharging, isFalse);
+  });
 
   test('stale app-only config schedules only outside Play', () async {
     await config();

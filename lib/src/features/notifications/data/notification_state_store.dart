@@ -35,6 +35,19 @@ String? notificationIdentityFingerprint(BackgroundTokenRecord record) {
   );
 }
 
+/// Hashes the account origin with the verified server instance (when known), so
+/// a server that is reinstalled behind the same address starts a fresh cursor.
+String? notificationDetectionKey({
+  required String? origin,
+  required String? catalogServerId,
+}) {
+  if (origin == null) return null;
+  return const Uuid().v5(
+    Namespace.url.value,
+    jsonEncode(['tsumiru/notification-detection/v1', origin, catalogServerId]),
+  );
+}
+
 /// Foreground-written worker config; serverId scopes detection state across server switches.
 class NotificationWorkerConfig {
   const NotificationWorkerConfig({
@@ -54,6 +67,7 @@ class NotificationWorkerConfig {
     this.identityEpoch = 0,
     this.verifiedAddress,
     this.sessionFingerprint,
+    this.detectionKey,
   }) : _appUpdatesEnabled = appUpdatesEnabled;
 
   final String serverId;
@@ -69,6 +83,16 @@ class NotificationWorkerConfig {
   final int identityEpoch;
   final String? verifiedAddress;
   final String? sessionFingerprint;
+
+  /// Who the detection state belongs to, independent of the active address,
+  /// the background identity epoch and the notification session: the cursor
+  /// survives app launches and LAN/external switches for the same account.
+  final String? detectionKey;
+
+  /// Detection state written under [fingerprint] or [key] belongs to this config.
+  bool ownsDetectionState(String? fingerprint, String? key) =>
+      (fingerprint != null && fingerprint == sessionFingerprint) ||
+      (key != null && key == detectionKey);
 
   bool matchesToken(BackgroundTokenRecord record) =>
       sessionFingerprint != null &&
@@ -107,6 +131,7 @@ class NotificationWorkerConfig {
     'identityEpoch': identityEpoch,
     'verifiedAddress': verifiedAddress,
     'sessionFingerprint': sessionFingerprint,
+    'detectionKey': detectionKey,
   };
 
   factory NotificationWorkerConfig.fromJson(Map<String, Object?> j) =>
@@ -127,6 +152,7 @@ class NotificationWorkerConfig {
         identityEpoch: (j['identityEpoch'] as num?)?.toInt() ?? 0,
         verifiedAddress: j['verifiedAddress'] as String?,
         sessionFingerprint: j['sessionFingerprint'] as String?,
+        detectionKey: j['detectionKey'] as String?,
         includedCategoryIds: {
           for (final id in (j['includedCategoryIds'] as List? ?? const []))
             (id as num).toInt(),
@@ -219,24 +245,27 @@ class NotificationOutbox {
     required this.pending,
     required this.nextWatermark,
     this.sessionFingerprint,
+    this.detectionKey,
   });
   final List<PendingSeriesNotification> pending;
   final NewChapterWatermark nextWatermark;
   final String? sessionFingerprint;
+  final String? detectionKey;
 
   bool matchesConfig(NotificationWorkerConfig config) =>
-      sessionFingerprint != null &&
-      sessionFingerprint == config.sessionFingerprint;
+      config.ownsDetectionState(sessionFingerprint, detectionKey);
 
   Map<String, Object?> toJson() => {
     'pending': [for (final p in pending) p.toJson()],
     'nextWatermark': nextWatermark.toJson(),
     'sessionFingerprint': sessionFingerprint,
+    'detectionKey': detectionKey,
   };
 
   factory NotificationOutbox.fromJson(Map<String, Object?> j) =>
       NotificationOutbox(
         sessionFingerprint: j['sessionFingerprint'] as String?,
+        detectionKey: j['detectionKey'] as String?,
         pending: [
           for (final p in (j['pending'] as List))
             PendingSeriesNotification.fromJson(
@@ -258,6 +287,7 @@ class NotificationStateStore {
   static const _tokenKey = 'notif_token_record';
   static const _cursorKey = 'notif_cursor';
   static const _outboxKey = 'notif_outbox';
+  static const _catchUpKey = 'notif_catch_up_after_handover';
 
   static Future<NotificationStateStore> open() async {
     final prefs = await SharedPreferences.getInstance();
@@ -294,22 +324,35 @@ class NotificationStateStore {
     }
   }
 
-  /// A server mismatch resets detection state to avoid replaying or skipping chapters.
-  NewChapterWatermark readWatermark(String serverId) {
+  /// Another account or server resets detection state to avoid replaying or
+  /// skipping chapters; a new session of the same account (a launch, an
+  /// address switch) keeps it through [NotificationWorkerConfig.detectionKey].
+  NewChapterWatermark readWatermark(NotificationWorkerConfig config) {
     final raw = _prefs.getString(_cursorKey);
     if (raw == null) return const NewChapterWatermark();
     final j = (jsonDecode(raw) as Map).cast<String, Object?>();
-    if (j['serverId'] != serverId) return const NewChapterWatermark();
+    if (!config.ownsDetectionState(
+      j['serverId'] as String?,
+      j['detectionKey'] as String?,
+    )) {
+      return const NewChapterWatermark();
+    }
     return NewChapterWatermark.fromJson(
       (j['watermark'] as Map).cast<String, Object?>(),
     );
   }
 
-  Future<void> writeWatermark(String serverId, NewChapterWatermark wm) =>
-      _prefs.setString(
-        _cursorKey,
-        jsonEncode({'serverId': serverId, 'watermark': wm.toJson()}),
-      );
+  Future<void> writeWatermark(
+    NotificationWorkerConfig config,
+    NewChapterWatermark wm,
+  ) => _prefs.setString(
+    _cursorKey,
+    jsonEncode({
+      'serverId': config.sessionFingerprint,
+      'detectionKey': config.detectionKey,
+      'watermark': wm.toJson(),
+    }),
+  );
 
   NotificationOutbox? readOutbox() {
     final raw = _prefs.getString(_outboxKey);
@@ -332,9 +375,31 @@ class NotificationStateStore {
   Future<void> setLastExtensionUpdateCount(int c) =>
       _prefs.setInt('notif_ext_count', c);
 
+  /// A session-preserving handover rewrites the worker config and token but
+  /// keeps what this account has already seen.
+  Future<void> clearSessionKeepingDetection() async {
+    await _prefs.remove(_configKey);
+    await _prefs.remove(_tokenKey);
+    await _prefs.setBool(_catchUpKey, true);
+  }
+
+  /// Set by a network handover: the next config sync asks for a check right
+  /// away, so chapters fetched meanwhile do not wait for the periodic run.
+  bool get catchUpPending => _prefs.getBool(_catchUpKey) ?? false;
+
+  Future<void> clearCatchUp() => _prefs.remove(_catchUpKey);
+
+  /// The session the stored cursor was last written under, for diagnostics.
+  String? get cursorFingerprint {
+    final raw = _prefs.getString(_cursorKey);
+    if (raw == null) return null;
+    return (jsonDecode(raw) as Map)['serverId'] as String?;
+  }
+
   Future<void> clearSession() async {
     await _prefs.remove(_configKey);
     await _prefs.remove(_tokenKey);
+    await _prefs.remove(_catchUpKey);
     await clearState();
   }
 

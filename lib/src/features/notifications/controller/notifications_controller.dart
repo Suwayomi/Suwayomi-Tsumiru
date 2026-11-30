@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
@@ -13,6 +14,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
+import '../../account/domain/server_account_origin.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/jwt_utils.dart';
@@ -24,6 +26,7 @@ import '../../offline/data/offline_server_identity_repository.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
+import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/background/notification_background_client.dart';
 import '../data/background/notification_background_entry.dart';
 import '../data/local_notification_service.dart';
@@ -49,6 +52,23 @@ class NotificationsController {
     lanUrl: _ref.read(serverLanUrlProvider),
     externalUrl: _ref.read(serverExternalUrlProvider),
   );
+
+  /// The account this device notifies for, whichever address and session it
+  /// currently uses; null until that identity is reliably known.
+  String? _detectionKey(BackgroundTokenRecord token) {
+    final external = _ref.read(serverExternalUrlProvider);
+    return notificationDetectionKey(
+      origin: serverAccountOrigin(
+        mode: _ref.read(authTypeKeyProvider) ?? AuthType.none,
+        configuredServer: external == null || external.trim().isEmpty
+            ? _ref.read(serverUrlProvider)
+            : external,
+        username: _ref.read(authUsernameProvider),
+        binding: _ref.read(authCredentialsStoreProvider).value?.accountBinding,
+      ),
+      catalogServerId: token.catalogServerId,
+    );
+  }
 
   BackgroundTokenRecord _tokenRecord() {
     final authType = _ref.read(authTypeKeyProvider) ?? AuthType.none;
@@ -167,6 +187,7 @@ class NotificationsController {
       }
       final config = NotificationWorkerConfig(
         sessionFingerprint: notificationIdentityFingerprint(token),
+        detectionKey: _detectionKey(token),
         serverId: _serverId(),
         endpoint: _endpoint(),
         newChaptersEnabled: newChapters,
@@ -193,6 +214,20 @@ class NotificationsController {
       await store.writeConfig(config);
 
       if (!newChapters) await store.clearState();
+      // A network handover leaves chapters fetched meanwhile unchecked until
+      // the periodic run; ask for one check soon instead.
+      if (store.catchUpPending) {
+        if (newChapters && isAndroidNative) {
+          await Workmanager().registerOneOffTask(
+            kNewChapterCatchUpName,
+            kNewChapterCheckTask,
+            initialDelay: kCatchUpCheckDelay,
+            constraints: catchUpCheckConstraints(config),
+            existingWorkPolicy: ExistingWorkPolicy.keep,
+          );
+        }
+        await store.clearCatchUp();
+      }
     });
     await reconcileBackgroundSchedule();
   }
@@ -222,6 +257,22 @@ class NotificationsController {
     for (final s in raw ?? const <String>[]) int.parse(s),
   };
 }
+
+/// Leaves the re-verification that follows a handover time to authorize the
+/// background run before it starts.
+const kCatchUpCheckDelay = Duration(minutes: 1);
+
+/// The periodic check's network and charging rules, so a catch-up never
+/// runs where the user would not let the regular one.
+@visibleForTesting
+Constraints catchUpCheckConstraints(NotificationWorkerConfig config) =>
+    Constraints(
+      networkType: config.wifiOnly
+          ? NetworkType.unmetered
+          : NetworkType.connected,
+      requiresCharging: config.chargingOnly,
+      requiresBatteryNotLow: true,
+    );
 
 final notificationsControllerProvider = Provider<NotificationsController>(
   (ref) => NotificationsController(ref),

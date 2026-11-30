@@ -228,7 +228,17 @@ Future<bool> runNewChapters(
     }
   }
 
-  var watermark = store.readWatermark(config.sessionFingerprint!);
+  var watermark = store.readWatermark(config);
+  // A cursor adopted from an earlier session (a launch or an address switch)
+  // is what keeps the chapters fetched meanwhile from being skipped.
+  if (store.cursorFingerprint != config.sessionFingerprint &&
+      (watermark.fetchedAt != 0 || watermark.recent.isNotEmpty)) {
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] new-chapter-cursor: kept '
+      'across session change fetchedAt=${watermark.fetchedAt} '
+      'recent=${watermark.recent.length}\n',
+    );
+  }
 
   // Seed on first enable so existing chapters are not announced as new.
   if (watermark.fetchedAt == 0 && watermark.recent.isEmpty) {
@@ -236,7 +246,7 @@ Future<bool> runNewChapters(
     if (seed == null) return false; // transient — retry next wake
     await _withNotificationOwner(
       config,
-      (current) => current.writeWatermark(config.sessionFingerprint!, seed),
+      (current) => current.writeWatermark(config, seed),
     );
     return true;
   }
@@ -314,7 +324,7 @@ Future<bool> runNewChapters(
     await _withNotificationOwner(
       config,
       (current) =>
-          current.writeWatermark(config.sessionFingerprint!, result.watermark),
+          current.writeWatermark(config, result.watermark),
     );
     return true;
   }
@@ -542,6 +552,7 @@ Future<bool> _publish(
         pending: pending,
         nextWatermark: watermark,
         sessionFingerprint: config.sessionFingerprint,
+        detectionKey: config.detectionKey,
       ),
     );
     await notifier.showNewChapters(
@@ -557,7 +568,7 @@ Future<bool> _publish(
       catalogServerId: config.catalogServerId,
       sessionFingerprint: config.sessionFingerprint,
     );
-    await current.writeWatermark(config.sessionFingerprint!, watermark);
+    await current.writeWatermark(config, watermark);
     await current.clearOutbox();
   });
 }
