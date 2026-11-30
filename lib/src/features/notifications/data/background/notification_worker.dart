@@ -64,7 +64,10 @@ Future<bool> runNewChapterCheck() async {
   final notifier = LocalNotificationService();
   await notifier.init(onBackgroundTap: notificationActionCallback);
   // Resolve reachability for this network; identity remains tied to the foreground-verified address.
-  final endpoint = await config.endpoint.forThisNetwork(source: 'worker');
+  final endpoint = await config.endpoint.forThisNetwork(
+    source: 'worker',
+    customHeaders: token.extraHeaders,
+  );
   final client = NotificationBackgroundClient(
     endpoint: endpoint,
     // Cover cache keys follow the app's own address, not this network's.
@@ -609,6 +612,7 @@ Future<void> handleNotificationAction(String? actionId, String? payload) async {
   }
   final endpoint = await config.endpoint.forThisNetwork(
     source: 'notification-action',
+    customHeaders: token.extraHeaders,
   );
   final client = NotificationBackgroundClient(
     endpoint: endpoint,

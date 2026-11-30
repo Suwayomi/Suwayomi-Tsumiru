@@ -191,6 +191,7 @@ class DownloadTaskHandler extends TaskHandler {
       lanUrl: order.lanUrl,
       externalUrl: order.externalUrl,
       source: 'download',
+      customHeaders: order.auth.extraHeaders,
     );
     _sendEvent({'kind': 'owned', 'attemptId': order.attemptId});
 
@@ -596,6 +597,7 @@ class DownloadTaskHandler extends TaskHandler {
       lanUrl: order.lanUrl,
       externalUrl: order.externalUrl,
       source: 'download-retry',
+      customHeaders: order.auth.extraHeaders,
     );
     if (next == _serverBase) return false;
     return switchServerBaseIfVerified(

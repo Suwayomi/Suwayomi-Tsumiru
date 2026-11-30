@@ -45,6 +45,7 @@ class NotificationEndpoint {
 
   Future<NotificationEndpoint> forThisNetwork({
     required String source,
+    Map<String, String>? customHeaders,
     @visibleForTesting Future<bool> Function(String url)? isReachable,
   }) async {
     final selected = await pickBackgroundServerBase(
@@ -52,6 +53,7 @@ class NotificationEndpoint {
       lanUrl: lanUrl,
       externalUrl: externalUrl,
       source: source,
+      customHeaders: customHeaders,
       isReachable: isReachable,
     );
     return selected == baseUrl

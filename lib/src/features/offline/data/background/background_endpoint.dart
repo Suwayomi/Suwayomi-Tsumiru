@@ -6,31 +6,43 @@
 
 import 'dart:async';
 
-import 'package:http/http.dart' as http;
+import 'package:connectivity_plus/connectivity_plus.dart';
 
-import '../../../../constants/endpoints.dart';
 import '../../../../utils/crash/diagnostics.dart';
+import '../../../../utils/network/endpoint_selection.dart';
 
-/// Prefers reachable LAN, then external; falls back to [active] without both addresses.
+/// Makes the foreground's choice for this network (see [selectServerEndpoint]):
+/// the LAN address when it confirms Suwayomi, the external one otherwise.
+/// Falls back to [active] without both addresses. A LAN answer arriving after
+/// the external address was chosen is not waited for: a run is short, and
+/// the download service re-picks when the server becomes unreachable.
 /// Transport selection must not change the verified server identity.
 Future<String> pickBackgroundServerBase({
   required String active,
   required String? lanUrl,
   required String? externalUrl,
   required String source,
+  Map<String, String>? customHeaders,
+  // Test seams, forwarded to selectServerEndpoint.
   Future<bool> Function(String url)? isReachable,
+  Future<List<ConnectivityResult>> Function()? networks,
 }) async {
   if (lanUrl == null || lanUrl.isEmpty) return active;
   if (externalUrl == null || externalUrl.isEmpty) return active;
-  final probe = isReachable ?? backgroundServerIsReachable;
   final watch = Stopwatch()..start();
-  final lanUp = await probe(lanUrl);
-  final selected = lanUp ? lanUrl : externalUrl;
+  final race = await selectServerEndpoint(
+    externalUrl: externalUrl,
+    lanUrl: lanUrl,
+    customHeaders: customHeaders,
+    probe: isReachable,
+    networks: networks,
+  );
+  final selected = race.selected;
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] endpoint: trigger=$source '
-    'lan=${lanUp ? 'reachable' : 'unreachable'} '
+    'lan=${race.lanDiagnostic} '
     'probeMs=${watch.elapsedMilliseconds} '
-    'selected=${lanUp ? 'lan' : 'external'}'
+    'selected=${selected == externalUrl ? 'external' : 'lan'}'
     '${selected == active ? '' : ' differs-from-foreground'}\n',
   );
   return selected;
@@ -52,22 +64,4 @@ Future<bool> switchServerBaseIfVerified({
     if (!verified) setBase(previous);
   }
   return verified;
-}
-
-/// Any response proves reachability, including auth challenges; never sends credentials.
-Future<bool> backgroundServerIsReachable(
-  String url, {
-  http.Client? client,
-}) async {
-  final httpClient = client ?? http.Client();
-  try {
-    await httpClient
-        .head(Uri.parse(Endpoints.baseApi(baseUrl: url, appendApiToUrl: false)))
-        .timeout(const Duration(seconds: 2));
-    return true;
-  } catch (_) {
-    return false;
-  } finally {
-    if (client == null) httpClient.close();
-  }
 }
