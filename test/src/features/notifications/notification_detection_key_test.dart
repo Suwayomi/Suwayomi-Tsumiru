@@ -109,10 +109,11 @@ void main() {
     );
   });
 
-  test('a handover clears the session but keeps detection state', () async {
+  test('an identity change clears the session and its detection state', () async {
     final config = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
     await store.writeConfig(config);
     await store.writeWatermark(config, const NewChapterWatermark(fetchedAt: 5));
+    expect(store.cursorFingerprint, 'session-1');
     await store.writeOutbox(
       NotificationOutbox(
         pending: const [],
@@ -122,31 +123,10 @@ void main() {
       ),
     );
 
-    await store.clearSessionKeepingDetection();
-    expect(store.readConfig(), isNull);
-    expect(store.readWatermark(config).fetchedAt, 5);
-    expect(store.readOutbox(), isNotNull);
-
     await store.clearSession();
+    expect(store.readConfig(), isNull);
     expect(store.readWatermark(config).fetchedAt, 0);
     expect(store.readOutbox(), isNull);
-  });
-
-  test('a handover asks the next sync for a catch-up check', () async {
-    final config = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
-    await store.writeWatermark(config, const NewChapterWatermark(fetchedAt: 5));
-    expect(store.cursorFingerprint, 'session-1');
-    expect(store.catchUpPending, isFalse);
-
-    await store.clearSessionKeepingDetection();
-    expect(store.catchUpPending, isTrue);
-    await store.clearCatchUp();
-    expect(store.catchUpPending, isFalse);
-
-    // A real identity change starts over and owes no catch-up.
-    await store.clearSessionKeepingDetection();
-    await store.clearSession();
-    expect(store.catchUpPending, isFalse);
   });
 
   test('the config persists its detection key', () {

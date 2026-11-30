@@ -494,16 +494,22 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-  /// Restarts with a fresh endpoint snapshot after a network handover.
+  /// Restarts with a fresh endpoint snapshot after the identity address changed.
   Future<void> restartForEndpointChange() => ensureServiceRunning(force: true);
 
+  /// A session-preserving change only moves between addresses of the same
+  /// server, so it leaves the background state alone: that state is bound to
+  /// the identity address, which such a move keeps, and every background
+  /// download verifies the server instance at the address it picks itself.
+  /// The foreground still re-verifies the new address and revokes the
+  /// background identity if another server answers there.
   Future<T> changeIdentity<T>(
     Future<T> Function() action, {
     bool preserveSession = false,
   }) async {
     final credentials = _ref.read(authCredentialsStoreProvider.notifier);
     return credentials.withIdentityChange(
-      () => _changeIdentityOwned(action, handover: preserveSession),
+      preserveSession ? action : () => _changeIdentityOwned(action),
       preserveSession: preserveSession,
       expectedEpoch: preserveSession ? null : credentials.serverEpoch,
     );
@@ -528,10 +534,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   final _storageRootZone = Object();
   String? get ownedStorageRoot => Zone.current[_storageRootZone] as String?;
 
-  Future<T> _changeIdentityOwned<T>(
-    Future<T> Function() action, {
-    bool handover = false,
-  }) async {
+  Future<T> _changeIdentityOwned<T>(Future<T> Function() action) async {
     if (Zone.current[_controlZone] == this) return action();
     if (!_isAndroid() && !_ref.read(offlineEnabledProvider)) return action();
     final previous = _identityTail;
@@ -555,12 +558,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         }
         await withBackgroundScheduleLock(() async {
           await state.clearState(preserveLedger: true);
-          // A handover keeps the account, so it keeps what was already seen;
-          // the worker re-adopts that state through its detection key.
-          final notifications = NotificationStateStore(preferences);
-          await (handover
-              ? notifications.clearSessionKeepingDetection()
-              : notifications.clearSession());
+          await NotificationStateStore(preferences).clearSession();
         }, baseDir: root);
         if (_isAndroid() && _ref.read(offlineEnabledProvider)) {
           await _clearStall();
@@ -1319,7 +1317,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
               .getString(
                 offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
               ),
-          serverBase: _ref.read(serverUrlProvider) ?? '',
+          serverBase: _ref.read(serverIdentityBaseUrlProvider),
           lanUrl: _ref.read(serverLanUrlProvider),
           externalUrl:
               _ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial,
@@ -1410,7 +1408,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   String _effectiveEndpoint() {
     final usePort = _ref.read(serverPortToggleProvider).ifNull();
     final port = usePort ? _ref.read(serverPortProvider) : null;
-    return '${_ref.read(serverUrlProvider)}|${port ?? '-'}';
+    return '${_ref.read(serverIdentityBaseUrlProvider)}|${port ?? '-'}';
   }
 
   // Copy rotated tokens back before clearing the worker auth snapshot.

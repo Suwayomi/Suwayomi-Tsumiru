@@ -287,7 +287,9 @@ class NotificationStateStore {
   static const _tokenKey = 'notif_token_record';
   static const _cursorKey = 'notif_cursor';
   static const _outboxKey = 'notif_outbox';
-  static const _catchUpKey = 'notif_catch_up_after_handover';
+  // Written by older versions, whose address switches cleared the worker
+  // config; cleared with the session so it does not linger.
+  static const _legacyCatchUpKey = 'notif_catch_up_after_handover';
 
   static Future<NotificationStateStore> open() async {
     final prefs = await SharedPreferences.getInstance();
@@ -375,20 +377,6 @@ class NotificationStateStore {
   Future<void> setLastExtensionUpdateCount(int c) =>
       _prefs.setInt('notif_ext_count', c);
 
-  /// A session-preserving handover rewrites the worker config and token but
-  /// keeps what this account has already seen.
-  Future<void> clearSessionKeepingDetection() async {
-    await _prefs.remove(_configKey);
-    await _prefs.remove(_tokenKey);
-    await _prefs.setBool(_catchUpKey, true);
-  }
-
-  /// Set by a network handover: the next config sync asks for a check right
-  /// away, so chapters fetched meanwhile do not wait for the periodic run.
-  bool get catchUpPending => _prefs.getBool(_catchUpKey) ?? false;
-
-  Future<void> clearCatchUp() => _prefs.remove(_catchUpKey);
-
   /// The session the stored cursor was last written under, for diagnostics.
   String? get cursorFingerprint {
     final raw = _prefs.getString(_cursorKey);
@@ -399,7 +387,7 @@ class NotificationStateStore {
   Future<void> clearSession() async {
     await _prefs.remove(_configKey);
     await _prefs.remove(_tokenKey);
-    await _prefs.remove(_catchUpKey);
+    await _prefs.remove(_legacyCatchUpKey);
     await clearState();
   }
 

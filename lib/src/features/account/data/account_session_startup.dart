@@ -78,7 +78,15 @@ class AccountSessionStartup {
       _background!.register();
     }
     _subscriptions.add(
+      // A new active address is re-verified; the download service keeps its
+      // work order unless the identity address changed too.
       container.listen<String>(currentServerAddressProvider, (previous, next) {
+        if (!_current || previous == null || previous == next) return;
+        unawaited(_request());
+      }),
+    );
+    _subscriptions.add(
+      container.listen<String>(serverIdentityAddressProvider, (previous, next) {
         if (!_current || previous == null || previous == next) return;
         _endpointChanged = true;
         unawaited(_request());

@@ -32,6 +32,13 @@ String serverAddress({
   return '${uri.scheme.toLowerCase()}://$host:$effectivePort';
 }
 
+/// The base URL the background identity is bound to: the external address
+/// when one is set, so switching between the LAN and external addresses of the
+/// same server keeps it; otherwise the active one. Background downloads still
+/// verify the server instance at the address they actually use.
+String identityBaseUrl({required String? active, required String? external}) =>
+    external != null && external.trim().isNotEmpty ? external : active ?? '';
+
 String serverMismatchKey(String catalogServer, String currentServer) =>
     '$catalogServer\n$currentServer';
 

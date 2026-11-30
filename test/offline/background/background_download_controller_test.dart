@@ -15,6 +15,7 @@ import 'package:tsumiru/src/features/offline/data/background/background_completi
 import 'package:tsumiru/src/features/offline/data/background/background_download_controller.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_token_record.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_work_order.dart';
+import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/background/download_task_handler.dart';
 import 'package:tsumiru/src/features/offline/data/background/foreground_service_gateway.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_manifest.dart';
@@ -295,6 +296,21 @@ void main() {
     }
     await pumpEventQueue();
   }
+
+  test('a LAN/external switch leaves the background state alone', () async {
+    seedAttempt();
+    await prefs.setString('notif_worker_config', '{"kept":true}');
+    final controls = CatchupStateStore(prefs);
+    final epoch = controls.identityEpoch;
+
+    await controller.changeIdentity(() async {}, preserveSession: true);
+
+    expect(service.values[kWorkOrderKey], isNotNull);
+    expect(prefs.getString('notif_worker_config'), '{"kept":true}');
+    expect(controls.identityEpoch, epoch);
+    expect(controls.identityAuthorized, isTrue);
+    expect(controls.identityChanging, isFalse);
+  });
 
   test('server chapter errors fail only those chapters and keep downloading',
       () async {

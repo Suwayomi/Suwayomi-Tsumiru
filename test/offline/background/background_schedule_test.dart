@@ -261,36 +261,24 @@ void main() {
     },
   );
 
-  test('the sync after a handover consumes the catch-up request', () async {
+  test('a switch to the LAN address keeps the worker config', () async {
+    await prefs.setString(DBKeys.serverExternalUrl.name, 'https://server.test');
+    await prefs.setString(DBKeys.serverLanUrl.name, 'http://192.168.1.10:4567');
     final controller = container.read(notificationsControllerProvider);
-    final store = NotificationStateStore(prefs);
-    await store.clearSessionKeepingDetection();
-    expect(store.catchUpPending, isTrue);
     await controller.sync();
-    expect(store.catchUpPending, isFalse);
-  });
+    final store = NotificationStateStore(prefs);
+    final first = store.readConfig()!;
+    final token = store.readTokenRecord()!;
 
-  test('a catch-up check follows the periodic network and charging rules', () {
-    NotificationWorkerConfig config({required bool wifi, required bool charging}) =>
-        NotificationWorkerConfig(
-          serverId: 'https://server.test|-',
-          endpoint: const NotificationEndpoint(
-            baseUrl: 'https://server.test',
-            addPort: false,
-          ),
-          newChaptersEnabled: true,
-          includedCategoryIds: const {},
-          excludedCategoryIds: const {},
-          hideContent: false,
-          wifiOnly: wifi,
-          chargingOnly: charging,
-        );
-    final strict = catchUpCheckConstraints(config(wifi: true, charging: true));
-    expect(strict.networkType, NetworkType.unmetered);
-    expect(strict.requiresCharging, isTrue);
-    final loose = catchUpCheckConstraints(config(wifi: false, charging: false));
-    expect(loose.networkType, NetworkType.connected);
-    expect(loose.requiresCharging, isFalse);
+    await prefs.setString(DBKeys.serverUrl.name, 'http://192.168.1.10:4567');
+    container.invalidate(serverUrlProvider);
+    await controller.sync();
+    final second = store.readConfig()!;
+
+    expect(second.endpoint.baseUrl, 'https://server.test');
+    expect(second.serverId, first.serverId);
+    expect(second.sessionFingerprint, first.sessionFingerprint);
+    expect(second.matchesToken(token), isTrue);
   });
 
   test('stale app-only config schedules only outside Play', () async {

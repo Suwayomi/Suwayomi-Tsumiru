@@ -14,9 +14,6 @@ const kNewChapterCheckTask = 'tsumiru.newChapterCheck';
 const kNewChapterPeriodicName = 'tsumiru.newChapterCheck.periodic';
 const kNewChapterCheckNowName = 'tsumiru.newChapterCheck.now';
 
-// After a network handover, a one-off check catches up without waiting for the periodic run.
-const kNewChapterCatchUpName = 'tsumiru.newChapterCheck.catchup';
-
 // Follow-up work uses its own identity while waiting for server downloads, preserving periodic scheduling.
 const kNewChapterFollowUpName = 'tsumiru.newChapterCheck.followup';
 

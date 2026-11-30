@@ -82,6 +82,21 @@ String currentServerAddress(Ref ref) => serverAddress(
   addPort: ref.watch(serverPortToggleProvider).ifNull(),
 );
 
+/// See [identityBaseUrl].
+@riverpod
+String serverIdentityBaseUrl(Ref ref) => identityBaseUrl(
+  active: ref.watch(serverUrlProvider),
+  external: ref.watch(serverExternalUrlProvider),
+);
+
+/// The address background state is bound to; a LAN/external switch keeps it.
+@riverpod
+String serverIdentityAddress(Ref ref) => serverAddress(
+  baseUrl: ref.watch(serverIdentityBaseUrlProvider),
+  port: ref.watch(serverPortProvider),
+  addPort: ref.watch(serverPortToggleProvider).ifNull(),
+);
+
 @riverpod
 Set<String> knownServerAddresses(Ref ref) {
   final port = ref.watch(serverPortProvider);
@@ -99,7 +114,9 @@ Set<String> knownServerAddresses(Ref ref) {
 
 final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
   final preferences = ref.watch(sharedPreferencesProvider);
+  // Verified through the active address; recorded under the identity one.
   final address = ref.watch(currentServerAddressProvider);
+  final identityAddress = ref.watch(serverIdentityAddressProvider);
   final authType = ref.watch(authTypeKeyProvider);
   final repository = ref.watch(offlineServerIdentityRepositoryProvider);
   final credentials = await ref.watch(authCredentialsStoreProvider.future);
@@ -113,7 +130,8 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       current() &&
       !controls.identityChanging &&
       controls.identityEpoch == identityEpoch &&
-      ref.read(currentServerAddressProvider) == address;
+      ref.read(currentServerAddressProvider) == address &&
+      ref.read(serverIdentityAddressProvider) == identityAddress;
   if (!valid()) throw StateError('Authentication session changed');
   final binding = credentials.accountBinding;
   if (authType == AuthType.uiLogin && binding == null) {
@@ -140,7 +158,7 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       await preferences.setString(offlineLastServerIdKey(preferences), id);
       await preferences.setString(
         offlineLastServerAddressKey(preferences),
-        address,
+        identityAddress,
       );
       await controls.setIdentityAuthorized(true);
     });
