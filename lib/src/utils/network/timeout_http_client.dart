@@ -84,7 +84,7 @@ class TimeoutHttpClient extends http.BaseClient {
     }
     int attempt = 0;
     http.BaseRequest current = request;
-    var usedFailover = false;
+    var failoverTried = false;
     // A timed-out GraphQL mutation may already be applied; never replay it.
     final isMutation = _isMutationRequest(request);
 
@@ -92,19 +92,24 @@ class TimeoutHttpClient extends http.BaseClient {
       _checkSession();
       if (isMutation) return null;
 
+      // The failover is asked once per request. Another address gets one
+      // replay of its own, outside the retry budget; the same address is an
+      // ordinary retry. Every later failure counts against [retries], so a
+      // request that failed over still gives up when the network is gone.
       Uri? replacement;
-      if (!usedFailover && onConnectionFailure != null) {
+      if (!failoverTried && onConnectionFailure != null) {
+        failoverTried = true;
         _checkSession();
-        replacement = await onConnectionFailure!(current);
+        final selected = await onConnectionFailure!(current);
         _checkSession();
-        usedFailover = replacement != null && replacement != current.url;
+        if (selected != null && selected != current.url) replacement = selected;
       }
 
-      if (!usedFailover && attempt >= retries) return null;
+      if (replacement == null && attempt >= retries) return null;
       // Streamed/multipart bodies are single-use and can't be safely retried.
       final retryClone = _cloneRequest(current, url: replacement);
       if (retryClone == null) return null;
-      attempt++;
+      if (replacement == null) attempt++;
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] http-retry: '
         'attempt=$attempt failover=${replacement != null} '
