@@ -793,7 +793,7 @@
     "offlineBulkDeleteWarning": "{count} davon sind auf diesem Gerät gespeichert und werden auch hier entfernt.",
     "openInWeb": "Im Browser öffnen",
     "openSourceInBrowser": "Quellseite öffnen",
-    "openOnServer": "Auf dem Server öffnen",
+    "openOnServer": "In Web UI öffnen",
     "or": "oder",
     "pinnedSources": "Angeheftete Quellen",
     "filterSources": "Quellen filtern",
