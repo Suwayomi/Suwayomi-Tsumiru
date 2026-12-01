@@ -46,7 +46,7 @@ class NotificationsController {
   }
 
   NotificationEndpoint _endpoint() => NotificationEndpoint(
-    baseUrl: _ref.read(serverIdentityBaseUrlProvider),
+    baseUrl: _ref.read(serverIdentityBaseUrlProvider) ?? '',
     port: _ref.read(serverPortProvider),
     addPort: _ref.read(serverPortToggleProvider).ifNull(),
     // Persist both addresses so the worker can choose for its current network.

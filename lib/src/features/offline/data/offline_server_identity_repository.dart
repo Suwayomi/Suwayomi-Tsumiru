@@ -84,7 +84,7 @@ String currentServerAddress(Ref ref) => serverAddress(
 
 /// See [identityBaseUrl].
 @riverpod
-String serverIdentityBaseUrl(Ref ref) => identityBaseUrl(
+String? serverIdentityBaseUrl(Ref ref) => identityBaseUrl(
   active: ref.watch(serverUrlProvider),
   external: ref.watch(serverExternalUrlProvider),
 );

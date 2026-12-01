@@ -1317,7 +1317,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
               .getString(
                 offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
               ),
-          serverBase: _ref.read(serverIdentityBaseUrlProvider),
+          serverBase: _ref.read(serverIdentityBaseUrlProvider) ?? '',
           lanUrl: _ref.read(serverLanUrlProvider),
           externalUrl:
               _ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial,

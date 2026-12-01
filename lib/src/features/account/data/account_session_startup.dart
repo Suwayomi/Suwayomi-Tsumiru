@@ -53,6 +53,7 @@ class AccountSessionStartup {
   bool _initialized = false;
   bool _rerun = false;
   bool _restoreUnboundRequested = false;
+  bool _fullPassRequested = false;
   bool _endpointChanged = false;
   bool _catchupStarted = false;
   bool _notificationSyncDeferred = false;
@@ -78,11 +79,12 @@ class AccountSessionStartup {
       _background!.register();
     }
     _subscriptions.add(
-      // A new active address is re-verified; the download service keeps its
-      // work order unless the identity address changed too.
+      // A new active address is only re-verified: the launch steps would take
+      // the download lock and pause a running download. The identity address
+      // listener below runs the full pass when that address changes too.
       container.listen<String>(currentServerAddressProvider, (previous, next) {
         if (!_current || previous == null || previous == next) return;
-        unawaited(_request());
+        unawaited(_request(verifyOnly: true));
       }),
     );
     _subscriptions.add(
@@ -112,6 +114,7 @@ class AccountSessionStartup {
         // Rerun only if the active pass already read offline state before activation.
         if (_flight != null) {
           _offlineActivationPending = true;
+          _fullPassRequested = true;
         } else {
           unawaited(_request());
         }
@@ -134,9 +137,12 @@ class AccountSessionStartup {
     return _request(restoreUnbound: false);
   }
 
-  Future<void> _request({bool restoreUnbound = true}) {
+  /// [verifyOnly] re-verifies the server without the launch steps once the
+  /// session is initialized; any other request in the same pass runs them.
+  Future<void> _request({bool restoreUnbound = true, bool verifyOnly = false}) {
     if (!_current) return Future.value();
     _restoreUnboundRequested |= restoreUnbound;
+    _fullPassRequested |= !verifyOnly;
     if (_flight != null) {
       _rerun = true;
       return _flight!;
@@ -147,6 +153,8 @@ class AccountSessionStartup {
         _offlineActivationPending = false;
         final restoreUnbound = _restoreUnboundRequested;
         _restoreUnboundRequested = false;
+        final verifyOnly = _initialized && !_fullPassRequested;
+        _fullPassRequested = false;
         if (!_current) return;
         try {
           if (container.read(accountStorageRecoveryProvider)?.phase ==
@@ -174,11 +182,17 @@ class AccountSessionStartup {
             await restoreAccountSession(container);
             if (!_current) return;
           }
+          // A verification that restores a revoked background identity runs
+          // the full pass, so the downloads it held back resume.
+          final wasAuthorized = CatchupStateStore(
+            container.read(sharedPreferencesProvider),
+          ).identityAuthorized;
           container.invalidate(verifiedServerInstanceIdProvider);
           final catalogId = await container.read(
             verifiedServerInstanceIdProvider.future,
           );
           if (!_current) return;
+          if (verifyOnly && wasAuthorized) continue;
           try {
             await container.read(refreshAccountAccessProvider)();
           } catch (_) {}
@@ -209,7 +223,7 @@ class AccountSessionStartup {
     return work.whenComplete(() {
       _flight = null;
       if ((_rerun || _offlineActivationPending) && _current) {
-        unawaited(_request());
+        unawaited(_request(verifyOnly: !_fullPassRequested));
       }
     });
   }
