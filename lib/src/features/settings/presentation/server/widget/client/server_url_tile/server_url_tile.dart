@@ -268,7 +268,13 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
       if (!current()) return inputsChanged();
       final selected = race.selected;
       final previous = ref.read(serverUrlProvider);
-      if (_normaliseUrl(lan) != null || selected != previous) {
+      // Every failing request asks for a selection, so an outage would log
+      // one line per request; a failure that keeps the address adds nothing
+      // to the request's own http-retry line.
+      final quietFailure =
+          trigger == 'connection-failure' && selected == previous;
+      if (!quietFailure &&
+          (_normaliseUrl(lan) != null || selected != previous)) {
         recordDiagnostic(
           '[${DateTime.now().toIso8601String()}] endpoint: trigger=$trigger '
           'lan=${race.lanDiagnostic} probeMs=${watch.elapsedMilliseconds} '

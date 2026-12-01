@@ -54,6 +54,85 @@ void main() {
     });
   });
 
+  group('TimeoutHttpClient failover', () {
+    const lan = 'http://lan:4567/api/graphql';
+    const external = 'https://ext/api/graphql';
+
+    http.Request libraryRequest(String url) =>
+        http.Request('POST', Uri.parse(url))
+          ..body = jsonEncode({'query': '{ library { id } }'});
+
+    test(
+      'a request that failed over still gives up when the network is gone',
+      () async {
+        // Every network is lost: the LAN request fails over to the external
+        // address, which fails too. It used to retry without end.
+        final sent = <String>[];
+        var failovers = 0;
+        final client = TimeoutHttpClient(
+          const Duration(seconds: 5),
+          retries: 2,
+          retryDelay: Duration.zero,
+          onConnectionFailure: (_) async {
+            failovers++;
+            return Uri.parse(external);
+          },
+          inner: MockClient((request) async {
+            sent.add(request.url.toString());
+            throw http.ClientException('Failed host lookup');
+          }),
+        );
+        await expectLater(
+          client.send(libraryRequest(lan)),
+          throwsA(isA<http.ClientException>()),
+        );
+        expect(sent, [lan, external, external, external]);
+        expect(failovers, 1);
+      },
+    );
+
+    test('the failover replays once even with retries disabled', () async {
+      final sent = <String>[];
+      final client = TimeoutHttpClient(
+        const Duration(seconds: 5),
+        onConnectionFailure: (_) async => Uri.parse(external),
+        inner: MockClient((request) async {
+          sent.add(request.url.toString());
+          if (request.url.toString() == lan) {
+            throw http.ClientException('Connection refused');
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      expect((await client.send(libraryRequest(lan))).statusCode, 200);
+      expect(sent, [lan, external]);
+    });
+
+    test('a failover to the same address is an ordinary retry', () async {
+      var sends = 0;
+      var failovers = 0;
+      final client = TimeoutHttpClient(
+        const Duration(seconds: 5),
+        retries: 1,
+        retryDelay: Duration.zero,
+        onConnectionFailure: (request) async {
+          failovers++;
+          return request.url;
+        },
+        inner: MockClient((request) async {
+          sends++;
+          throw http.ClientException('Connection refused');
+        }),
+      );
+      await expectLater(
+        client.send(libraryRequest(external)),
+        throwsA(isA<http.ClientException>()),
+      );
+      expect(sends, 2);
+      expect(failovers, 1);
+    });
+  });
+
   group('TimeoutHttpClient', () {
     test('multipart uploads send, but a multipart timeout and a mutation '
         'timeout are not retried', () async {
