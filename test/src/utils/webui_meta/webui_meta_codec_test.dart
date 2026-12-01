@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/utils/webui_meta/webui_meta_codec.dart';
+import 'package:tsumiru/src/utils/webui_meta/webui_settings.dart';
 
 Map<String, String> applyWrite(Map<String, String> existing, String? value) {
   final plan = planWebUiWrite(existing, 'notes', value);
@@ -45,6 +47,18 @@ void main() {
       ]),
     );
     expect(readWebUiValue(long, 'notes'), 'a' * 4001);
+  });
+
+  test('page gap shares the WebUI key and reads WebUI strings', () {
+    expect(MangaMetaKeys.pageGap.key, 'webUI_pageGap');
+    expect(MangaMeta.fromJson({'webUI_pageGap': '8'}).pageGap, 8);
+    expect(decodeWebUiPageGap({'webUI_pageGap': '8'}), 8);
+    expect(decodeWebUiPageGap({}), isNull);
+  });
+
+  test('page gap clamps outside 0..20', () {
+    expect(decodeWebUiPageGap({'webUI_pageGap': '99'}), 20);
+    expect(decodeWebUiPageGap({'webUI_pageGap': '-5'}), 0);
   });
 
   test('shrinking and null deletion clean up obsolete chunks', () {

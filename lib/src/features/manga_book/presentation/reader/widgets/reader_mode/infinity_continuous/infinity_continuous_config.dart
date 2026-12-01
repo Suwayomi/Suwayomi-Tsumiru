@@ -53,6 +53,3 @@ class InfinityContinuousConfig {
   /// Space below the end-of-strip card, clear of the reader's bottom menu.
   static const double endOfStripSpace = 96.0;
 }
-
-/// Gap between pages in "Long strip with gaps".
-const double kLongStripPageGap = 16;

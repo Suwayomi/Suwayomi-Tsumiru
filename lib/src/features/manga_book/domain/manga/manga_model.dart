@@ -99,6 +99,8 @@ abstract class MangaMeta with _$MangaMeta {
       fromJson: MangaMeta.fromJsonToBool,
     )
     bool? offsetDoublePages,
+    @JsonKey(name: "webUI_pageGap", fromJson: MangaMeta.fromJsonToInt)
+    int? pageGap,
     @JsonKey(name: "flutter_scanlator") String? scanlator,
     @JsonKey(name: "flutter_chapterListMode") ChapterListMode? chapterListMode,
     @JsonKey(name: "flutter_rating", fromJson: MangaMeta.fromJsonToInt)
@@ -190,6 +192,7 @@ enum MangaMetaKeys {
   readerOrientation("flutter_readerOrientation"),
   readerTapInvert("flutter_readerTapInvert"),
   offsetDoublePages("webUI_shouldOffsetDoubleSpreads"),
+  pageGap("webUI_pageGap"),
   scanlator("flutter_scanlator"),
   chapterListMode("flutter_chapterListMode"),
   rating("flutter_rating"),

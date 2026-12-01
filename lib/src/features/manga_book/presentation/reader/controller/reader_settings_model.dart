@@ -9,6 +9,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
 import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../settings/presentation/reader/widgets/reader_invert_tap_tile/reader_invert_tap_tile.dart';
@@ -180,6 +181,13 @@ abstract final class ReaderSettings {
     perSeriesKey: MangaMetaKeys.offsetDoublePages,
     global: offsetDoublePagesProvider,
     fallback: DBKeys.offsetDoublePages.initial as bool,
+  );
+
+  static final pageGap = ReaderSetting<int>(
+    scope: ReaderSettingScope.perSeries,
+    perSeriesKey: MangaMetaKeys.pageGap,
+    global: pageGapProvider,
+    fallback: 16,
   );
 
   static final cropBorders = ReaderSetting<bool>(
@@ -420,6 +428,7 @@ abstract class ReaderSettingsState with _$ReaderSettingsState {
     required bool navigateToPan,
     required bool invertDoublePages,
     required bool offsetDoublePages,
+    required int pageGap,
     required bool cropBorders,
     required bool smallerTapZones,
     required bool animatePageTransitions,
@@ -630,6 +639,10 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
             ref,
             meta?.offsetDoublePages,
           ),
+      pageGap: ReaderSettings.pageGap.resolveWith(
+        ref,
+        meta?.pageGap?.clamp(0, 20),
+      ),
       cropBorders: ReaderSettings.cropBorders.resolveWith(ref, null),
       smallerTapZones: ReaderSettings.smallerTapZones.resolveWith(ref, null),
       animatePageTransitions:
@@ -728,6 +741,9 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
 
   Future<void> setOffsetDoublePages(bool value) =>
       _patchMeta(MangaMetaKeys.offsetDoublePages, value.toString());
+
+  Future<void> setPageGap(int value) =>
+      _patchMeta(MangaMetaKeys.pageGap, value.clamp(0, 20).toString());
 
   void setCropBorders(bool value) => _cropBorders.update(value);
 

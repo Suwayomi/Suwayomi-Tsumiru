@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/app_theme.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
+import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/account_repository.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
@@ -60,6 +61,7 @@ import 'package:tsumiru/src/features/settings/presentation/notifications/notific
 import 'package:tsumiru/src/features/settings/presentation/reader/reader_settings_screen.dart';
 import 'package:tsumiru/src/features/settings/presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import 'package:tsumiru/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import 'package:tsumiru/src/features/settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import 'package:tsumiru/src/features/settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import 'package:tsumiru/src/features/settings/presentation/reader/widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/data/graphql/__generated__/web_interface.graphql.dart';
@@ -364,6 +366,10 @@ void main() {
       readerContainer
           .read(forceHorizontalSeekbarProvider.notifier)
           .update(false);
+      // The page-gap row only renders for Long strip with gaps.
+      readerContainer
+          .read(readerModeKeyProvider.notifier)
+          .update(ReaderMode.continuousVertical);
       readerContainer.read(readerFullscreenProvider.notifier).update(true);
       readerContainer.read(flashOnPageChangeProvider.notifier).update(true);
       readerContainer.read(dualPageSplitPagedProvider.notifier).update(true);
