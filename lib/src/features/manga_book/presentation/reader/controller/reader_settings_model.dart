@@ -9,6 +9,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
 import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -742,8 +743,16 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   Future<void> setOffsetDoublePages(bool value) =>
       _patchMeta(MangaMetaKeys.offsetDoublePages, value.toString());
 
-  Future<void> setPageGap(int value) =>
-      _patchMeta(MangaMetaKeys.pageGap, value.clamp(0, 20).toString());
+  Future<void> setPageGap(int value, {bool perSeries = true}) =>
+      perSeries
+          ? _patchMeta(MangaMetaKeys.pageGap, value.clamp(0, 20).toString())
+          : _clearMetaThenWriteGlobal(
+              MangaMetaKeys.pageGap,
+              () => ref.read(webUiSettingsProvider.notifier).write(
+                    'pageGap',
+                    encodeWebUiInt(value.clamp(0, 20)),
+                  ),
+            );
 
   void setCropBorders(bool value) => _cropBorders.update(value);
 

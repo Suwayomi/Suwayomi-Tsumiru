@@ -16,7 +16,6 @@ import '../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../../../utils/webui_meta/webui_settings.dart';
-import '../../../../../manga_book/presentation/reader/controller/reader_settings_model.dart';
 import '../../../../widgets/slider_setting_tile/slider_setting_tile.dart';
 
 class ReaderPageGapSlider extends HookConsumerWidget {
@@ -56,29 +55,33 @@ class ReaderPageGapSlider extends HookConsumerWidget {
 }
 
 class AsyncReaderPageGapSlider extends HookConsumerWidget {
-  const AsyncReaderPageGapSlider({super.key, required this.mangaId});
+  const AsyncReaderPageGapSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
-  final int mangaId;
+  final int value;
+  final ValueSetter<int> onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final gap = ref.watch(readerSettingsModelProvider(mangaId)).pageGap;
     final preview = useState<int?>(null);
     final debounce = useRef<Timer?>(null);
-    final value = preview.value ?? gap;
+    final effective = preview.value ?? value;
 
     void commit(int next) {
       preview.value = next;
       debounce.value?.cancel();
       debounce.value = Timer(kDebounceDuration, () {
         preview.value = null;
-        ref.read(readerSettingsModelProvider(mangaId).notifier).setPageGap(next);
+        onChanged(next);
       });
     }
 
     return SliderSettingTile(
       title: context.l10n.pageGap,
-      value: value.toDouble(),
+      value: effective.toDouble(),
       getSliderLabel: (val) => '${val.round()} px',
       onChanged: (val) => commit(val.round().clamp(0, 20)),
       defaultValue: 16,

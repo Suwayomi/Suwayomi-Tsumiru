@@ -144,7 +144,10 @@ class ReadingModeTab extends ConsumerWidget {
               model.setSidePadding(value, perSeries: perSeries),
         ),
         if (resolvedMode == ReaderMode.continuousVertical)
-          AsyncReaderPageGapSlider(mangaId: mangaId),
+          AsyncReaderPageGapSlider(
+            value: settings.pageGap,
+            onChanged: (v) => model.setPageGap(v, perSeries: perSeries),
+          ),
         _GroupHeading(
           isLongStrip
               ? context.l10n.readerGroupWebtoonViewer

@@ -566,7 +566,6 @@ class ReaderSettingsScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    // Only "Long strip with gaps" separates pages; gapless modes hide this.
                     if ((enumOf(readerModeKeyProvider) ??
                             ReaderMode.singleHorizontalRTL) ==
                         ReaderMode.continuousVertical)
