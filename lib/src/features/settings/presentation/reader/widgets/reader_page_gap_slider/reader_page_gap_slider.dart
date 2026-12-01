@@ -23,33 +23,18 @@ class ReaderPageGapSlider extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stored = ref.watch(pageGapProvider);
-    final preview = useState<int?>(null);
-    final debounce = useRef<Timer?>(null);
-    final value = preview.value ?? stored ?? 16;
-
-    void commit(int next) {
-      preview.value = next;
-      debounce.value?.cancel();
-      debounce.value = Timer(kDebounceDuration, () {
-        preview.value = null;
-        AppUtils.guard(
-          () => ref
-              .read(webUiSettingsProvider.notifier)
-              .write('pageGap', encodeWebUiInt(next)),
-          ref.read(toastProvider),
-        );
-      });
+    if (!ref.watch(webUiSettingsProvider).hasValue) {
+      return const SizedBox.shrink();
     }
-
-    return SliderSettingTile(
-      title: context.l10n.pageGap,
-      value: value.toDouble(),
-      getSliderLabel: (val) => '${val.round()} px',
-      onChanged: (val) => commit(val.round().clamp(0, 20)),
-      defaultValue: 16,
-      min: 0,
-      max: 20,
+    final stored = ref.watch(pageGapProvider);
+    final webUiSettings = ref.read(webUiSettingsProvider.notifier);
+    final toast = ref.read(toastProvider);
+    return AsyncReaderPageGapSlider(
+      value: stored ?? 16,
+      onChanged: (next) => AppUtils.guard(
+        () => webUiSettings.write('pageGap', encodeWebUiInt(next)),
+        toast,
+      ),
     );
   }
 }
@@ -66,22 +51,36 @@ class AsyncReaderPageGapSlider extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final preview = useState<int?>(null);
+    final current = useState(value);
+    useEffect(() {
+      current.value = value;
+      return null;
+    }, [value]);
     final debounce = useRef<Timer?>(null);
-    final effective = preview.value ?? value;
+    final pending = useRef<int?>(null);
 
     void commit(int next) {
-      preview.value = next;
+      current.value = next;
+      pending.value = next;
       debounce.value?.cancel();
       debounce.value = Timer(kDebounceDuration, () {
-        preview.value = null;
+        pending.value = null;
         onChanged(next);
       });
     }
 
+    useEffect(() {
+      return () {
+        debounce.value?.cancel();
+        final flush = pending.value;
+        pending.value = null;
+        if (flush != null) onChanged(flush);
+      };
+    }, const []);
+
     return SliderSettingTile(
       title: context.l10n.pageGap,
-      value: effective.toDouble(),
+      value: current.value.toDouble(),
       getSliderLabel: (val) => '${val.round()} px',
       onChanged: (val) => commit(val.round().clamp(0, 20)),
       defaultValue: 16,

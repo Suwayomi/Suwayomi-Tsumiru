@@ -1584,8 +1584,11 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final pageGap = effectiveReaderMode == ReaderMode.continuousVertical
         ? Gap(
             ref
-                .watch(readerEffectiveSettingsProvider(manga.id))
-                .pageGap
+                .watch(
+                  readerEffectiveSettingsProvider(
+                    manga.id,
+                  ).select((s) => s.pageGap),
+                )
                 .toDouble(),
           )
         : const SizedBox.shrink();

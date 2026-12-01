@@ -45,12 +45,11 @@ final downloadAheadLimitProvider = Provider<int>((ref) {
   return limit == 0 ? 0 : limit.clamp(2, 10);
 });
 
-/// WebUI "Page gap": the app-wide default gap between long-strip pages.
-/// Null when unset; otherwise clamped to the WebUI 0..20 range.
+/// WebUI "Page gap": app-wide default gap between long-strip pages, null when unset or unparsable.
 int? decodeWebUiPageGap(Map<String, String> metas) {
   final stored = readWebUiValue(metas, 'pageGap');
   if (stored == null) return null;
-  return decodeWebUiInt(stored, defaultValue: 16).clamp(0, 20);
+  return decodeWebUiIntOrNull(stored)?.clamp(0, 20);
 }
 
 final pageGapProvider = Provider<int?>(

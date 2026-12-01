@@ -73,12 +73,15 @@ bool decodeWebUiBool(String value) => value == 'true';
 
 String encodeWebUiInt(int value) => '$value';
 
-int decodeWebUiInt(String value, {required int defaultValue}) {
+int decodeWebUiInt(String value, {required int defaultValue}) =>
+    decodeWebUiIntOrNull(value) ?? defaultValue;
+
+int? decodeWebUiIntOrNull(String value) {
   final number = _webUiNumber(value);
   return number == null ||
           !number.isFinite ||
           number != number.truncateToDouble()
-      ? defaultValue
+      ? null
       : number.toInt();
 }
 

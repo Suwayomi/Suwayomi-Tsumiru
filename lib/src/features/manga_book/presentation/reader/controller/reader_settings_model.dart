@@ -9,6 +9,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../utils/misc/app_utils.dart';
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
@@ -530,6 +532,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   late ReaderOrientationKey _readerOrientationKey;
   late ReaderTapInvertKey _readerTapInvertKey;
   late ReaderPaddingKey _readerPaddingKey;
+  late WebUiSettings _webUiSettings;
+  late Toast? _toast;
 
   @override
   ReaderSettingsState build(int mangaId) {
@@ -598,6 +602,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
     _readerOrientationKey = ref.read(readerOrientationKeyProvider.notifier);
     _readerTapInvertKey = ref.read(readerTapInvertKeyProvider.notifier);
     _readerPaddingKey = ref.read(readerPaddingKeyProvider.notifier);
+    _webUiSettings = ref.read(webUiSettingsProvider.notifier);
+    _toast = ref.read(toastProvider);
     final meta =
         ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.metaData;
     return ReaderSettingsState(
@@ -748,11 +754,13 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
           ? _patchMeta(MangaMetaKeys.pageGap, value.clamp(0, 20).toString())
           : _clearMetaThenWriteGlobal(
               MangaMetaKeys.pageGap,
-              () => ref.read(webUiSettingsProvider.notifier).write(
-                    'pageGap',
-                    encodeWebUiInt(value.clamp(0, 20)),
-                  ),
+              () => _writePageGapGlobal(value.clamp(0, 20)),
             );
+
+  Future<void> _writePageGapGlobal(int value) => AppUtils.guard(
+        () => _webUiSettings.write('pageGap', encodeWebUiInt(value)),
+        _toast,
+      );
 
   void setCropBorders(bool value) => _cropBorders.update(value);
 

@@ -56,6 +56,11 @@ void main() {
     expect(decodeWebUiPageGap({}), isNull);
   });
 
+  test('per-series page gap parses like the global and nulls on garbage', () {
+    expect(MangaMeta.fromJson({'webUI_pageGap': '8'}).pageGap, 8);
+    expect(MangaMeta.fromJson({'webUI_pageGap': 'abc'}).pageGap, isNull);
+  });
+
   test('page gap clamps outside 0..20', () {
     expect(decodeWebUiPageGap({'webUI_pageGap': '99'}), 20);
     expect(decodeWebUiPageGap({'webUI_pageGap': '-5'}), 0);
