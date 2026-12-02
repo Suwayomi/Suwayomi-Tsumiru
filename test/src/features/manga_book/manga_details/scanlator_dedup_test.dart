@@ -66,6 +66,27 @@ void main() {
     });
   });
 
+  group('non-adjacent numbering restarts', () {
+    test('same number separated by other releases is not merged', () {
+      final rows = applyReaderSessionScanlator(
+        [
+          ch(id: 1, number: 1, scanlator: 'A', sourceOrder: 0),
+          ch(id: 2, number: 2, scanlator: 'B', sourceOrder: 1),
+          ch(
+            id: 3,
+            number: 1,
+            name: 'Ch. 1 - Title',
+            scanlator: 'C',
+            sourceOrder: 2,
+          ),
+        ],
+        scanlatorGroup: 'A',
+        keepChapterId: 1,
+      );
+      expect(rows.map((c) => c.id), [1, 2, 3]);
+    });
+  });
+
   group('mutation release matching', () {
     test('uses the reader match for read/delete and reconciliation', () {
       final rows = [
@@ -75,6 +96,13 @@ void main() {
       expect(duplicateChapterIds(rows, 1), [1, 2]);
       expect(expandIdsForDuplicates(rows, [1]), [1, 2]);
       expect(reconcileIdsForReadNumbers(rows), [2]);
+
+      final renamed = [
+        ch(id: 3, number: 4, name: 'Ch. 4', scanlator: 'A'),
+        ch(id: 4, number: 4, name: 'Ch. 4 - Title', scanlator: 'B'),
+      ];
+      expect(duplicateChapterIds(renamed, 3), [3, 4]);
+      expect(expandIdsForDuplicates(renamed, [3]), [3, 4]);
     });
   });
 }
