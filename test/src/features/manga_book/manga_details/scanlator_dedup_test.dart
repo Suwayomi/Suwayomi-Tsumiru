@@ -96,6 +96,13 @@ void main() {
       expect(duplicateChapterIds(rows, 1), [1, 2]);
       expect(expandIdsForDuplicates(rows, [1]), [1, 2]);
       expect(reconcileIdsForReadNumbers(rows), [2]);
+
+      final renamed = [
+        ch(id: 3, number: 4, name: 'Ch. 4', scanlator: 'A'),
+        ch(id: 4, number: 4, name: 'Ch. 4 - Title', scanlator: 'B'),
+      ];
+      expect(duplicateChapterIds(renamed, 3), [3, 4]);
+      expect(expandIdsForDuplicates(renamed, [3]), [3, 4]);
     });
   });
 }

@@ -33,31 +33,16 @@ List<ChapterDto> filterPreferredScanlators(
   ];
 }
 
-String _normalizedChapterName(String name) =>
-    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-
-bool _canConfidentlyMatch(
-  ChapterDto previous,
-  ChapterDto chapter, {
-  bool requireSameName = true,
-}) {
+bool _canConfidentlyMatch(ChapterDto previous, ChapterDto chapter) {
   if (!(previous.chapterNumber >= 0) || !(chapter.chapterNumber >= 0)) {
     return false;
   }
   if (previous.chapterNumber != chapter.chapterNumber) return false;
-  if (requireSameName &&
-      _normalizedChapterName(previous.name) !=
-          _normalizedChapterName(chapter.name)) {
-    return false;
-  }
   return scanlatorGroupOf(previous) != scanlatorGroupOf(chapter);
 }
 
 /// Preserve intervening source-order rows so separate numbering runs cannot merge.
-List<List<ChapterDto>> _confidentReleaseGroups(
-  List<ChapterDto> chapters, {
-  bool requireSameName = true,
-}) {
+List<List<ChapterDto>> _confidentReleaseGroups(List<ChapterDto> chapters) {
   final sourceOrdered = [...chapters]
     ..sort((a, b) {
       final bySourceOrder = a.sourceOrder.compareTo(b.sourceOrder);
@@ -74,11 +59,7 @@ List<List<ChapterDto>> _confidentReleaseGroups(
       (candidate) => scanlatorGroupOf(candidate) == scanlatorGroupOf(chapter),
     );
     if (!groupAlreadyPresent &&
-        _canConfidentlyMatch(
-          current.last,
-          chapter,
-          requireSameName: requireSameName,
-        )) {
+        _canConfidentlyMatch(current.last, chapter)) {
       current.add(chapter);
     } else {
       releaseGroups.add([chapter]);
@@ -137,10 +118,7 @@ List<ChapterDto> applyReaderSessionScanlator(
   if (chapters.isEmpty) return chapters;
 
   final selectedIds = <int>{
-    for (final releases in _confidentReleaseGroups(
-      chapters,
-      requireSameName: false,
-    ))
+    for (final releases in _confidentReleaseGroups(chapters))
       _pickReaderRelease(
         releases,
         scanlatorGroup: scanlatorGroup,
