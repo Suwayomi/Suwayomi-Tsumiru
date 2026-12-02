@@ -114,7 +114,6 @@ class AccountSessionStartup {
         // Rerun only if the active pass already read offline state before activation.
         if (_flight != null) {
           _offlineActivationPending = true;
-          _fullPassRequested = true;
         } else {
           unawaited(_request());
         }
@@ -138,7 +137,8 @@ class AccountSessionStartup {
   }
 
   /// [verifyOnly] re-verifies the server without the launch steps once the
-  /// session is initialized; any other request in the same pass runs them.
+  /// session is initialized. A pass still runs them when another request, an
+  /// offline activation or an identity address change is pending.
   Future<void> _request({bool restoreUnbound = true, bool verifyOnly = false}) {
     if (!_current) return Future.value();
     _restoreUnboundRequested |= restoreUnbound;
@@ -149,12 +149,16 @@ class AccountSessionStartup {
     }
     final work = Future<void>(() async {
       do {
+        final verifyOnly =
+            _initialized &&
+            !_fullPassRequested &&
+            !_offlineActivationPending &&
+            !_endpointChanged;
+        _fullPassRequested = false;
         _rerun = false;
         _offlineActivationPending = false;
         final restoreUnbound = _restoreUnboundRequested;
         _restoreUnboundRequested = false;
-        final verifyOnly = _initialized && !_fullPassRequested;
-        _fullPassRequested = false;
         if (!_current) return;
         try {
           if (container.read(accountStorageRecoveryProvider)?.phase ==
@@ -197,12 +201,14 @@ class AccountSessionStartup {
             await container.read(refreshAccountAccessProvider)();
           } catch (_) {}
           if (!_current) return;
-          if (_initialized && _endpointChanged && isAndroidNative) {
+          if (_initialized && _endpointChanged) {
             _endpointChanged = false;
-            await container
-                .read(backgroundDownloadControllerProvider)
-                .restartForEndpointChange();
-            if (!_current) return;
+            if (isAndroidNative) {
+              await container
+                  .read(backgroundDownloadControllerProvider)
+                  .restartForEndpointChange();
+              if (!_current) return;
+            }
           }
           if (!_initialized) {
             await _initialize(catalogId);
@@ -222,8 +228,9 @@ class AccountSessionStartup {
     _flight = work;
     return work.whenComplete(() {
       _flight = null;
+      // The pending flags decide whether this rerun runs the launch steps.
       if ((_rerun || _offlineActivationPending) && _current) {
-        unawaited(_request(verifyOnly: !_fullPassRequested));
+        unawaited(_request(verifyOnly: true));
       }
     });
   }

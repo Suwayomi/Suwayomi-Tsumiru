@@ -50,7 +50,7 @@ class NotificationEndpoint {
     @visibleForTesting Future<bool> Function(String url)? isReachable,
   }) async {
     final selected = await pickBackgroundServerBase(
-      active: baseUrl,
+      fallback: baseUrl,
       lanUrl: lanUrl,
       externalUrl: externalUrl,
       source: source,

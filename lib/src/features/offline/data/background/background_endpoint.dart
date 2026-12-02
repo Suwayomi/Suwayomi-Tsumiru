@@ -13,12 +13,13 @@ import '../../../../utils/network/endpoint_selection.dart';
 
 /// Makes the foreground's choice for this network (see [selectServerEndpoint]):
 /// the LAN address when it confirms Suwayomi, the external one otherwise.
-/// Falls back to [active] without both addresses. A LAN answer arriving after
-/// the external address was chosen is not waited for: a run is short, and
-/// the download service re-picks when the server becomes unreachable.
+/// Falls back to [fallback], the identity address, without both addresses.
+/// A LAN answer arriving after the external address was chosen is not waited
+/// for: a run is short, and the download service re-picks when the server
+/// becomes unreachable.
 /// Transport selection must not change the verified server identity.
 Future<String> pickBackgroundServerBase({
-  required String active,
+  required String fallback,
   required String? lanUrl,
   required String? externalUrl,
   required String source,
@@ -27,8 +28,8 @@ Future<String> pickBackgroundServerBase({
   Future<bool> Function(String url)? isReachable,
   Future<List<ConnectivityResult>> Function()? networks,
 }) async {
-  if (lanUrl == null || lanUrl.isEmpty) return active;
-  if (externalUrl == null || externalUrl.isEmpty) return active;
+  if (lanUrl == null || lanUrl.isEmpty) return fallback;
+  if (externalUrl == null || externalUrl.isEmpty) return fallback;
   final watch = Stopwatch()..start();
   final race = await selectServerEndpoint(
     externalUrl: externalUrl,
@@ -42,8 +43,9 @@ Future<String> pickBackgroundServerBase({
     '[${DateTime.now().toIso8601String()}] endpoint: trigger=$source '
     'lan=${race.lanDiagnostic} '
     'probeMs=${watch.elapsedMilliseconds} '
-    'selected=${selected == externalUrl ? 'external' : 'lan'}'
-    '${selected == active ? '' : ' differs-from-foreground'}\n',
+    // The work order holds the identity address, not the foreground's
+    // active one, so no comparison with the foreground is logged.
+    'selected=${selected == externalUrl ? 'external' : 'lan'}\n',
   );
   return selected;
 }
