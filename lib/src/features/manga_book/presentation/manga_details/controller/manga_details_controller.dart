@@ -595,6 +595,13 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   return chapterList.copyWithData((data) {
     var list = data ?? const <ChapterDto>[];
     if (readerScanlatorGroup != null) {
+      if (filterScanlators) {
+        list = filterPreferredScanlators(
+          list,
+          preferredScanlators,
+          keepChapterId: keepChapterId,
+        );
+      }
       list = applyReaderSessionScanlator(
         list,
         scanlatorGroup: readerScanlatorGroup,

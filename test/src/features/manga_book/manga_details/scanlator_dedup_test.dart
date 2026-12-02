@@ -66,6 +66,27 @@ void main() {
     });
   });
 
+  group('non-adjacent numbering restarts', () {
+    test('same number separated by other releases is not merged', () {
+      final rows = applyReaderSessionScanlator(
+        [
+          ch(id: 1, number: 1, scanlator: 'A', sourceOrder: 0),
+          ch(id: 2, number: 2, scanlator: 'B', sourceOrder: 1),
+          ch(
+            id: 3,
+            number: 1,
+            name: 'Ch. 1 - Title',
+            scanlator: 'A',
+            sourceOrder: 2,
+          ),
+        ],
+        scanlatorGroup: 'A',
+        keepChapterId: 1,
+      );
+      expect(rows.map((c) => c.id), [1, 2, 3]);
+    });
+  });
+
   group('mutation release matching', () {
     test('uses the reader match for read/delete and reconciliation', () {
       final rows = [

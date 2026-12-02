@@ -44,7 +44,17 @@ class _FakeChapterList extends MangaChapterList {
   Future<List<ChapterDto>?> build({required int mangaId}) async => chapters;
 }
 
-Future<ProviderContainer> _container(List<ChapterDto> chapters) async {
+class _FixedPreferredScanlators extends MangaPreferredScanlators {
+  _FixedPreferredScanlators(this.groups);
+  final List<String> groups;
+  @override
+  List<String> build({required int mangaId}) => groups;
+}
+
+Future<ProviderContainer> _container(
+  List<ChapterDto> chapters, {
+  List<String> preferred = const [],
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final c = ProviderContainer(
@@ -53,6 +63,9 @@ Future<ProviderContainer> _container(List<ChapterDto> chapters) async {
       mangaChapterListProvider(
         mangaId: 1,
       ).overrideWith(() => _FakeChapterList(chapters)),
+      mangaPreferredScanlatorsProvider(
+        mangaId: 1,
+      ).overrideWith(() => _FixedPreferredScanlators(preferred)),
     ],
   );
   addTearDown(c.dispose);
@@ -77,4 +90,69 @@ void main() {
     expect(pair!.first, isNull);
     expect(pair.second, isNull);
   });
+
+  test(
+    'preferred group set: open non-preferred chapter is kept, neighbours are preferred-only',
+    () async {
+      final rows = [
+        _chapter(id: 1, name: 'Ch. 3', number: 3, sourceOrder: 0, scanlator: 'official'),
+        _chapter(id: 2, name: 'Ch. 4', number: 4, sourceOrder: 1, scanlator: 'official'),
+        _chapter(id: 3, name: 'Ch. 5', number: 5, sourceOrder: 2, scanlator: 'official'),
+        _chapter(id: 4, name: 'Ch. 4', number: 4, sourceOrder: 3, scanlator: 'unofficial'),
+        _chapter(id: 5, name: 'Ch. 5', number: 5, sourceOrder: 4, scanlator: 'unofficial'),
+      ];
+      final c = await _container(rows, preferred: const ['unofficial']);
+      final list = c
+          .read(
+            mangaChapterListWithFilterProvider(
+              mangaId: 1,
+              keepChapterId: 2,
+              readerScanlatorGroup: 'official',
+            ),
+          )
+          .value!;
+      expect(list.map((e) => e.id), [5, 2]);
+      final pair = c.read(
+        getNextAndPreviousChaptersProvider(
+          mangaId: 1,
+          chapterId: 2,
+          readerScanlatorGroup: 'official',
+        ),
+      );
+      expect(pair!.first?.id, 5);
+      expect(pair.second, isNull);
+    },
+  );
+
+  test(
+    'differently named copies with the same number are skipped in the reader',
+    () async {
+      final rows = [
+        _chapter(id: 1, name: 'Ch. 4', number: 4, sourceOrder: 0, scanlator: 'official'),
+        _chapter(id: 2, name: 'Ch. 4 - Title', number: 4, sourceOrder: 1, scanlator: 'unofficial'),
+        _chapter(id: 3, name: 'Ch. 5', number: 5, sourceOrder: 2, scanlator: 'official'),
+        _chapter(id: 4, name: 'Ch. 5 - Title', number: 5, sourceOrder: 3, scanlator: 'unofficial'),
+      ];
+      final c = await _container(rows);
+      final list = c
+          .read(
+            mangaChapterListWithFilterProvider(
+              mangaId: 1,
+              keepChapterId: 1,
+              readerScanlatorGroup: 'official',
+            ),
+          )
+          .value!;
+      expect(list.map((e) => e.id), [3, 1]);
+      final pair = c.read(
+        getNextAndPreviousChaptersProvider(
+          mangaId: 1,
+          chapterId: 1,
+          readerScanlatorGroup: 'official',
+        ),
+      );
+      expect(pair!.first?.id, 3);
+      expect(pair.second, isNull);
+    },
+  );
 }
