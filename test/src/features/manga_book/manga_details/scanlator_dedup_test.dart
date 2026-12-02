@@ -76,7 +76,7 @@ void main() {
             id: 3,
             number: 1,
             name: 'Ch. 1 - Title',
-            scanlator: 'A',
+            scanlator: 'C',
             sourceOrder: 2,
           ),
         ],

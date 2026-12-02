@@ -87,15 +87,9 @@ List<List<ChapterDto>> _confidentReleaseGroups(
   return releaseGroups;
 }
 
-Map<int, List<int>> _releaseIdsByChapterId(
-  List<ChapterDto> chapters, {
-  bool requireSameName = true,
-}) {
+Map<int, List<int>> _releaseIdsByChapterId(List<ChapterDto> chapters) {
   final idsByChapter = <int, List<int>>{};
-  for (final releases in _confidentReleaseGroups(
-    chapters,
-    requireSameName: requireSameName,
-  )) {
+  for (final releases in _confidentReleaseGroups(chapters)) {
     final ids = [for (final release in releases) release.id];
     for (final release in releases) {
       idsByChapter[release.id] = ids;
