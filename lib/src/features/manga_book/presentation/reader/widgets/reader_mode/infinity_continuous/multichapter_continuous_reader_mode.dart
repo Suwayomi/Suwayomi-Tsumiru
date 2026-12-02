@@ -1582,7 +1582,15 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
 
     // Only continuousVertical exposes gaps; horizontal legacy modes use the webtoon no-gap default.
     final pageGap = effectiveReaderMode == ReaderMode.continuousVertical
-        ? const Gap(kLongStripPageGap)
+        ? Gap(
+            ref
+                .watch(
+                  readerEffectiveSettingsProvider(
+                    manga.id,
+                  ).select((s) => s.pageGap),
+                )
+                .toDouble(),
+          )
         : const SizedBox.shrink();
 
     Widget buildSeparator(BuildContext context, int index) {

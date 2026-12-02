@@ -165,6 +165,9 @@
   "@offsetDoublePages": {
     "description": "Paged reader toggle: shift double-page pairing by one"
   },
+  "@pageGap": {
+    "description": "Slider title for the gap between pages in Long strip with gaps"
+  },
   "@pageLayout": {
     "description": "Section label for the paged page-layout chip row"
   },
@@ -1391,6 +1394,7 @@
   "invertWidePageRotation": "Invert rotation of wide pages",
   "navigateToPan": "Pan wide images",
   "offsetDoublePages": "Offset double spreads",
+  "pageGap": "Page gap",
   "pageLayout": "Page layout",
   "pageLayoutAutomatic": "Automatic",
   "pageLayoutDoublePages": "Double pages",

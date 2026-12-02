@@ -9,6 +9,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../utils/misc/app_utils.dart';
+import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
 import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../settings/presentation/reader/widgets/reader_invert_tap_tile/reader_invert_tap_tile.dart';
@@ -180,6 +184,13 @@ abstract final class ReaderSettings {
     perSeriesKey: MangaMetaKeys.offsetDoublePages,
     global: offsetDoublePagesProvider,
     fallback: DBKeys.offsetDoublePages.initial as bool,
+  );
+
+  static final pageGap = ReaderSetting<int>(
+    scope: ReaderSettingScope.perSeries,
+    perSeriesKey: MangaMetaKeys.pageGap,
+    global: pageGapProvider,
+    fallback: 16,
   );
 
   static final cropBorders = ReaderSetting<bool>(
@@ -420,6 +431,7 @@ abstract class ReaderSettingsState with _$ReaderSettingsState {
     required bool navigateToPan,
     required bool invertDoublePages,
     required bool offsetDoublePages,
+    required int pageGap,
     required bool cropBorders,
     required bool smallerTapZones,
     required bool animatePageTransitions,
@@ -520,6 +532,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   late ReaderOrientationKey _readerOrientationKey;
   late ReaderTapInvertKey _readerTapInvertKey;
   late ReaderPaddingKey _readerPaddingKey;
+  late WebUiSettings _webUiSettings;
+  late Toast? _toast;
 
   @override
   ReaderSettingsState build(int mangaId) {
@@ -588,6 +602,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
     _readerOrientationKey = ref.read(readerOrientationKeyProvider.notifier);
     _readerTapInvertKey = ref.read(readerTapInvertKeyProvider.notifier);
     _readerPaddingKey = ref.read(readerPaddingKeyProvider.notifier);
+    _webUiSettings = ref.read(webUiSettingsProvider.notifier);
+    _toast = ref.read(toastProvider);
     final meta =
         ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.metaData;
     return ReaderSettingsState(
@@ -630,6 +646,10 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
             ref,
             meta?.offsetDoublePages,
           ),
+      pageGap: ReaderSettings.pageGap.resolveWith(
+        ref,
+        meta?.pageGap?.clamp(0, 20),
+      ),
       cropBorders: ReaderSettings.cropBorders.resolveWith(ref, null),
       smallerTapZones: ReaderSettings.smallerTapZones.resolveWith(ref, null),
       animatePageTransitions:
@@ -728,6 +748,19 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
 
   Future<void> setOffsetDoublePages(bool value) =>
       _patchMeta(MangaMetaKeys.offsetDoublePages, value.toString());
+
+  Future<void> setPageGap(int value, {bool perSeries = true}) =>
+      perSeries
+          ? _patchMeta(MangaMetaKeys.pageGap, value.clamp(0, 20).toString())
+          : _clearMetaThenWriteGlobal(
+              MangaMetaKeys.pageGap,
+              () => _writePageGapGlobal(value.clamp(0, 20)),
+            );
+
+  Future<void> _writePageGapGlobal(int value) => AppUtils.guard(
+        () => _webUiSettings.write('pageGap', encodeWebUiInt(value)),
+        _toast,
+      );
 
   void setCropBorders(bool value) => _cropBorders.update(value);
 

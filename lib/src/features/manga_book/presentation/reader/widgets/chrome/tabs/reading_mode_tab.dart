@@ -15,6 +15,7 @@ import '../../../../../../settings/presentation/reader/widgets/long_strip_width_
 import '../../../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
+import '../../../../../../settings/presentation/reader/widgets/reader_page_gap_slider/reader_page_gap_slider.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
 import '../../../controller/auto_webtoon.dart';
 import '../../../controller/reader_mode_adapter.dart';
@@ -142,6 +143,11 @@ class ReadingModeTab extends ConsumerWidget {
           onChanged: (value) =>
               model.setSidePadding(value, perSeries: perSeries),
         ),
+        if (resolvedMode == ReaderMode.continuousVertical)
+          AsyncReaderPageGapSlider(
+            value: settings.pageGap,
+            onChanged: (v) => model.setPageGap(v, perSeries: perSeries),
+          ),
         _GroupHeading(
           isLongStrip
               ? context.l10n.readerGroupWebtoonViewer

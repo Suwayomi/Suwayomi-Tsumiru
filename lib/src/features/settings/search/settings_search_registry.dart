@@ -35,6 +35,7 @@ import '../presentation/general/widgets/force_portrait_tile.dart';
 import '../presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import '../presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import '../presentation/reader/widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import '../presentation/server/data/server_settings_repository.dart';
@@ -648,6 +649,16 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     open: (c) =>
         const ReaderSettingsRoute(highlight: 'webtoonScaleType').push(c),
     visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'pageGap',
+    title: (l) => l.pageGap,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
+    open: (c) => const ReaderSettingsRoute(highlight: 'pageGap').push(c),
+    visible: (ref, _) =>
+        (ref.watch(readerModeKeyProvider) ??
+            ReaderMode.singleHorizontalRTL) ==
+        ReaderMode.continuousVertical,
   ),
   SettingsSearchEntry(
     id: 'longStripWidthLimit',

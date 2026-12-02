@@ -99,6 +99,8 @@ abstract class MangaMeta with _$MangaMeta {
       fromJson: MangaMeta.fromJsonToBool,
     )
     bool? offsetDoublePages,
+    @JsonKey(name: "webUI_pageGap", fromJson: MangaMeta.fromJsonToPageGap)
+    int? pageGap,
     @JsonKey(name: "flutter_scanlator") String? scanlator,
     @JsonKey(name: "flutter_chapterListMode") ChapterListMode? chapterListMode,
     @JsonKey(name: "flutter_rating", fromJson: MangaMeta.fromJsonToInt)
@@ -127,6 +129,9 @@ abstract class MangaMeta with _$MangaMeta {
 
   static int? fromJsonToInt(dynamic val) =>
       val is String ? int.tryParse(val) : null;
+
+  static int? fromJsonToPageGap(dynamic val) =>
+      val is String ? decodeWebUiIntOrNull(val) : null;
 
   /// User tags are JSON arrays in string-valued meta; invalid values decode to null.
   static List<String>? fromJsonToStringList(dynamic val) {
@@ -190,6 +195,7 @@ enum MangaMetaKeys {
   readerOrientation("flutter_readerOrientation"),
   readerTapInvert("flutter_readerTapInvert"),
   offsetDoublePages("webUI_shouldOffsetDoubleSpreads"),
+  pageGap("webUI_pageGap"),
   scanlator("flutter_scanlator"),
   chapterListMode("flutter_chapterListMode"),
   rating("flutter_rating"),
