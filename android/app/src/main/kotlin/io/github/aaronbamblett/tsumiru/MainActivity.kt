@@ -30,6 +30,7 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppUpdateChannel.register(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/image_transcoder")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

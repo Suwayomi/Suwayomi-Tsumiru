@@ -40,6 +40,17 @@ android {
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
+        // Only GitHub release APKs pass tsumiru.selfUpdate; every other build gets the stub.
+        if (project.hasProperty('tsumiru.selfUpdate')
+                && project.property('tsumiru.selfUpdate') == 'true') {
+            sourceSets.release.manifest.srcFile 'src/sideload/AndroidManifest.xml'
+            main.java.srcDirs += 'src/sideload/kotlin'
+            // Built-in Kotlin (Flutter 3.50+) compiles only kotlin.srcDirs.
+            main.kotlin.srcDirs += 'src/sideload/kotlin'
+        } else {
+            main.java.srcDirs += 'src/store/kotlin'
+            main.kotlin.srcDirs += 'src/store/kotlin'
+        }
     }
 
     defaultConfig {

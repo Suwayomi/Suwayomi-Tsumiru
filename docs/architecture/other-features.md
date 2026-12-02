@@ -14,6 +14,7 @@ App/server version info + update checks.
 - With `--dart-define=TSUMIRU_GOOGLE_PLAY=true`, `isGooglePlayBuild` disables app-version HTTP requests in both `AboutRepository` and `NotificationBackgroundClient`. The shell skips app-update startup work, and the shared dialog suppresses app prompts. Server dialogs use an explicit `isServerUpdate` flag, including when their release URL is absent.
 - Play builds hide the client update row, app-update notification toggle and its settings-search entry. The settings provider ignores stored app-update preferences without overwriting them. `NotificationWorkerConfig.appUpdatesEnabled` is effectively false even for directly constructed or stale JSON configurations, so app-only checks cannot schedule a worker. Server, extension and chapter checks retain their normal behavior. What's New and project/help links remain available.
 - Server-hosted web builds continue to use server-managed web updates. See [repo-build-release.md](repo-build-release.md#google-play-distribution-mode) for build and test commands.
+- GitHub sideload APKs offer in-app install (`data/app_update.dart`, `widget/app_update_dialog.dart`): the dialog downloads the ABI-matched release asset (SHA-256 checked while streaming) and opens Android's installer. Gated by `inAppSelfUpdateProvider` (Android + release package + not Play); Play builds compile a no-op stub channel and never show it.
 
 ## history
 

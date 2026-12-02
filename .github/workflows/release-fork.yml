@@ -150,9 +150,18 @@ jobs:
       - name: Build Android
         if: matrix.target == 'android'
         run: |
-          flutter build apk --release
+          flutter build apk --release --android-project-arg=tsumiru.selfUpdate=true
           # Same versionCode for every APK, so any APK installs over any older one.
-          flutter build apk --release --split-per-abi -P force-version-code-ignoring-abi=true
+          flutter build apk --release --split-per-abi -P force-version-code-ignoring-abi=true --android-project-arg=tsumiru.selfUpdate=true
+
+      - name: Guard sideload install permission
+        if: matrix.target == 'android'
+        run: |
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          if ! "$aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk | grep -q 'android.permission.REQUEST_INSTALL_PACKAGES'; then
+            echo "::error::REQUEST_INSTALL_PACKAGES missing from the sideload APK"
+            exit 1
+          fi
 
       - name: Rotate Android signing key
         if: matrix.target == 'android'
