@@ -4565,5 +4565,9 @@
     "@savedSearchInvalid": {
         "description": "Toast shown when a saved search no longer matches the source filters."
     },
-    "perCategorySortAndFilters": "Configuració d'ordenació i filtres per categoria"
+    "perCategorySortAndFilters": "Configuració d'ordenació i filtres per categoria",
+    "pageGap": "Separació entre pàgines",
+    "@pageGap": {
+        "description": "Slider title for the gap between pages in Long strip with gaps"
+    }
 }
