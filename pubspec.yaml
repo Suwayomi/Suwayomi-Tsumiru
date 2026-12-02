@@ -3,7 +3,7 @@ description: A manga reader client for Suwayomi Server.
 
 publish_to: "none"
 # Build number continues from 0.6.4+28 so Android upgrades stay monotonic.
-version: 1.6.5+5006
+version: 1.6.6+5007
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
