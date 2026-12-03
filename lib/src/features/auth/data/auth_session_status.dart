@@ -17,8 +17,7 @@ final hasStoredCredentialsProvider = Provider<bool>((ref) {
   };
 });
 
-/// Whether any session credential for the current server was ever saved,
-/// regardless of the stored auth mode.
+/// Whether any session credential was ever saved for the current server.
 final hasSavedSessionProvider = Provider<bool>((ref) {
   final credentials = ref.watch(authCredentialsStoreProvider).value;
   final basic = ref.watch(credentialsProvider).value;
