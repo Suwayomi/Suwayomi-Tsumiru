@@ -158,8 +158,17 @@ jobs:
         if: matrix.target == 'android'
         run: |
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
-          if ! "$aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk | grep -q 'android.permission.REQUEST_INSTALL_PACKAGES'; then
-            echo "::error::REQUEST_INSTALL_PACKAGES missing from the sideload APK"
+          count=0
+          for apk in build/app/outputs/flutter-apk/app-*release.apk; do
+            [ -e "$apk" ] || continue
+            count=$((count + 1))
+            if ! "$aapt2" dump permissions "$apk" | grep -q 'android.permission.REQUEST_INSTALL_PACKAGES'; then
+              echo "::error::REQUEST_INSTALL_PACKAGES missing from $apk"
+              exit 1
+            fi
+          done
+          if [ "$count" -lt 4 ]; then
+            echo "::error::Expected 4 release APKs, found $count"
             exit 1
           fi
 

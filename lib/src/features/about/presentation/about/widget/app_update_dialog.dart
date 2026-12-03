@@ -80,7 +80,7 @@ class _AppUpdateDialog extends ConsumerStatefulWidget {
 class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   var _stage = _SelfUpdateStage.download;
   var _skip = false;
-  var _progress = 0.0;
+  double? _progress;
   ApkDownloadTask? _task;
   File? _apk;
 
@@ -140,7 +140,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
     final task = _task = ApkDownloadTask();
     setState(() {
       _stage = _SelfUpdateStage.downloading;
-      _progress = 0;
+      _progress = null;
     });
     try {
       final apk = await task.download(
@@ -150,7 +150,12 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
         expectedDigest: asset.digest!,
         dir: await appUpdateDir(),
         onProgress: (received, total) {
-          if (mounted && total > 0) {
+          if (!mounted || total <= 0) return;
+          final percent = (received / total * 100).floor();
+          final shown = _progress == null
+              ? -1
+              : (_progress! * 100).floor();
+          if (percent != shown) {
             setState(() => _progress = received / total);
           }
         },
@@ -176,6 +181,13 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
     try {
       await requestAppInstall(apk.path);
     } catch (_) {
+      try {
+        final dir = await appUpdateDirIfExists();
+        if (dir != null) {
+          await File('${dir.path}/update.apk').delete();
+          await File('${dir.path}/update.json').delete();
+        }
+      } catch (_) {}
       if (mounted) setState(() => _stage = _SelfUpdateStage.failed);
     }
   }
@@ -257,9 +269,16 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
           child: Text(context.l10n.download),
         );
       case _SelfUpdateStage.downloading:
+        final progress = _progress;
         return ElevatedButton(
           onPressed: null,
-          child: Text(context.l10n.downloading),
+          child: Text(
+            progress == null
+                ? context.l10n.downloading
+                : context.l10n.downloadingWithProgress(
+                    (progress * 100).floor(),
+                  ),
+          ),
         );
       case _SelfUpdateStage.install:
         return ElevatedButton(

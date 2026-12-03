@@ -40,6 +40,8 @@ final inAppSelfUpdateProvider = FutureProvider<bool>((ref) async {
     return await _channel.invokeMethod<bool>('isAvailable') ?? false;
   } on MissingPluginException {
     return false;
+  } on PlatformException {
+    return false;
   }
 });
 
@@ -49,6 +51,8 @@ Future<List<String>> fetchSupportedAbis() async {
     final abis = await _channel.invokeMethod<List>('supportedAbis');
     return abis?.whereType<String>().toList() ?? const [];
   } on MissingPluginException {
+    return const [];
+  } on PlatformException {
     return const [];
   }
 }
@@ -124,6 +128,7 @@ Future<File?> verifiedPendingUpdate({
     final meta =
         json.decode(await sidecar.readAsString()) as Map<String, dynamic>;
     if (meta['digest'] == asset.digest && meta['version'] == version) {
+      if (await apk.length() != asset.size) return null;
       return apk;
     }
   } catch (_) {}
@@ -241,8 +246,10 @@ class ApkDownloadTask {
     if (actual.toLowerCase() != want.toLowerCase()) {
       throw StateError('Digest mismatch');
     }
+    final sidecar = File('${dir.path}/update.json');
+    if (await sidecar.exists()) await sidecar.delete();
     final apk = await part.rename('${dir.path}/update.apk');
-    await File('${dir.path}/update.json').writeAsString(
+    await sidecar.writeAsString(
       json.encode({'version': version, 'digest': expectedDigest}),
     );
     return apk;
