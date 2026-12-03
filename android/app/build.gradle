@@ -13,8 +13,7 @@ if (localPropertiesFile.exists()) {
 
 def selfUpdate = project.hasProperty('tsumiru.selfUpdate') &&
         project.property('tsumiru.selfUpdate') == 'true'
-// The sideload manifest (REQUEST_INSTALL_PACKAGES) must never ship in an
-// app bundle: Play rejects it and the updater is compiled out of Play builds.
+// Play rejects REQUEST_INSTALL_PACKAGES, so never put it in a bundle.
 if (selfUpdate && gradle.startParameter.taskNames.any {
     it.toLowerCase().contains('bundle')
 }) {
@@ -55,8 +54,6 @@ android {
         main.java.srcDirs += 'src/main/kotlin'
         // Only GitHub release APKs pass tsumiru.selfUpdate; every other build gets the stub.
         if (selfUpdate) {
-            // Debug and profile too, so a local -Ptsumiru.selfUpdate=true
-            // build exercises the same permission and channel code.
             sourceSets.debug.manifest.srcFile 'src/sideload/AndroidManifest.xml'
             sourceSets.release.manifest.srcFile 'src/sideload/AndroidManifest.xml'
             sourceSets.profile.manifest.srcFile 'src/sideload/AndroidManifest.xml'

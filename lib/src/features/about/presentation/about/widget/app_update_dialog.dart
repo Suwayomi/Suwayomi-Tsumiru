@@ -81,8 +81,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   var _stage = _SelfUpdateStage.download;
   var _skip = false;
   double? _progress;
-  // Dynamic so the Play AOT binary keeps no static edge to the updater:
-  // every use below is dead code once `isGooglePlayBuild` folds to true.
+  // Dynamic keeps the updater out of the Play AOT binary.
   dynamic _task;
   File? _apk;
 
@@ -94,7 +93,6 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
 
   @override
   void dispose() {
-    // download() cleans up its own .part on failure or cancellation.
     _task?.cancel();
     _task = null;
     super.dispose();
@@ -183,8 +181,12 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
       try {
         final dir = await appUpdateDirIfExists();
         if (dir != null) {
-          await File('${dir.path}/update.apk').delete();
-          await File('${dir.path}/update.json').delete();
+          for (final name in ['update.apk', 'update.json']) {
+            try {
+              final f = File('${dir.path}/$name');
+              if (await f.exists()) await f.delete();
+            } catch (_) {}
+          }
         }
       } catch (_) {}
       if (mounted) setState(() => _stage = _SelfUpdateStage.failed);

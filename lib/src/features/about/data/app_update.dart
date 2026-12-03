@@ -57,7 +57,6 @@ Future<List<String>> fetchSupportedAbis() async {
   }
 }
 
-/// Upper bound enforced before connecting and when picking an asset.
 const maxApkAssetBytes = 300 * 1024 * 1024;
 
 final _digestPattern = RegExp(r'^sha256:[0-9a-fA-F]{64}$');
@@ -80,8 +79,7 @@ bool _isUsableAsset(AppUpdateAsset? asset) =>
     asset.size <= maxApkAssetBytes &&
     asset.digest != null;
 
-/// ABI match in order, else the universal APK. Matches with an invalid size
-/// or digest are skipped so a later ABI or universal can still win.
+/// ABI match in order, else universal; skips assets with a bad size or digest.
 AppUpdateAsset? pickApkAsset(dynamic assetsJson, List<String> abis) {
   if (assetsJson is! List) return null;
   final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
@@ -151,9 +149,7 @@ Future<File?> verifiedPendingUpdate({
   return null;
 }
 
-/// Drops a downloaded APK once the installed build has caught up to it.
-/// Also removes a leftover partial download, and an APK whose sidecar is
-/// missing or unreadable.
+/// Drops a caught-up, partial or orphaned APK download.
 Future<void> pruneStaleAppUpdate(String installedVersion) async {
   if (isGooglePlayBuild || kIsWeb || !Platform.isAndroid) return;
   try {
