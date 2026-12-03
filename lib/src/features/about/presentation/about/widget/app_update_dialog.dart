@@ -231,7 +231,8 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(context.l10n.close),
         ),
-        if (widget.url != null || !isGooglePlayBuild)
+        if ((widget.url != null || !isGooglePlayBuild) &&
+            !(staged && _stage == _SelfUpdateStage.downloading))
           staged
               ? IconButton(
                   icon: const Icon(BrandIcons.github),
@@ -263,15 +264,20 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   }
 
   Widget _stagedAction(BuildContext context) {
+    final style = ElevatedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+    );
     switch (_stage) {
       case _SelfUpdateStage.download:
         return ElevatedButton(
+          style: style,
           onPressed: _startDownload,
           child: Text(context.l10n.download),
         );
       case _SelfUpdateStage.downloading:
         final progress = _progress;
         return ElevatedButton(
+          style: style,
           onPressed: null,
           child: Text(
             progress == null
@@ -283,11 +289,13 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
         );
       case _SelfUpdateStage.install:
         return ElevatedButton(
+          style: style,
           onPressed: _install,
           child: Text(context.l10n.install),
         );
       case _SelfUpdateStage.failed:
         return ElevatedButton(
+          style: style,
           onPressed: _startDownload,
           child: Text(context.l10n.retry),
         );
