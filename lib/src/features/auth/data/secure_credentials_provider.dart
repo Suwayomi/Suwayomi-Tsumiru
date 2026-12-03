@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../utils/logger/logger.dart';
+import 'insecure_web_storage.dart' as insecure;
 
 part 'secure_credentials_provider.g.dart';
 
@@ -54,6 +55,9 @@ Future<String?> readSecureOrAbsent(
   FlutterSecureStorage storage,
   String key,
 ) async {
+  if (insecure.needsInsecureWebStorage) {
+    return insecure.readInsecureWebValue(key);
+  }
   if (_keychainRefused) return null;
   try {
     return await storage.read(key: key);
@@ -73,6 +77,10 @@ Future<bool> writeSecure(
   String key,
   String? value,
 ) async {
+  if (insecure.needsInsecureWebStorage) {
+    return insecure.writeInsecureWebValue(key, value);
+  }
+  insecure.removeInsecureWebValue(key);
   try {
     await storage.write(key: key, value: value);
     return true;
@@ -88,6 +96,10 @@ Future<bool> writeSecure(
 
 /// Returns false on refusal; in-memory state remains authoritative until persistence is retried.
 Future<bool> deleteSecure(FlutterSecureStorage storage, String key) async {
+  if (insecure.needsInsecureWebStorage) {
+    return insecure.removeInsecureWebValue(key);
+  }
+  insecure.removeInsecureWebValue(key);
   try {
     await storage.delete(key: key);
     return true;
