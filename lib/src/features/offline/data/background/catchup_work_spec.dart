@@ -388,6 +388,17 @@ class CatchupStateStore {
     }
   }
 
+  /// Set at launch until the foreground verifies the server: background work
+  /// may not start meanwhile, but work already running goes on. Unlike a
+  /// revocation, it leaves the epoch alone, so running work stays current.
+  static const launchHoldKey = 'offline_background_launch_hold';
+  bool get launchHold => _prefs.getBool(launchHoldKey) ?? false;
+  Future<void> setLaunchHold(bool value) async {
+    if (!await _prefs.setBool(launchHoldKey, value)) {
+      throw StateError('Failed to save background launch hold');
+    }
+  }
+
   bool matchesIdentity(NotificationWorkerConfig config) {
     final address = serverAddress(
       baseUrl: config.endpoint.baseUrl,

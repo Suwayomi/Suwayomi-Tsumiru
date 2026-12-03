@@ -158,7 +158,7 @@ class DownloadTaskHandler extends TaskHandler {
         );
         if (current == null ||
             current.attemptId != order.attemptId ||
-            !await _controlsAllow(current)) {
+            !await _controlsAllow(current, admission: true)) {
           return null;
         }
         if (_stopping || !_ownsLock) return null;
@@ -300,11 +300,17 @@ class DownloadTaskHandler extends TaskHandler {
     }
   }
 
-  Future<bool> _controlsAllow(BackgroundWorkOrder order) async {
+  /// [admission] is the start of a work order: the launch hold refuses it,
+  /// while a run already under way ignores the hold and keeps going.
+  Future<bool> _controlsAllow(
+    BackgroundWorkOrder order, {
+    bool admission = false,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final controls = CatchupStateStore(prefs);
-    if (controls.paused ||
+    if ((admission && controls.launchHold) ||
+        controls.paused ||
         (order.catalogServerId != null &&
             controls.downloadPermissionPaused(order.catalogServerId!)) ||
         !controls.identityAuthorized ||

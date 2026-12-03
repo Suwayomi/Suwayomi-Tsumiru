@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_completion_log.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_token_record.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_work_order.dart';
+import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/background/download_task_handler.dart';
 import 'package:tsumiru/src/features/offline/data/background/work_order_admission.dart';
 import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
@@ -18,6 +19,61 @@ class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a launch hold refuses a new work order before any request', () async {
+    final tmp = await Directory.systemTemp.createTemp('handler-hold-');
+    var stops = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('flutter_foreground_task/methods'),
+      (call) async {
+        if (call.method == 'stopService') stops++;
+        return call.method == 'isRunningService' ? true : null;
+      },
+    );
+    // Nothing listens here: any request the worker sent would fail the run.
+    const base = 'http://127.0.0.1:9';
+    SharedPreferences.setMockInitialValues({
+      'offlineCatalogServerId': 'catalog-uuid',
+      'offlineLastServerId': 'catalog-uuid',
+      'offlineLastServerAddress': serverAddress(
+        baseUrl: base,
+        port: null,
+        addPort: false,
+      ),
+      CatchupStateStore.launchHoldKey: true,
+    });
+    final order = BackgroundWorkOrder(
+      chapterIds: [1],
+      mangaIdByChapter: {1: 1},
+      generationByChapter: {1: 0},
+      serverBase: base,
+      port: null,
+      addPort: false,
+      wifiOnly: false,
+      auth: const BackgroundTokenRecord(gen: 0, authType: 'none'),
+      baseDir: tmp.path,
+      attemptId: 'held-attempt',
+      catalogServerId: 'catalog-uuid',
+    );
+    await FlutterForegroundTask.saveData(
+      key: kWorkOrderKey,
+      value: jsonEncode(order.toJson()),
+    );
+    await FlutterForegroundTask.removeData(key: kAcceptedWorkOrderKey);
+    final handler = DownloadTaskHandler();
+    addTearDown(() => handler.onDestroy(DateTime.now(), false));
+    await handler
+        .onStart(DateTime.now(), TaskStarter.developer)
+        .timeout(const Duration(seconds: 20));
+
+    expect(stops, 1);
+    expect(
+      await FlutterForegroundTask.getData<String>(key: kAcceptedWorkOrderKey),
+      isNull,
+    );
+  });
 
   test(
     'preadmission adds merge saved work once across generations',

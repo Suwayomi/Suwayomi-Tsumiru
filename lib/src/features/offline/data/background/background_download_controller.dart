@@ -417,6 +417,11 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         return;
       }
       if (restricted || _blocked) return;
+      // A launch holds new runs until it verifies the server; the
+      // verification starts the service once it clears the hold.
+      if (CatchupStateStore(_ref.read(sharedPreferencesProvider)).launchHold) {
+        return;
+      }
       if (force) _clearPark();
       if (_parkedUntil?.isAfter(_now()) ?? false) return;
       await _gateway.ensureNotificationPermission();

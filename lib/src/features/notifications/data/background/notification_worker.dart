@@ -53,6 +53,15 @@ Future<bool> runNewChapterCheck() async {
   }
 
   final catchupStore = await CatchupStateStore.open();
+  // The app is launching and has not verified the server yet. A run that
+  // started earlier goes on; this one asks WorkManager to retry shortly.
+  if (catchupStore.launchHold) {
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] offline-worker: '
+      'check-skipped reason=launch-hold\n',
+    );
+    return false;
+  }
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] offline-worker: check-started '
     'newChapters=${config.newChaptersEnabled} catchup=${catchupStore.enabled} '
