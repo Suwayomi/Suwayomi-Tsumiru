@@ -447,6 +447,16 @@ bool socketTokenIsLive(String? token, {DateTime? now}) {
 void _wsAuthLog(String event) =>
     recordDiagnostic('[${DateTime.now().toIso8601String()}] ws-auth: $event\n');
 
+/// Pauses ([ToggleConnectionState.disconnect]) or resumes the subscription
+/// socket while keeping its client and subscriptions; see
+/// `SubscriptionSocketIdle`.
+final subscriptionSocketToggleProvider =
+    Provider<StreamController<ToggleConnectionState>>((ref) {
+      final toggles = StreamController<ToggleConnectionState>.broadcast();
+      ref.onDispose(toggles.close);
+      return toggles;
+    });
+
 @Riverpod(keepAlive: true)
 GraphQLClient graphQlSubscriptionClient(Ref ref) {
   final isCurrentSession = watchAuthSession(ref);
@@ -547,6 +557,8 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
       // An attempt that hangs and then fails never opened its socket, so
       // it backs off instead of counting as a connection that lasted.
       onOpened: reconnects.opened,
+      // Pauses and resumes the socket without rebuilding this client.
+      toggleConnection: ref.read(subscriptionSocketToggleProvider).stream,
       // Built for every connection attempt, whatever the auth mode; a null
       // payload stays null, so connection_init is unchanged.
       initialPayload: () async {
