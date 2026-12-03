@@ -61,18 +61,16 @@ class AuthModeReconciler {
         );
         return probe.required ? probe.detected : null;
       }
-      final resolved = await resolveServer(
+      final probe = await probeServer(
         base,
         client: client,
         extraHeaders: headers,
       );
-      return switch (resolved.outcome) {
-        ResolveOutcome.found
-            when resolved.authMode == ProbeAuthMode.authRequired =>
-          resolved.detectedAuthType,
-        ResolveOutcome.basicGated => resolved.detectedAuthType,
-        _ => null,
-      };
+      if (probe.basicGated) return probe.detectedAuthType;
+      if (probe.confirmed && probe.authMode == ProbeAuthMode.authRequired) {
+        return probe.detectedAuthType;
+      }
+      return null;
     } catch (_) {
       return null;
     } finally {
@@ -96,7 +94,9 @@ class AuthModeReconciler {
     var target = ref.read(authRecoveryTargetProvider) ?? mode;
     try {
       if ((ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none) {
-        target = await _probeFirstSignInMode() ?? target;
+        target =
+            await _probeFirstSignInMode() ??
+            (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic);
         if (!current()) return;
       }
       final access = ref.read(settledAccountAccessProvider);
