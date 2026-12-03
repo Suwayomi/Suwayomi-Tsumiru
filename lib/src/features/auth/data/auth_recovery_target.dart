@@ -10,6 +10,7 @@ import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_providers.dart';
+import '../../account/data/signed_out.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../../onboarding/data/server_resolver.dart';
@@ -93,10 +94,14 @@ class AuthModeReconciler {
     final mode = ref.read(authTypeKeyProvider) ?? AuthType.none;
     var target = ref.read(authRecoveryTargetProvider) ?? mode;
     try {
-      if ((ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none) {
+      final savedNone =
+          (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none;
+      if (savedNone || ref.read(signedOutProvider)) {
         target =
             await _probeFirstSignInMode() ??
-            (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic);
+            (savedNone
+                ? (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic)
+                : mode);
         if (!current()) return;
       }
       final access = ref.read(settledAccountAccessProvider);

@@ -316,12 +316,17 @@ Future<void> _startApp() async {
         next.read(credentialsProvider.future),
         next.read(customHttpHeadersProvider.future),
       ]);
-      next
-          .read(authRecoveryTargetProvider.notifier)
-          .set(previous.read(authRecoveryTargetProvider));
-      next
-          .read(needsReauthProvider.notifier)
-          .set(previous.read(needsReauthProvider));
+      // A server switch starts clean: copying the old session's expired
+      // state would label the new server's first sign-in as expired.
+      if (next.read(currentServerAddressProvider) ==
+          previous.read(currentServerAddressProvider)) {
+        next
+            .read(authRecoveryTargetProvider.notifier)
+            .set(previous.read(authRecoveryTargetProvider));
+        next
+            .read(needsReauthProvider.notifier)
+            .set(previous.read(needsReauthProvider));
+      }
       await CatchupStateStore(sharedPreferences).setIdentityAuthorized(false);
       next
           .read(accountStorageRecoveryProvider.notifier)

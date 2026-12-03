@@ -14,6 +14,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/endpoints.dart';
+import '../../../../../../../features/account/data/signed_out.dart';
 import '../../../../../../../features/auth/data/auth_credentials_store.dart';
 import '../../../../../../../features/auth/data/custom_headers_store.dart';
 import '../../../../../../../global_providers/global_providers.dart';
@@ -356,6 +357,7 @@ bool _isDifferentHost(String? a, String? b) {
 
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.
 Future<void> clearCredentialsForServerChange(Ref ref) async {
+  await ref.read(signedOutProvider.notifier).set(true);
   await ref.read(credentialsProvider.notifier).set(null);
   await ref
       .read(authCredentialsStoreProvider.notifier)

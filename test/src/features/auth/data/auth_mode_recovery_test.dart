@@ -228,6 +228,67 @@ void main() {
     expect(dropdown.initialValue, AuthType.uiLogin);
   });
 
+  testWidgets('server switch probes the new server for first sign-in', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      DBKeys.authType.name: AuthType.uiLogin.index,
+      DBKeys.onboardingComplete.name: true,
+    });
+    final probe = MockClient((request) async {
+      if (request.method == 'GET') return http.Response('', 200);
+      if (request.body.contains('downloadStatus')) {
+        return http.Response(
+          '{"errors":[{"message":"Unauthorized"}],"data":null}',
+          200,
+        );
+      }
+      return http.Response(
+        '{"data":{"aboutServer":{"name":"Suwayomi-Server","version":"2.1"}}}',
+        200,
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        authModeProbeHttpClientProvider.overrideWithValue(() => probe),
+        settledAccountAccessProvider.overrideWithValue(
+          AccountAccess(capability: AccountCapability.unknown),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(signedOutProvider.notifier).set(true);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          navigatorKey: rootNavigatorKey,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const Scaffold(
+            body: ReauthBannerHost(child: Text('library')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await container
+        .read(authModeReconcilerProvider)
+        .reconcile(authFailure: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('This server needs a login'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Session expired. Sign in again.'), findsNothing);
+    final dropdown = tester.widget<DropdownButtonFormField<AuthType>>(
+      find.byType(DropdownButtonFormField<AuthType>),
+    );
+    expect(dropdown.initialValue, AuthType.uiLogin);
+  });
+
   testWidgets('expired session shows expired-session banner and dialog', (
     tester,
   ) async {
