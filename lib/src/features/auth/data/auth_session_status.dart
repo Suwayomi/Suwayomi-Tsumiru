@@ -16,3 +16,14 @@ final hasStoredCredentialsProvider = Provider<bool>((ref) {
     _ => false,
   };
 });
+
+/// Whether any session credential for the current server was ever saved,
+/// regardless of the stored auth mode.
+final hasSavedSessionProvider = Provider<bool>((ref) {
+  final credentials = ref.watch(authCredentialsStoreProvider).value;
+  final basic = ref.watch(credentialsProvider).value;
+  return credentials?.uiAccessToken?.isNotEmpty == true ||
+      credentials?.uiRefreshToken?.isNotEmpty == true ||
+      credentials?.simpleLoginCookie?.isNotEmpty == true ||
+      basic?.isNotEmpty == true;
+});
