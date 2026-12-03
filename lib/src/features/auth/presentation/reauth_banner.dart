@@ -15,6 +15,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../account/data/account_notice.dart';
+import '../../account/data/signed_out.dart';
 import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/auth_lifecycle_observer.dart';
 import '../data/auth_recovery_target.dart';
@@ -75,7 +76,8 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
   MaterialBanner _buildBanner() {
     final firstSignIn =
         ref.read(accountNoticeProvider) == null &&
-        (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none;
+        ((ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none ||
+            ref.read(signedOutProvider));
     return MaterialBanner(
       content: Text(switch (ref.read(accountNoticeProvider)) {
         AccountNoticeKind.passwordUnconfirmed =>

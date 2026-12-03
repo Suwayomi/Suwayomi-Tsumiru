@@ -13,6 +13,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/endpoints.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../features/account/data/signed_out.dart';
 import '../../../../../../features/auth/data/auth_coordinator.dart';
 import '../../../../../../features/auth/data/auth_credentials_store.dart';
 import '../../../../../../features/auth/data/credential_snapshot.dart';
@@ -53,6 +54,9 @@ class Credentials extends _$Credentials {
         // A server switch must not retain the previous server's Basic credential.
         await vault.update({kBasicCredentialsKey: null}, prefs);
         return;
+      }
+      if (value != null) {
+        await ref.read(signedOutProvider.notifier).set(false);
       }
       state = AsyncData(value);
     }, forEpoch: forEpoch);

@@ -10,6 +10,7 @@ import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
+import 'package:tsumiru/src/features/account/data/signed_out.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/auth/data/auth_recovery_target.dart';
@@ -165,6 +166,66 @@ void main() {
     );
     expect(dropdown.initialValue, AuthType.uiLogin);
     expect(find.text('UI login'), findsOneWidget);
+  });
+
+  testWidgets('signed out shows first-sign-in banner and dialog', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      DBKeys.authType.name: AuthType.uiLogin.index,
+      DBKeys.onboardingComplete.name: true,
+    });
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        authModeProbeHttpClientProvider.overrideWithValue(() {
+          throw StateError('probe must not run for a stored session');
+        }),
+        settledAccountAccessProvider.overrideWithValue(
+          AccountAccess(
+            capability: AccountCapability.supported,
+            user: Fragment$AccountDto(
+              id: 2,
+              username: 'reader',
+              roles: const [],
+              permissions: const [],
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(authCredentialsStoreProvider.future);
+    await container.read(credentialsProvider.future);
+    await container.read(signedOutProvider.notifier).set(true);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          navigatorKey: rootNavigatorKey,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const Scaffold(
+            body: ReauthBannerHost(child: Text('library')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await container
+        .read(authModeReconcilerProvider)
+        .reconcile(authFailure: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('This server needs a login'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Session expired. Sign in again.'), findsNothing);
+    final dropdown = tester.widget<DropdownButtonFormField<AuthType>>(
+      find.byType(DropdownButtonFormField<AuthType>),
+    );
+    expect(dropdown.initialValue, AuthType.uiLogin);
   });
 
   testWidgets('expired session shows expired-session banner and dialog', (

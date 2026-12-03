@@ -16,6 +16,7 @@ import 'account_providers.dart';
 import 'account_repository.dart';
 import 'graphql/__generated__/account.graphql.dart';
 import 'graphql/__generated__/built_in_password.graphql.dart';
+import 'signed_out.dart';
 
 class AccountPasswordUnconfirmed implements Exception {
   const AccountPasswordUnconfirmed();
@@ -61,6 +62,7 @@ class AccountActions {
       await store.clearUiLoginTokens();
       await store.clearSimpleLoginCookie();
       await store.clearBasicCredentials();
+      await ref.read(signedOutProvider.notifier).set(true);
       ref.read(needsReauthProvider.notifier).set(false);
     }, expectedEpoch: store.serverEpoch);
   }
