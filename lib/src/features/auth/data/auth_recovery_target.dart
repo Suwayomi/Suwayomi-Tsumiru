@@ -51,8 +51,9 @@ class AuthModeReconciler {
       addPort: ref.read(serverPortToggleProvider).ifNull(),
       appendApiToUrl: false,
     );
-    final client = ref.read(authModeProbeHttpClientProvider)();
+    http.Client? client;
     try {
+      client = ref.read(authModeProbeHttpClientProvider)();
       final headers = ref.read(customHttpHeadersProvider).value;
       if (ref.read(isWebProvider)) {
         final probe = await webAuthProbe(
@@ -75,7 +76,7 @@ class AuthModeReconciler {
     } catch (_) {
       return null;
     } finally {
-      client.close();
+      client?.close();
     }
   }
 

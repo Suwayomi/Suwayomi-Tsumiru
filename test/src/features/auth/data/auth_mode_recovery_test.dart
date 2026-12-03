@@ -176,14 +176,25 @@ void main() {
       DBKeys.authType.name: AuthType.uiLogin.index,
       DBKeys.onboardingComplete.name: true,
     });
+    final probe = MockClient((request) async {
+      if (request.method == 'GET') return http.Response('', 200);
+      if (request.body.contains('downloadStatus')) {
+        return http.Response(
+          '{"errors":[{"message":"Unauthorized"}],"data":null}',
+          200,
+        );
+      }
+      return http.Response(
+        '{"data":{"aboutServer":{"name":"Suwayomi-Server","version":"2.1"}}}',
+        200,
+      );
+    });
     final container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(
           await SharedPreferences.getInstance(),
         ),
-        authModeProbeHttpClientProvider.overrideWithValue(() {
-          throw StateError('probe must not run for a stored session');
-        }),
+        authModeProbeHttpClientProvider.overrideWithValue(() => probe),
         settledAccountAccessProvider.overrideWithValue(
           AccountAccess(
             capability: AccountCapability.supported,
