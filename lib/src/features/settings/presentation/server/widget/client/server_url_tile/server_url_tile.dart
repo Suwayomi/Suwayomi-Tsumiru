@@ -364,6 +364,7 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
   await ref
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
+  ref.read(serverLanUrlProvider.notifier).update(null);
 }
 
 class ServerUrlTile extends ConsumerWidget {

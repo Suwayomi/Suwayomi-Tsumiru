@@ -79,6 +79,7 @@ void main() {
       c.listen(serverUrlProvider, (_, _) {}, fireImmediately: true);
       c.listen(credentialsProvider, (_, _) {}, fireImmediately: true);
       c.listen(serverPortProvider, (_, _) {}, fireImmediately: true);
+      c.listen(serverLanUrlProvider, (_, _) {}, fireImmediately: true);
       final store = c.read(authCredentialsStoreProvider.notifier);
       final serverUrl = c.read(serverUrlProvider.notifier);
 
@@ -86,6 +87,7 @@ void main() {
       await serverUrl.update('http://192.168.1.10:4567');
       await store.saveSimpleLoginCookie('JSESSIONID=abc');
       await c.read(credentialsProvider.notifier).set('Basic abc123');
+      c.read(serverLanUrlProvider.notifier).update('http://192.168.1.20:4567');
 
       // Same host (trailing slash / path change) — credentials survive.
       await serverUrl.update('http://192.168.1.10:4567/manga');
@@ -93,6 +95,7 @@ void main() {
       var state = await c.read(authCredentialsStoreProvider.future);
       expect(state.simpleLoginCookie, 'JSESSIONID=abc');
       expect(await c.read(credentialsProvider.future), 'Basic abc123');
+      expect(c.read(serverLanUrlProvider), 'http://192.168.1.20:4567');
 
       // Different host — every credential cleared, including the Basic header.
       await serverUrl.update('http://10.0.0.5:4567');
@@ -100,6 +103,7 @@ void main() {
       state = await c.read(authCredentialsStoreProvider.future);
       expect(state.simpleLoginCookie, isNull);
       expect(await c.read(credentialsProvider.future), isNull);
+      expect(c.read(serverLanUrlProvider), isNull);
 
       // Changing the server port also clears them.
       final port = c.read(serverPortProvider.notifier);
