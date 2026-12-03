@@ -190,10 +190,24 @@ String describeTokenExpiry(String? token, {DateTime? now}) {
 }
 
 /// Caps diagnostics at the error's first line to avoid logging entire server stack traces.
+/// The server's hostname is masked: users paste these logs into issues.
 String describeDiagnosticError(Object error) {
-  final first = error.toString().split('\n').first.trim();
+  final full = error.toString();
+  var first = full.split('\n').first.trim();
+  final host = _errorHost(full);
+  if (host != null) first = first.replaceAll(host, '<host>');
   final text = first.length > 160 ? '${first.substring(0, 160)}…' : first;
   return '${error.runtimeType}: $text';
+}
+
+String? _errorHost(String message) {
+  final uri = RegExp(r'uri=(\S+?)[,)\s]').firstMatch('$message ')?.group(1);
+  final fromUri = uri == null ? null : Uri.tryParse(uri)?.host;
+  if (fromUri != null && fromUri.isNotEmpty) return fromUri;
+  return RegExp(
+        r"Failed host lookup: '([^']+)'",
+      ).firstMatch(message)?.group(1) ??
+      RegExp(r'host: ([^,\s]+)').firstMatch(message)?.group(1);
 }
 
 Expando<Completer<RefreshOutcome>> _refreshInFlight = Expando();
