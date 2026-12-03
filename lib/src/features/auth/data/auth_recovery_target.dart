@@ -18,7 +18,6 @@ import '../../settings/presentation/server/widget/client/server_url_tile/server_
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../../settings/presentation/server/widget/sign_in/graphql/__generated__/sign_in.graphql.dart';
 import 'auth_credentials_store.dart';
-import 'auth_session_status.dart';
 import 'auth_state.dart';
 import 'custom_headers_store.dart';
 
@@ -96,10 +95,7 @@ class AuthModeReconciler {
     final mode = ref.read(authTypeKeyProvider) ?? AuthType.none;
     var target = ref.read(authRecoveryTargetProvider) ?? mode;
     try {
-      await ref.read(authCredentialsStoreProvider.future);
-      await ref.read(credentialsProvider.future);
-      if (!ref.mounted || !current()) return;
-      if (!ref.read(hasSavedSessionProvider)) {
+      if ((ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none) {
         target = await _probeFirstSignInMode() ?? target;
         if (!current()) return;
       }

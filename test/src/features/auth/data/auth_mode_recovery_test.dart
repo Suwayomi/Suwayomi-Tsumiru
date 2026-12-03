@@ -13,7 +13,6 @@ import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/auth/data/auth_recovery_target.dart';
-import 'package:tsumiru/src/features/auth/data/auth_session_status.dart';
 import 'package:tsumiru/src/features/auth/data/auth_state.dart';
 import 'package:tsumiru/src/features/auth/presentation/reauth_banner.dart';
 import 'package:tsumiru/src/features/onboarding/data/onboarding_complete.dart';
@@ -168,13 +167,10 @@ void main() {
     expect(find.text('UI login'), findsOneWidget);
   });
 
-  testWidgets('stored session still shows expired-session banner and dialog', (
+  testWidgets('expired session shows expired-session banner and dialog', (
     tester,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({
-      'auth.ui.accessToken': 'old',
-      'auth.ui.refreshToken': 'refresh',
-    });
+    FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({
       DBKeys.authType.name: AuthType.uiLogin.index,
       DBKeys.onboardingComplete.name: true,
@@ -203,7 +199,6 @@ void main() {
     addTearDown(container.dispose);
     await container.read(authCredentialsStoreProvider.future);
     await container.read(credentialsProvider.future);
-    expect(container.read(hasSavedSessionProvider), isTrue);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,

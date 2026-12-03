@@ -18,7 +18,6 @@ import '../../account/data/account_notice.dart';
 import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/auth_lifecycle_observer.dart';
 import '../data/auth_recovery_target.dart';
-import '../data/auth_session_status.dart';
 import '../data/auth_state.dart';
 
 /// Preserves the child layout, including slivers, while showing banners via ScaffoldMessenger.
@@ -76,7 +75,7 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
   MaterialBanner _buildBanner() {
     final firstSignIn =
         ref.read(accountNoticeProvider) == null &&
-        !ref.read(hasSavedSessionProvider);
+        (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none;
     return MaterialBanner(
       content: Text(switch (ref.read(accountNoticeProvider)) {
         AccountNoticeKind.passwordUnconfirmed =>
