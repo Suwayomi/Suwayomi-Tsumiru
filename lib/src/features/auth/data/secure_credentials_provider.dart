@@ -80,6 +80,7 @@ Future<bool> writeSecure(
   if (insecure.needsInsecureWebStorage) {
     return insecure.writeInsecureWebValue(key, value);
   }
+  insecure.removeInsecureWebValue(key);
   try {
     await storage.write(key: key, value: value);
     return true;
@@ -98,6 +99,7 @@ Future<bool> deleteSecure(FlutterSecureStorage storage, String key) async {
   if (insecure.needsInsecureWebStorage) {
     return insecure.removeInsecureWebValue(key);
   }
+  insecure.removeInsecureWebValue(key);
   try {
     await storage.delete(key: key);
     return true;
