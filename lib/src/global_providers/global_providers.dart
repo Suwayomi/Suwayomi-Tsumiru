@@ -59,20 +59,66 @@ bool _isGraphQlRead(http.BaseRequest request) {
   }
 }
 
+/// The GraphQL URL of the active address, read when a request is sent.
+Uri _activeGraphQlEndpoint(
+  Ref ref, {
+  required int? port,
+  required bool addPort,
+}) => Uri.parse(
+  Endpoints.baseApi(
+    baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+    port: port,
+    addPort: addPort,
+    isGraphQl: true,
+  ),
+);
+
+/// Resolves a request to the active address when it is sent, so a switch
+/// between the LAN and external addresses only moves later requests.
+Future<Uri?> _resolveActiveGraphQlEndpoint(
+  Ref ref, {
+  required int? port,
+  required bool addPort,
+}) async {
+  if (!ref.mounted) return null;
+  // Only wait on a resolver the app started: reading it here would create
+  // one, with its connectivity listener, for a mere request.
+  if (ref.read(serverEndpointResolverProvider.exists)) {
+    try {
+      // Until the first selection settles the saved address may be a LAN one
+      // this network cannot reach; waiting (1.5 s selection at most) beats a
+      // request stuck on its 8 s connect timeout.
+      await ref
+          .read(serverEndpointResolverProvider.notifier)
+          .firstSelection
+          .timeout(kFirstSelectionBudget, onTimeout: () {});
+    } catch (_) {}
+  }
+  return ref.mounted
+      ? _activeGraphQlEndpoint(ref, port: port, addPort: addPort)
+      : null;
+}
+
 final unauthenticatedGraphQlClientProvider = Provider<GraphQLClient>((ref) {
   final timeoutMs =
       ref.watch(serverRequestTimeoutProvider) ??
       DBKeys.serverRequestTimeout.initial as int;
-  final client = TimeoutHttpClient(Duration(milliseconds: timeoutMs));
+  // Like the main client, a LAN/external switch does not rebuild this one:
+  // rebuilding closed its HTTP client and cut requests in flight, such as a
+  // sign-in or a session adoption. Only the configured addresses rebuild it.
+  ref.watch(serverExternalUrlProvider);
+  ref.watch(serverLanUrlProvider);
+  final port = ref.watch(serverPortProvider);
+  final addPort = ref.watch(serverPortToggleProvider).ifNull();
+  final client = TimeoutHttpClient(
+    Duration(milliseconds: timeoutMs),
+    resolveUrl: (_) =>
+        _resolveActiveGraphQlEndpoint(ref, port: port, addPort: addPort),
+  );
   ref.onDispose(client.close);
   return GraphQLClient(
     link: HttpLink(
-      Endpoints.baseApi(
-        baseUrl: ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-        port: ref.watch(serverPortProvider),
-        addPort: ref.watch(serverPortToggleProvider).ifNull(),
-        isGraphQl: true,
-      ),
+      _activeGraphQlEndpoint(ref, port: port, addPort: addPort).toString(),
       httpClient: client,
       httpResponseDecoder: tsumiruHttpResponseDecoder,
       defaultHeaders: applyCustomHeaders(
@@ -138,14 +184,8 @@ GraphQLClient graphQlClient(Ref ref) {
   ref.watch(serverLanUrlProvider);
   final port = ref.watch(serverPortProvider);
   final addPort = ref.watch(serverPortToggleProvider).ifNull();
-  Uri activeEndpoint() => Uri.parse(
-    Endpoints.baseApi(
-      baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: port,
-      addPort: addPort,
-      isGraphQl: true,
-    ),
-  );
+  Uri activeEndpoint() =>
+      _activeGraphQlEndpoint(ref, port: port, addPort: addPort);
 
   Link link = HttpLink(
     activeEndpoint().toString(),
@@ -159,23 +199,8 @@ GraphQLClient graphQlClient(Ref ref) {
       retries: retryCount,
       retryDelay: Duration(milliseconds: retryDelayMs),
       isCurrentSession: isCurrentSession,
-      resolveUrl: (_) async {
-        if (!ref.mounted) return null;
-        // Only wait on a resolver the app started: reading it here would
-        // create one, with its connectivity listener, for a mere request.
-        if (ref.read(serverEndpointResolverProvider.exists)) {
-          try {
-            // Until the first selection settles the saved address may be a
-            // LAN one this network cannot reach; waiting (1.5 s selection at
-            // most) beats a request stuck on its 8 s connect timeout.
-            await ref
-                .read(serverEndpointResolverProvider.notifier)
-                .firstSelection
-                .timeout(kFirstSelectionBudget, onTimeout: () {});
-          } catch (_) {}
-        }
-        return ref.mounted ? activeEndpoint() : null;
-      },
+      resolveUrl: (_) =>
+          _resolveActiveGraphQlEndpoint(ref, port: port, addPort: addPort),
       retryHeaders: authType != AuthType.uiLogin
           ? null
           : (headers) async {
