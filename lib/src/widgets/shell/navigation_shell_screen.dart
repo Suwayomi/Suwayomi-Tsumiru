@@ -13,6 +13,7 @@ import 'package:pub_semver/pub_semver.dart';
 import '../../constants/app_constants.dart';
 import '../../constants/app_distribution.dart';
 import '../../features/about/data/about_repository.dart';
+import '../../features/about/data/app_update.dart';
 import '../../features/about/data/web_update_browser.dart';
 import '../../features/about/presentation/about/controllers/about_controller.dart';
 import '../../features/about/presentation/about/widget/app_update_dialog.dart';
@@ -40,15 +41,16 @@ class NavigationShellScreen extends HookConsumerWidget {
     required String? title,
     required BuildContext context,
     required WidgetRef ref,
-    required Future<AsyncValue<Version?>> Function() updateCallback,
+    required Future<AsyncValue<AppUpdateInfo?>> Function() updateCallback,
     required Toast? toast,
   }) async {
-    final AsyncValue<Version?> versionResult = await updateCallback();
+    final AsyncValue<AppUpdateInfo?> versionResult = await updateCallback();
     toast?.close();
     if (!context.mounted) return;
     versionResult.whenOrNull(
-      data: (version) {
-        if (version == null) return;
+      data: (update) {
+        if (update == null) return;
+        final version = update.version;
         final dismissed = ref.read(dismissedUpdateVersionProvider);
         if (dismissed != null && dismissed.isNotEmpty) {
           Version? skipped;
@@ -64,6 +66,7 @@ class NavigationShellScreen extends HookConsumerWidget {
           newRelease: "v${version.canonicalizedVersion}",
           context: context,
           toast: toast,
+          appUpdate: update,
           onSkipChanged: (skip) => ref
               .read(dismissedUpdateVersionProvider.notifier)
               .update(skip ? version.canonicalizedVersion : ''),

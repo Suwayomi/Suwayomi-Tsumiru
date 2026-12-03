@@ -119,6 +119,28 @@ the intended upload key and complete Play App Signing enrollment separately
 before uploading a bundle. A debug-signed bundle is not a Play release artifact.
 The define does not change the package ID, version or existing GitHub APK workflow.
 
+## Sideload self-update switch
+
+GitHub release APKs carry `REQUEST_INSTALL_PACKAGES` and the real
+`AppUpdateChannel` so the update dialog can download the APK and open Android's
+installer. The switch is the `tsumiru.selfUpdate` Gradle project property, and
+only `release-fork.yml` passes it
+(`--android-project-arg=tsumiru.selfUpdate=true` on both `flutter build apk`
+commands, followed by an `aapt2 dump permissions` guard step that fails the job
+unless the universal APK lists the permission). `android/app/build.gradle`
+fails closed: with the property it merges `src/sideload/AndroidManifest.xml`
+(permission only) and compiles `src/sideload/kotlin`; without it, every other
+build (Play AAB, debug, IDE) compiles the no-op stub in `src/store/kotlin`,
+which registers nothing, so the Dart gate stays shut.
+
+Never pass the property to an AAB build. Before each Play upload, confirm the
+permission is absent from the bundle:
+
+```bash
+bundletool dump manifest --bundle build/app/outputs/bundle/release/app-release.aab | grep -c REQUEST_INSTALL_PACKAGES
+# want: 0
+```
+
 For side-by-side device testing, the existing Gradle `devBuild` property selects
 Tsumiru Dev (`io.github.aaronbamblett.tsumiru.dev`):
 

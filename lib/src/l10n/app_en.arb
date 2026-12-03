@@ -1981,6 +1981,15 @@
   "downloadLocationHint": "Folder on the server where downloads are saved.",
   "downloaded": "Downloaded",
   "downloading": "Downloading",
+  "downloadingWithProgress": "Downloading ({percent}%)",
+  "@downloadingWithProgress": {
+    "description": "Update download button while APK bytes arrive",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "downloadNextChapter": "Next chapter",
   "@downloadNextChapter": {
     "description": "Bulk-download menu item: queue the next single chapter after the last read."
@@ -2061,6 +2070,10 @@
   "informAboutAvailableUpdate": "Inform about available update",
   "informAboutVersionUpdate": "Inform about version update",
   "inLibrary": "In library",
+  "inAppUpdateFailed": "Couldn't get the update. Retry, or get it on GitHub.",
+  "@inAppUpdateFailed": {
+    "description": "Error line in the app update dialog when the in-app APK download or install fails"
+  },
   "includeCategories": "Categories",
   "includeChapters": "Chapters",
   "includeHistory": "History",

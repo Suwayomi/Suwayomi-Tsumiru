@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:graphql/client.dart';
@@ -28,6 +29,7 @@ import '../../settings/presentation/server/widget/client/server_url_tile/server_
 import '../domain/about/about_dto.dart';
 import '../domain/server_update/server_update.dart';
 import '../presentation/about/controllers/about_controller.dart';
+import 'app_update.dart';
 import 'graphql/__generated__/about_webui.graphql.dart';
 import 'graphql/__generated__/query.graphql.dart';
 import 'hosted_web_update.dart';
@@ -65,9 +67,13 @@ class AboutRepository {
       .query$GetServerUpdate()
       .getData((a) => a.checkForServerUpdates.map((e) => e.toDto).toList());
 
-  Future<AsyncValue<Version?>> checkUpdate() async {
+  Future<AsyncValue<AppUpdateInfo?>> checkUpdate() async {
     if (isGooglePlayBuild) return const AsyncData(null);
     if (await isServerHosted?.call() ?? false) return const AsyncData(null);
+    if (!isGooglePlayBuild) await pruneStaleAppUpdate(packageInfo.version);
+    final abis = !isGooglePlayBuild && !kIsWeb && Platform.isAndroid
+        ? await fetchSupportedAbis()
+        : const <String>[];
     final gitResponse = await AsyncValue.guard<Map<String, dynamic>?>(
       () async => json.decode(
         (await http.get(
@@ -75,7 +81,7 @@ class AboutRepository {
         )).body,
       ),
     );
-    return gitResponse.copyWithData<Version?>((data) {
+    return gitResponse.copyWithData<AppUpdateInfo?>((data) {
       String? tag = data?["tag_name"];
       // Release tags are "v0.4.0"; pub_semver can't parse the leading "v".
       Version? latestReleaseBuildNumber = tag != null
@@ -86,7 +92,11 @@ class AboutRepository {
           latestReleaseBuildNumber
               .compareTo(packageBuildNumber)
               .isGreaterThan(0)) {
-        return latestReleaseBuildNumber;
+        return AppUpdateInfo(
+          version: latestReleaseBuildNumber,
+          asset:
+              isGooglePlayBuild ? null : pickApkAsset(data?["assets"], abis),
+        );
       }
       return null;
     });

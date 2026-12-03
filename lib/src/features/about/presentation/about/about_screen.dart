@@ -26,6 +26,7 @@ import '../../../../widgets/web_selection_area.dart';
 import '../../../settings/presentation/settings/settings_pane_scope.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/about_repository.dart';
+import '../../data/app_update.dart';
 import '../../domain/about/about_dto.dart';
 import '../../domain/server_update/server_update.dart';
 import 'controllers/about_controller.dart';
@@ -93,7 +94,7 @@ class AboutScreen extends HookConsumerWidget {
   Future<void> checkForUpdate({
     required String? title,
     required BuildContext context,
-    required Future<AsyncValue<Version?>> Function() updateCallback,
+    required Future<AsyncValue<AppUpdateInfo?>> Function() updateCallback,
     required Toast? toast,
   }) async {
     toast?.show(context.l10n.searchingForUpdates);
@@ -101,13 +102,14 @@ class AboutScreen extends HookConsumerWidget {
     if (!context.mounted) return;
     toast?.close();
     result.whenOrNull(
-      data: (version) {
-        if (version != null) {
+      data: (update) {
+        if (update != null) {
           appUpdateDialog(
             title: title ?? kAppName,
-            newRelease: "v${version.canonicalizedVersion}",
+            newRelease: "v${update.version.canonicalizedVersion}",
             context: context,
             toast: toast,
+            appUpdate: update,
           );
         } else {
           toast?.show(context.l10n.noUpdatesAvailable);

@@ -5,9 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/features/about/data/about_repository.dart';
+import 'package:tsumiru/src/features/about/data/app_update.dart';
 import 'package:tsumiru/src/features/about/presentation/about/widget/app_update_dialog.dart';
 import 'package:tsumiru/src/features/notifications/controller/notification_settings_providers.dart';
 import 'package:tsumiru/src/features/notifications/data/background/notification_background_client.dart';
@@ -159,6 +161,53 @@ void main() {
       expect(prefs.getBool(DBKeys.notificationsAppUpdatesEnabled.name), isTrue);
     },
   );
+  for (final gate in [false, true]) {
+    testWidgets('in-app install offered only when the gate is open', (
+      tester,
+    ) async {
+      final update = AppUpdateInfo(
+        version: Version(9, 0, 0),
+        asset: AppUpdateAsset(
+          downloadUrl: 'https://github.com/releases/app.apk',
+          size: 1,
+          digest: 'sha256:abc',
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            inAppSelfUpdateProvider.overrideWith(
+              (ref) => Future.value(gate),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => appUpdateDialog(
+                    title: 'Update target',
+                    newRelease: '9.0.0',
+                    context: context,
+                    toast: null,
+                    appUpdate: update,
+                  ),
+                  child: const Text('Open update'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open update'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Download'),
+        gate && !play ? findsOneWidget : findsNothing,
+      );
+    });
+  }
   for (final server in [false, true]) {
     testWidgets('update dialog preserves server=$server with no URL', (
       tester,
