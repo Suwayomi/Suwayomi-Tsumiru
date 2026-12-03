@@ -15,6 +15,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../account/data/account_notice.dart';
+import '../../account/data/signed_out.dart';
 import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/auth_lifecycle_observer.dart';
 import '../data/auth_recovery_target.dart';
@@ -73,19 +74,29 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
   }
 
   MaterialBanner _buildBanner() {
+    final firstSignIn =
+        ref.read(accountNoticeProvider) == null &&
+        ((ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none ||
+            ref.read(signedOutProvider));
     return MaterialBanner(
       content: Text(switch (ref.read(accountNoticeProvider)) {
         AccountNoticeKind.passwordUnconfirmed =>
           context.l10n.accountPasswordUnconfirmed,
         AccountNoticeKind.passwordSignInRequired =>
           context.l10n.accountPasswordSignInRequired,
-        null => context.l10n.authSessionExpired,
+        null => firstSignIn
+            ? context.l10n.onboardingNeedsLogin
+            : context.l10n.authSessionExpired,
       }),
       leading: const Icon(FluentIcons.warning_24_regular),
       actions: [
         TextButton(
           onPressed: _openSignIn,
-          child: Text(context.l10n.authReauthenticate),
+          child: Text(
+            firstSignIn
+                ? context.l10n.onboardingSignIn
+                : context.l10n.authReauthenticate,
+          ),
         ),
       ],
     );

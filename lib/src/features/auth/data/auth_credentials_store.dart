@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../account/data/signed_out.dart';
 import '../../account/domain/account_binding.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'auth_session_transition.dart';
@@ -362,6 +363,7 @@ class AuthCredentialsStore extends _$AuthCredentialsStore {
           await _persist({kSimpleLoginCookieSecureKey: null});
           return;
         }
+        await ref.read(signedOutProvider.notifier).set(false);
         state = AsyncData(_current.copyWith(simpleLoginCookie: cookieValue));
       });
 
@@ -434,6 +436,7 @@ class AuthCredentialsStore extends _$AuthCredentialsStore {
       ),
     });
     if (forEpoch != _serverEpoch) return;
+    await ref.read(signedOutProvider.notifier).set(false);
     final expiresAt = decodeJwtExp(accessToken);
     state = AsyncData(
       _current.copyWith(

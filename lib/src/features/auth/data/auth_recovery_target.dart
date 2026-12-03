@@ -1,17 +1,26 @@
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
 
+import '../../../constants/db_keys.dart';
+import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_providers.dart';
+import '../../account/data/signed_out.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
 import '../../onboarding/data/onboarding_complete.dart';
+import '../../onboarding/data/server_resolver.dart';
+import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
+import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../../settings/presentation/server/widget/sign_in/graphql/__generated__/sign_in.graphql.dart';
 import 'auth_credentials_store.dart';
 import 'auth_state.dart';
+import 'custom_headers_store.dart';
 
 class AuthRecoveryTarget extends Notifier<AuthType?> {
   @override
@@ -26,10 +35,50 @@ class AuthRecoveryTarget extends Notifier<AuthType?> {
 final authRecoveryTargetProvider =
     NotifierProvider<AuthRecoveryTarget, AuthType?>(AuthRecoveryTarget.new);
 
+final authModeProbeHttpClientProvider = Provider<http.Client Function()>(
+  (ref) => http.Client.new,
+);
+
 class AuthModeReconciler {
   AuthModeReconciler(this.ref);
   final Ref ref;
   bool _reading = false;
+
+  Future<AuthType?> _probeFirstSignInMode() async {
+    final base = Endpoints.baseApi(
+      baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+      port: ref.read(serverPortProvider),
+      addPort: ref.read(serverPortToggleProvider).ifNull(),
+      appendApiToUrl: false,
+    );
+    http.Client? client;
+    try {
+      client = ref.read(authModeProbeHttpClientProvider)();
+      final headers = ref.read(customHttpHeadersProvider).value;
+      if (ref.read(isWebProvider)) {
+        final probe = await webAuthProbe(
+          base,
+          client: client,
+          extraHeaders: headers,
+        );
+        return probe.required ? probe.detected : null;
+      }
+      final probe = await probeServer(
+        base,
+        client: client,
+        extraHeaders: headers,
+      );
+      if (probe.basicGated) return probe.detectedAuthType;
+      if (probe.confirmed && probe.authMode == ProbeAuthMode.authRequired) {
+        return probe.detectedAuthType;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client?.close();
+    }
+  }
 
   Future<void> reconcile({bool authFailure = false}) async {
     if (!authFailure ||
@@ -46,6 +95,16 @@ class AuthModeReconciler {
     final mode = ref.read(authTypeKeyProvider) ?? AuthType.none;
     var target = ref.read(authRecoveryTargetProvider) ?? mode;
     try {
+      final savedNone =
+          (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none;
+      if (savedNone || ref.read(signedOutProvider)) {
+        target =
+            await _probeFirstSignInMode() ??
+            (savedNone
+                ? (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic)
+                : mode);
+        if (!current()) return;
+      }
       final access = ref.read(settledAccountAccessProvider);
       if (access.user != null &&
           access.allows(Enum$UserPermission.MANAGE_SETTINGS)) {
