@@ -11,6 +11,19 @@ if (localPropertiesFile.exists()) {
     }
 }
 
+def selfUpdate = project.hasProperty('tsumiru.selfUpdate') &&
+        project.property('tsumiru.selfUpdate') == 'true'
+// The sideload manifest (REQUEST_INSTALL_PACKAGES) must never ship in an
+// app bundle: Play rejects it and the updater is compiled out of Play builds.
+if (selfUpdate && gradle.startParameter.taskNames.any {
+    it.toLowerCase().contains('bundle')
+}) {
+    throw new GradleException(
+        'tsumiru.selfUpdate=true is for sideload APK builds only: ' +
+        'refusing bundle task ' +
+        "${gradle.startParameter.taskNames}. Build an APK instead.")
+}
+
 def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
 if (flutterVersionCode == null) {
     flutterVersionCode = '1'
@@ -41,9 +54,12 @@ android {
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
         // Only GitHub release APKs pass tsumiru.selfUpdate; every other build gets the stub.
-        if (project.hasProperty('tsumiru.selfUpdate')
-                && project.property('tsumiru.selfUpdate') == 'true') {
+        if (selfUpdate) {
+            // Debug and profile too, so a local -Ptsumiru.selfUpdate=true
+            // build exercises the same permission and channel code.
+            sourceSets.debug.manifest.srcFile 'src/sideload/AndroidManifest.xml'
             sourceSets.release.manifest.srcFile 'src/sideload/AndroidManifest.xml'
+            sourceSets.profile.manifest.srcFile 'src/sideload/AndroidManifest.xml'
             main.java.srcDirs += 'src/sideload/kotlin'
             // Built-in Kotlin (Flutter 3.50+) compiles only kotlin.srcDirs.
             main.kotlin.srcDirs += 'src/sideload/kotlin'

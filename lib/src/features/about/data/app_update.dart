@@ -57,6 +57,11 @@ Future<List<String>> fetchSupportedAbis() async {
   }
 }
 
+/// Upper bound enforced before connecting and when picking an asset.
+const maxApkAssetBytes = 300 * 1024 * 1024;
+
+final _digestPattern = RegExp(r'^sha256:[0-9a-fA-F]{64}$');
+
 AppUpdateAsset? _assetFrom(Map<String, dynamic> json) {
   final url = json['browser_download_url'];
   final size = json['size'];
@@ -65,11 +70,18 @@ AppUpdateAsset? _assetFrom(Map<String, dynamic> json) {
   return AppUpdateAsset(
     downloadUrl: url,
     size: size,
-    digest: digest is String ? digest : null,
+    digest: digest is String && _digestPattern.hasMatch(digest) ? digest : null,
   );
 }
 
-/// ABI match in order, else the universal APK.
+bool _isUsableAsset(AppUpdateAsset? asset) =>
+    asset != null &&
+    asset.size > 0 &&
+    asset.size <= maxApkAssetBytes &&
+    asset.digest != null;
+
+/// ABI match in order, else the universal APK. Matches with an invalid size
+/// or digest are skipped so a later ABI or universal can still win.
 AppUpdateAsset? pickApkAsset(dynamic assetsJson, List<String> abis) {
   if (assetsJson is! List) return null;
   final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
@@ -79,11 +91,15 @@ AppUpdateAsset? pickApkAsset(dynamic assetsJson, List<String> abis) {
   }
   for (final abi in abis) {
     for (final json in assets) {
-      if (matches(json, '-android-$abi.apk')) return _assetFrom(json);
+      if (!matches(json, '-android-$abi.apk')) continue;
+      final asset = _assetFrom(json);
+      if (_isUsableAsset(asset)) return asset;
     }
   }
   for (final json in assets) {
-    if (matches(json, '-android-universal.apk')) return _assetFrom(json);
+    if (!matches(json, '-android-universal.apk')) continue;
+    final asset = _assetFrom(json);
+    if (_isUsableAsset(asset)) return asset;
   }
   return null;
 }
@@ -136,20 +152,42 @@ Future<File?> verifiedPendingUpdate({
 }
 
 /// Drops a downloaded APK once the installed build has caught up to it.
+/// Also removes a leftover partial download, and an APK whose sidecar is
+/// missing or unreadable.
 Future<void> pruneStaleAppUpdate(String installedVersion) async {
-  if (kIsWeb || !Platform.isAndroid) return;
+  if (isGooglePlayBuild || kIsWeb || !Platform.isAndroid) return;
   try {
     final dir = await appUpdateDirIfExists();
     if (dir == null) return;
+    final part = File('${dir.path}/update.apk.part');
     final sidecar = File('${dir.path}/update.json');
-    if (!await sidecar.exists()) return;
-    final meta =
-        json.decode(await sidecar.readAsString()) as Map<String, dynamic>;
-    final downloaded = meta['version'];
-    if (downloaded is! String) return;
-    if (Version.parse(installedVersion).compareTo(Version.parse(downloaded)) >=
-        0) {
-      await dir.delete(recursive: true);
+    final apk = File('${dir.path}/update.apk');
+    try {
+      if (await part.exists()) await part.delete();
+    } catch (_) {}
+    if (!await sidecar.exists()) {
+      try {
+        if (await apk.exists()) await apk.delete();
+      } catch (_) {}
+      return;
+    }
+    try {
+      final meta =
+          json.decode(await sidecar.readAsString()) as Map<String, dynamic>;
+      final downloaded = meta['version'];
+      if (downloaded is! String) {
+        if (await apk.exists()) await apk.delete();
+        return;
+      }
+      if (Version.parse(installedVersion)
+              .compareTo(Version.parse(downloaded)) >=
+          0) {
+        await dir.delete(recursive: true);
+      }
+    } catch (_) {
+      try {
+        if (await apk.exists()) await apk.delete();
+      } catch (_) {}
     }
   } catch (_) {}
 }
@@ -181,6 +219,8 @@ class ApkDownloadTask {
     if (_cancelled) throw const AppUpdateCancelled();
   }
 
+  static const _timeout = Duration(seconds: 30);
+
   Future<File> download({
     required Uri url,
     required String version,
@@ -189,70 +229,96 @@ class ApkDownloadTask {
     required Directory dir,
     required void Function(int received, int total) onProgress,
   }) async {
-    var current = url;
-    http.StreamedResponse? response;
-    for (var i = 0; i < 10; i++) {
-      _throwIfCancelled();
-      final request = http.Request('GET', current)..followRedirects = false;
-      final streamed = await _client.send(request);
-      if (streamed.isRedirect) {
-        await streamed.stream.drain<void>();
-        final location = streamed.headers['location'];
-        if (location == null) throw StateError('Redirect without location');
-        final next = current.resolve(location);
-        if (next.scheme != 'https') {
-          throw StateError('Redirect left https: $next');
-        }
-        current = next;
-        continue;
-      }
-      response = streamed;
-      break;
+    if (url.scheme != 'https') {
+      throw StateError('Update URL must be https: $url');
     }
-    final body = response;
-    if (body == null) throw StateError('Too many redirects');
-    if (body.statusCode != 200) {
-      await body.stream.drain<void>();
-      throw StateError('Download failed: HTTP ${body.statusCode}');
+    if (expectedSize <= 0 || expectedSize > maxApkAssetBytes) {
+      throw StateError('Refusing asset of $expectedSize bytes');
     }
-    final part = File('${dir.path}/update.apk.part');
-    final output = part.openWrite();
-    final digests = _DigestSink();
-    final hash = sha256.startChunkedConversion(digests);
-    var received = 0;
     try {
-      await for (final chunk in body.stream) {
+      var current = url;
+      http.StreamedResponse? response;
+      for (var i = 0; i < 10; i++) {
         _throwIfCancelled();
-        received += chunk.length;
-        if (received > expectedSize) throw StateError('Download grew past asset size');
-        hash.add(chunk);
-        output.add(chunk);
-        onProgress(received, expectedSize);
+        final request = http.Request('GET', current)..followRedirects = false;
+        final streamed = await _client.send(request).timeout(_timeout);
+        if (streamed.isRedirect) {
+          await streamed.stream.drain<void>();
+          final location = streamed.headers['location'];
+          if (location == null) throw StateError('Redirect without location');
+          final next = current.resolve(location);
+          if (next.scheme != 'https') {
+            throw StateError('Redirect left https: $next');
+          }
+          current = next;
+          continue;
+        }
+        response = streamed;
+        break;
       }
-      hash.close();
-      await output.close();
+      final body = response;
+      if (body == null) throw StateError('Too many redirects');
+      if (body.statusCode != 200) {
+        await body.stream.drain<void>();
+        throw StateError('Download failed: HTTP ${body.statusCode}');
+      }
+      final part = File('${dir.path}/update.apk.part');
+      var ok = false;
+      try {
+        final output = part.openWrite();
+        final digests = _DigestSink();
+        final hash = sha256.startChunkedConversion(digests);
+        var received = 0;
+        try {
+          await for (final chunk in body.stream.timeout(_timeout)) {
+            _throwIfCancelled();
+            received += chunk.length;
+            if (received > expectedSize) {
+              throw StateError('Download grew past asset size');
+            }
+            hash.add(chunk);
+            output.add(chunk);
+            onProgress(received, expectedSize);
+          }
+          _throwIfCancelled();
+          hash.close();
+          await output.close();
+        } catch (_) {
+          hash.close();
+          await output.close();
+          rethrow;
+        }
+        if (received != expectedSize) {
+          throw StateError('Size mismatch: got $received, want $expectedSize');
+        }
+        final actual = digests.value.toString();
+        final want = expectedDigest.startsWith('sha256:')
+            ? expectedDigest.substring('sha256:'.length)
+            : expectedDigest;
+        if (actual.toLowerCase() != want.toLowerCase()) {
+          throw StateError('Digest mismatch');
+        }
+        final sidecar = File('${dir.path}/update.json');
+        if (await sidecar.exists()) await sidecar.delete();
+        final apk = await part.rename('${dir.path}/update.apk');
+        await sidecar.writeAsString(
+          json.encode({'version': version, 'digest': expectedDigest}),
+        );
+        ok = true;
+        return apk;
+      } finally {
+        if (!ok) {
+          try {
+            if (await part.exists()) await part.delete();
+          } catch (_) {}
+        }
+      }
     } catch (_) {
-      hash.close();
-      await output.close();
+      if (_cancelled) throw const AppUpdateCancelled();
       rethrow;
+    } finally {
+      _client.close();
     }
-    if (received != expectedSize) {
-      throw StateError('Size mismatch: got $received, want $expectedSize');
-    }
-    final actual = digests.value.toString();
-    final want = expectedDigest.startsWith('sha256:')
-        ? expectedDigest.substring('sha256:'.length)
-        : expectedDigest;
-    if (actual.toLowerCase() != want.toLowerCase()) {
-      throw StateError('Digest mismatch');
-    }
-    final sidecar = File('${dir.path}/update.json');
-    if (await sidecar.exists()) await sidecar.delete();
-    final apk = await part.rename('${dir.path}/update.apk');
-    await sidecar.writeAsString(
-      json.encode({'version': version, 'digest': expectedDigest}),
-    );
-    return apk;
   }
 }
 

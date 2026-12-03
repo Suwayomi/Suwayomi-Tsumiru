@@ -70,8 +70,8 @@ class AboutRepository {
   Future<AsyncValue<AppUpdateInfo?>> checkUpdate() async {
     if (isGooglePlayBuild) return const AsyncData(null);
     if (await isServerHosted?.call() ?? false) return const AsyncData(null);
-    await pruneStaleAppUpdate(packageInfo.version);
-    final abis = !kIsWeb && Platform.isAndroid
+    if (!isGooglePlayBuild) await pruneStaleAppUpdate(packageInfo.version);
+    final abis = !isGooglePlayBuild && !kIsWeb && Platform.isAndroid
         ? await fetchSupportedAbis()
         : const <String>[];
     final gitResponse = await AsyncValue.guard<Map<String, dynamic>?>(
@@ -94,7 +94,8 @@ class AboutRepository {
               .isGreaterThan(0)) {
         return AppUpdateInfo(
           version: latestReleaseBuildNumber,
-          asset: pickApkAsset(data?["assets"], abis),
+          asset:
+              isGooglePlayBuild ? null : pickApkAsset(data?["assets"], abis),
         );
       }
       return null;

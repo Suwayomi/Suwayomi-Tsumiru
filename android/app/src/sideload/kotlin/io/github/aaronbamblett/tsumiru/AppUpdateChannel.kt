@@ -26,10 +26,31 @@ object AppUpdateChannel {
                                 ?: return@setMethodCallHandler result.error(
                                     "INVALID_ARGS", "Path is required", null
                                 )
+                            if (context.packageName != EXPECTED_PACKAGE) {
+                                return@setMethodCallHandler result.error(
+                                    "WRONG_PACKAGE", "Unexpected package", null
+                                )
+                            }
+                            val base = File(context.cacheDir, "app_update")
+                                .canonicalFile
+                            val target = try {
+                                File(path).canonicalFile
+                            } catch (e: Exception) {
+                                return@setMethodCallHandler result.error(
+                                    "INVALID_PATH", e.message, null
+                                )
+                            }
+                            if (target.parentFile != base || !target.isFile) {
+                                return@setMethodCallHandler result.error(
+                                    "INVALID_PATH",
+                                    "APK outside the update directory",
+                                    null
+                                )
+                            }
                             val uri = FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.fileprovider",
-                                File(path)
+                                target
                             )
                             val intent = Intent(Intent.ACTION_VIEW).apply {
                                 setDataAndType(

@@ -81,25 +81,28 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   var _stage = _SelfUpdateStage.download;
   var _skip = false;
   double? _progress;
-  ApkDownloadTask? _task;
+  // Dynamic so the Play AOT binary keeps no static edge to the updater:
+  // every use below is dead code once `isGooglePlayBuild` folds to true.
+  dynamic _task;
   File? _apk;
 
   @override
   void initState() {
     super.initState();
-    _reuseVerifiedDownload();
+    if (!isGooglePlayBuild) _reuseVerifiedDownload();
   }
 
   @override
   void dispose() {
+    // download() cleans up its own .part on failure or cancellation.
     _task?.cancel();
     _task = null;
-    _deletePartialDownload();
     super.dispose();
   }
 
   // A verified APK survives the restart from granting "Install unknown apps".
   Future<void> _reuseVerifiedDownload() async {
+    if (isGooglePlayBuild) return;
     final asset = widget.appUpdate?.asset;
     if (widget.isServerUpdate || asset?.digest == null) return;
     bool gate = false;
@@ -114,27 +117,22 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
       asset: asset!,
     );
     if (!mounted || apk == null) return;
+    if (_stage != _SelfUpdateStage.download || _task != null) return;
     setState(() {
       _apk = apk;
       _stage = _SelfUpdateStage.install;
     });
   }
 
-  Future<void> _deletePartialDownload() async {
-    try {
-      final dir = await appUpdateDirIfExists();
-      if (dir == null) return;
-      final part = File('${dir.path}/update.apk.part');
-      if (await part.exists()) await part.delete();
-    } catch (_) {}
+  bool get _staged {
+    if (isGooglePlayBuild) return false;
+    return !widget.isServerUpdate &&
+        widget.appUpdate?.asset?.digest != null &&
+        ref.watch(inAppSelfUpdateProvider).value == true;
   }
 
-  bool get _staged =>
-      !widget.isServerUpdate &&
-      widget.appUpdate?.asset?.digest != null &&
-      ref.watch(inAppSelfUpdateProvider).value == true;
-
   Future<void> _startDownload() async {
+    if (isGooglePlayBuild) return;
     final info = widget.appUpdate!;
     final asset = info.asset!;
     final task = _task = ApkDownloadTask();
@@ -176,6 +174,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   }
 
   Future<void> _install() async {
+    if (isGooglePlayBuild) return;
     final apk = _apk;
     if (apk == null) return;
     try {
@@ -256,7 +255,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
                   icon: const Icon(BrandIcons.github),
                   label: Text(context.l10n.gitHub),
                 ),
-        if (staged) _stagedAction(context),
+        if (!isGooglePlayBuild && staged) _stagedAction(context),
       ],
     );
   }

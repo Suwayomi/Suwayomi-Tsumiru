@@ -166,6 +166,12 @@ jobs:
               echo "::error::REQUEST_INSTALL_PACKAGES missing from $apk"
               exit 1
             fi
+            # The stub channel (store builds) never references the installer
+            # MIME type; only the real sideload channel opens APKs with it.
+            if ! unzip -p "$apk" 'classes*.dex' | grep -a -q 'application/vnd.android.package-archive'; then
+              echo "::error::sideload install channel missing from $apk"
+              exit 1
+            fi
           done
           if [ "$count" -lt 4 ]; then
             echo "::error::Expected 4 release APKs, found $count"
