@@ -4569,5 +4569,18 @@
     "pageGap": "Separació entre pàgines",
     "@pageGap": {
         "description": "Slider title for the gap between pages in Long strip with gaps"
+    },
+    "downloadingWithProgress": "S'està baixant ({percent}%)",
+    "@downloadingWithProgress": {
+        "description": "Update download button while APK bytes arrive",
+        "placeholders": {
+            "percent": {
+                "type": "int"
+            }
+        }
+    },
+    "inAppUpdateFailed": "No s'ha pogut obtenir l'actualització. Torneu-ho a provar o obteniu-la a GitHub.",
+    "@inAppUpdateFailed": {
+        "description": "Error line in the app update dialog when the in-app APK download or install fails"
     }
 }
