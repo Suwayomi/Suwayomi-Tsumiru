@@ -988,6 +988,12 @@ RecoveryResult MaybeRecoverInterruptedUpdate() {
   DWORD marker_attrs = ::GetFileAttributesW(paths.marker.c_str());
   if (marker_attrs == INVALID_FILE_ATTRIBUTES && IsMissing(::GetLastError())) {
     CleanPendingOldFiles(install_dir, paths.pending_old);
+    std::vector<ManifestEntry> entries;
+    if (ReadManifest(paths.stage_dir, &entries)) {
+      for (const ManifestEntry& entry : entries) {
+        DeleteFileBestEffort(install_dir + L"\\" + entry.relative + L".new");
+      }
+    }
     DeleteDirectoryBestEffort(paths.stage_dir);
     DeleteDirectoryBestEffort(paths.incoming_dir);
     return RecoveryResult::kNone;
