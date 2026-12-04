@@ -7,14 +7,12 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
-import '../../offline/data/offline_chapter_catchup.dart';
 
 /// Pauses the subscription socket once nothing needs it.
 ///
@@ -23,8 +21,8 @@ import '../../offline/data/offline_chapter_catchup.dart';
 /// which starts the keep-rule catch-up, and the server download queue
 /// emptying, which pulls the chapters the server fetched. The socket stays
 /// open while either is pending and pauses, after [grace], once both are
-/// done. When the app comes back it resumes and runs a catch-up pass, which
-/// picks up an update or server downloads that ended while it was paused.
+/// done; it resumes when the app comes back. An update that runs while it
+/// is paused is left to the background worker's next catch-up.
 class SubscriptionSocketIdle {
   SubscriptionSocketIdle(
     this.container, {
@@ -58,14 +56,7 @@ class SubscriptionSocketIdle {
       ..add(
         container.listen(updateRunningSocketProvider, (_, _) => _evaluate()),
       )
-      ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()))
-      // A rebuilt client connects on creation: pause it again if idle.
-      ..add(
-        container.listen(graphQlSubscriptionClientProvider, (_, _) {
-          _paused = false;
-          _evaluate();
-        }),
-      );
+      ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()));
     _evaluate();
   }
 
@@ -81,12 +72,7 @@ class SubscriptionSocketIdle {
       if (_paused) {
         _paused = false;
         _log('resumed reason=${_foreground ? 'foreground' : 'pending'}');
-        _toggle(ToggleConnectionState.connect);
-        // Events the paused socket missed, such as a library update that
-        // ran meanwhile, would have started this pass.
-        unawaited(
-          Future(() => runKeepRuleCatchUp(container)).catchError((Object _) {}),
-        );
+        container.read(subscriptionSocketPauseProvider).resume();
       }
       return;
     }
@@ -96,13 +82,9 @@ class SubscriptionSocketIdle {
       if (_foreground || _pending || _paused) return;
       _paused = true;
       _log('paused reason=background-idle');
-      _toggle(ToggleConnectionState.disconnect);
+      // Held across client rebuilds, such as a LAN/external switch.
+      container.read(subscriptionSocketPauseProvider).pause();
     });
-  }
-
-  void _toggle(ToggleConnectionState state) {
-    final toggles = container.read(subscriptionSocketToggleProvider);
-    if (!toggles.isClosed) toggles.add(state);
   }
 
   void _log(String event) =>
