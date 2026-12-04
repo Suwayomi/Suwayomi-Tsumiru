@@ -216,9 +216,9 @@ jobs:
           Invoke-Case 'happy' {
             Install-Fresh
             $before = Install-Hashes
-            Stage-New
             $old = Start-InstalledApp
             if (-not $old) { throw 'OLD did not start' }
+            Stage-New
             $fin = Start-Finisher
             Start-Sleep 5
             if ($fin.HasExited) { throw "finisher exited early ($($fin.ExitCode))" }
@@ -243,9 +243,9 @@ jobs:
           Invoke-Case 'timeout' {
             Install-Fresh
             $before = Install-Hashes
-            Stage-New
             $old = Start-InstalledApp
             if (-not $old) { throw 'OLD did not start' }
+            Stage-New
             $fin = Start-Finisher 5000
             if (-not $fin.WaitForExit(60000)) { throw 'finisher did not exit' }
             if ($fin.ExitCode -ne 2) { throw "exit $($fin.ExitCode), want 2" }
@@ -256,11 +256,11 @@ jobs:
           Invoke-Case 'locked' {
             Install-Fresh
             $before = Install-Hashes
+            $old = Start-InstalledApp
+            if (-not $old) { throw 'OLD did not start' }
             Stage-New
             $lockPath = Join-Path $install 'data\flutter_assets\AssetManifest.bin'
             if (-not (Test-Path $lockPath)) { throw "$lockPath missing" }
-            $old = Start-InstalledApp
-            if (-not $old) { throw 'OLD did not start' }
             $fs = [IO.File]::Open($lockPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
             try {
               $old.CloseMainWindow() | Out-Null
@@ -347,10 +347,10 @@ jobs:
             Invoke-Case $name {
               Install-Fresh
               $before = Install-Hashes
-              Stage-New
-              & $damage
               $old = Start-InstalledApp
               if (-not $old) { throw 'OLD did not start' }
+              Stage-New
+              & $damage
               $fin = Start-Finisher
               $old.CloseMainWindow() | Out-Null
               if (-not $old.WaitForExit(30000)) { throw 'OLD would not close' }
