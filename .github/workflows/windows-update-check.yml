@@ -1,0 +1,435 @@
+name: Windows update check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "windows/runner/update_finisher*"
+      - "windows/runner/main.cpp"
+      - "lib/src/features/about/**"
+      - ".github/workflows/windows-update-check.yml"
+  push:
+    branches: [windows-update]
+  workflow_dispatch:
+
+jobs:
+  update-check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build OLD and NEW
+        shell: pwsh
+        run: |
+          $release = 'build\windows\x64\runner\Release'
+          $redist = vswhere -latest -find 'VC\Redist\MSVC\*\x64\*\*.dll'
+          foreach ($build in @(@{ Name = 'old'; Version = '0.0.1' }, @{ Name = 'new'; Version = '0.0.2' })) {
+            flutter build windows --release "--build-name=$($build.Version)"
+            if ($LASTEXITCODE -ne 0) { throw "flutter build failed for $($build.Version)" }
+            Copy-Item $redist $release -Force
+            Compress-Archive -Path "$release\*" -DestinationPath "$env:RUNNER_TEMP\$($build.Name).zip" -Force
+          }
+      - name: Run swap checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:RUNNER_TEMP 'install'
+          $installExe = Join-Path $install 'tsumiru.exe'
+          $updateDir = Join-Path $install '.tsumiru-update'
+          $stageDir = Join-Path $updateDir 'new'
+          $incomingDir = Join-Path $updateDir 'incoming'
+          $manifestPath = Join-Path $stageDir 'manifest.txt'
+          $stagedExe = Join-Path $stageDir 'tsumiru.exe'
+          $swapping = Join-Path $updateDir 'swapping'
+          $finishLog = Join-Path $updateDir 'finish.log'
+          $pendingOld = Join-Path $updateDir 'pending-old.txt'
+          $logs = Join-Path $env:RUNNER_TEMP 'update-check-logs'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          $results = Join-Path $logs 'results.md'
+          '# Windows update check results' | Set-Content $results
+          $script:failures = @()
+
+          function Add-Result([string]$line) {
+            Add-Content $results $line
+            Write-Host $line
+          }
+
+          function Stop-App {
+            $procs = @(Get-Process tsumiru -ErrorAction SilentlyContinue)
+            if ($procs.Count -eq 0) { return }
+            foreach ($p in $procs) { try { $p.CloseMainWindow() | Out-Null } catch {} }
+            Start-Sleep 3
+            foreach ($p in (Get-Process tsumiru -ErrorAction SilentlyContinue)) {
+              try { Stop-Process $p -Force } catch {}
+            }
+          }
+
+          function Install-Fresh {
+            Stop-App
+            if (Test-Path $install) { Remove-Item $install -Recurse -Force }
+            Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'old.zip') -DestinationPath $install -Force
+          }
+
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class WinCheck {
+            private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+            [DllImport("user32.dll")]
+            private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+            [DllImport("user32.dll")]
+            private static extern bool IsWindowVisible(IntPtr hWnd);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+            [DllImport("user32.dll")]
+            private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+            public static bool HasVisibleWindowOfClass(int pid, string className) {
+              bool found = false;
+              EnumWindows((hWnd, lParam) => {
+                if (!IsWindowVisible(hWnd)) return true;
+                uint wpid;
+                GetWindowThreadProcessId(hWnd, out wpid);
+                if ((int)wpid != pid) return true;
+                var sb = new StringBuilder(64);
+                if (GetClassName(hWnd, sb, sb.Capacity) > 0 &&
+                    string.Equals(sb.ToString(), className, StringComparison.OrdinalIgnoreCase)) {
+                  found = true;
+                  return false;
+                }
+                return true;
+              }, IntPtr.Zero);
+              return found;
+            }
+          }
+          '@
+
+          function Stage-New {
+            if (Test-Path $incomingDir) { Remove-Item $incomingDir -Recurse -Force }
+            if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+            Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'new.zip') -DestinationPath $incomingDir -Force
+            $files = @(Get-ChildItem $incomingDir -Recurse -File | Sort-Object FullName)
+            $lines = [Collections.Generic.List[string]]::new()
+            foreach ($f in $files) {
+              $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              $rel = [IO.Path]::GetRelativePath($incomingDir, $f.FullName)
+              $lines.Add("$hash $($f.Length) $rel")
+            }
+            $lines.Add("end $($files.Count)")
+            $utf8NoBom = [Text.UTF8Encoding]::new($false)
+            [IO.File]::WriteAllText((Join-Path $incomingDir 'manifest.txt'), ($lines -join "`n") + "`n", $utf8NoBom)
+            Move-Item $incomingDir $stageDir
+          }
+
+          function Install-Hashes {
+            $table = @{}
+            Get-ChildItem $install -Recurse -File |
+              Where-Object { $_.FullName -notmatch '\.tsumiru-update\\' } |
+              ForEach-Object {
+                $rel = [IO.Path]::GetRelativePath($install, $_.FullName)
+                $table[$rel] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+              }
+            $table
+          }
+
+          function Assert-HashesUnchanged([hashtable]$before) {
+            $after = Install-Hashes
+            $keys = ($before.Keys + $after.Keys) | Sort-Object -Unique
+            foreach ($k in $keys) {
+              if ($before[$k] -ne $after[$k]) { throw "hash mismatch for $k" }
+            }
+          }
+
+          function Get-InstalledApp {
+            Get-Process tsumiru -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -eq $installExe } |
+              Select-Object -First 1
+          }
+
+          function Start-InstalledApp {
+            Start-Process $installExe -WorkingDirectory $install
+            Start-Sleep 5
+            Get-InstalledApp
+          }
+
+          function Wait-InstalledApp([int]$seconds) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            while ((Get-Date) -lt $deadline) {
+              $p = Get-InstalledApp
+              if ($p) { return $p }
+              Start-Sleep 2
+            }
+            return $null
+          }
+
+          function Start-Finisher([int]$timeoutMs = 0) {
+            $argList = '--finish-update'
+            if ($timeoutMs -gt 0) { $argList += " --wait-timeout-ms $timeoutMs" }
+            Start-Process $stagedExe -ArgumentList $argList -WorkingDirectory $install -PassThru
+          }
+
+          function Assert-Version([string]$expected) {
+            $version = (Get-Item $installExe).VersionInfo.ProductVersion
+            if (-not $version.StartsWith($expected)) { throw "version $version" }
+            $version
+          }
+
+          function Assert-NoOldFiles {
+            $olds = @(Get-ChildItem $install -Recurse -Filter '*.old' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -notmatch '\.tsumiru-update\\' })
+            if ($olds.Count -gt 0) { throw ".old files remain: $($olds.FullName -join ', ')" }
+          }
+
+          function Save-Log([string]$name) {
+            if (Test-Path $finishLog) { Copy-Item $finishLog (Join-Path $logs $name) -Force }
+          }
+
+          function Invoke-Case([string]$name, [scriptblock]$body) {
+            try {
+              & $body
+            } catch {
+              $script:failures += "$name`: $_"
+              Add-Result "FAIL: $name - $_"
+            } finally {
+              Save-Log "$name-finish.log"
+              Stop-App
+            }
+          }
+
+          Invoke-Case 'data-check' {
+            Install-Fresh
+            $before = Install-Hashes
+            $old = Start-InstalledApp
+            if (-not $old) { throw 'OLD did not start' }
+            Start-Sleep 20
+            Assert-HashesUnchanged $before
+            Add-Result 'PASS: data-check - install folder unchanged, no extra files'
+          }
+
+          Invoke-Case 'happy' {
+            Install-Fresh
+            $before = Install-Hashes
+            Stage-New
+            $old = Start-InstalledApp
+            if (-not $old) { throw 'OLD did not start' }
+            $fin = Start-Finisher
+            Start-Sleep 5
+            if ($fin.HasExited) { throw "finisher exited early ($($fin.ExitCode))" }
+            Assert-HashesUnchanged $before
+            $old.CloseMainWindow() | Out-Null
+            if (-not $fin.WaitForExit(120000)) { throw 'finisher did not exit' }
+            if ($fin.ExitCode -ne 0) { throw "finisher exit $($fin.ExitCode), want 0" }
+            $new = Wait-InstalledApp 60
+            if (-not $new) { throw 'no installed tsumiru.exe within 60 s' }
+            $version = Assert-Version '0.0.2'
+            Assert-NoOldFiles
+            if (Test-Path $swapping) { throw 'swapping marker remains' }
+            Start-Sleep 15
+            Stop-App
+            $clean = Start-InstalledApp
+            if (-not $clean) { throw 'app did not start on second launch' }
+            Start-Sleep 15
+            if (Test-Path $stageDir) { throw 'staged new directory remains' }
+            Add-Result "PASS: happy - waited, swapped to $version, exit 0, no .old files, staged dir cleaned"
+          }
+
+          Invoke-Case 'timeout' {
+            Install-Fresh
+            $before = Install-Hashes
+            Stage-New
+            $old = Start-InstalledApp
+            if (-not $old) { throw 'OLD did not start' }
+            $fin = Start-Finisher 5000
+            if (-not $fin.WaitForExit(60000)) { throw 'finisher did not exit' }
+            if ($fin.ExitCode -ne 2) { throw "exit $($fin.ExitCode), want 2" }
+            Assert-HashesUnchanged $before
+            Add-Result 'PASS: timeout - exit 2, all hashes unchanged'
+          }
+
+          Invoke-Case 'locked' {
+            Install-Fresh
+            $before = Install-Hashes
+            Stage-New
+            $lockPath = Join-Path $install 'data\flutter_assets\AssetManifest.bin'
+            if (-not (Test-Path $lockPath)) { throw "$lockPath missing" }
+            $old = Start-InstalledApp
+            if (-not $old) { throw 'OLD did not start' }
+            $fs = [IO.File]::Open($lockPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            try {
+              $old.CloseMainWindow() | Out-Null
+              if (-not $old.WaitForExit(30000)) { throw 'OLD would not close' }
+              $fin = Start-Finisher
+              if (-not $fin.WaitForExit(120000)) { throw 'finisher did not exit' }
+              if ($fin.ExitCode -ne 3) { throw "exit $($fin.ExitCode), want 3" }
+              Assert-HashesUnchanged $before
+              if (Test-Path $swapping) { throw 'swapping marker remains' }
+            } finally {
+              $fs.Close()
+            }
+            $re = Wait-InstalledApp 60
+            if (-not $re) { throw 'relaunched tsumiru.exe not running' }
+            $version = Assert-Version '0.0.1'
+            Add-Result "PASS: locked - exit 3, hashes unchanged, relaunched $version"
+          }
+
+          Invoke-Case 'interrupted' {
+            Install-Fresh
+            Stage-New
+            $stagedFiles = @(Get-ChildItem $stageDir -Recurse -File |
+              ForEach-Object { [IO.Path]::GetRelativePath($stageDir, $_.FullName) } |
+              Where-Object { $_ -ine 'manifest.txt' } |
+              Sort-Object)
+            $expectedHashes = @{}
+            foreach ($rel in $stagedFiles) {
+              $expectedHashes[$rel] = (Get-FileHash (Join-Path $stageDir $rel) -Algorithm SHA256).Hash
+            }
+            New-Item -ItemType File -Path $swapping -Force | Out-Null
+            $remaining = @($stagedFiles | Where-Object { $_ -ine 'tsumiru.exe' })
+            $halfCount = [int][Math]::Floor($remaining.Count / 2)
+            for ($i = 0; $i -lt $halfCount; $i++) {
+              $rel = $remaining[$i]
+              $dst = Join-Path $install $rel
+              $dstDir = Split-Path $dst -Parent
+              if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
+              if (Test-Path $dst) { Move-Item $dst "$dst.old" -Force }
+              Copy-Item (Join-Path $stageDir $rel) $dst -Force
+            }
+            $unswappedData = $remaining[$halfCount..($remaining.Count - 1)] |
+              Where-Object { $_ -like 'data\*' } |
+              Select-Object -First 1
+            if (-not $unswappedData) { throw 'no unswapped data file to stale' }
+            Set-Content -Path (Join-Path $install $unswappedData) -Value 'stale' -NoNewline -Force
+            $first = Start-Process $installExe -WorkingDirectory $install -PassThru
+            $deadline = (Get-Date).AddSeconds(90)
+            $recovered = $null
+            while ((Get-Date) -lt $deadline) {
+              if (-not (Test-Path $swapping) -and $first.HasExited) {
+                $recovered = Get-InstalledApp
+                if ($recovered -and $recovered.Id -ne $first.Id) { break }
+              }
+              Start-Sleep 2
+            }
+            if (-not $recovered) { throw 'recovered tsumiru.exe not running within 90 s' }
+            foreach ($rel in $stagedFiles) {
+              $instPath = Join-Path $install $rel
+              if (-not (Test-Path $instPath)) { throw "missing $rel" }
+              $instHash = (Get-FileHash $instPath -Algorithm SHA256).Hash
+              if ($instHash -ne $expectedHashes[$rel]) { throw "hash mismatch for $rel" }
+            }
+            $version = Assert-Version '0.0.2'
+            if (Test-Path $swapping) { throw 'swapping marker remains' }
+            Stop-App
+            $clean = Start-InstalledApp
+            if (-not $clean) { throw 'app did not start on second launch' }
+            Start-Sleep 15
+            Assert-NoOldFiles
+            Add-Result "PASS: interrupted - recovered to $version, all $($stagedFiles.Count) hashes match, marker gone, no .old files"
+          }
+
+          Invoke-Case 'second instance' {
+            Install-Fresh
+            $first = Start-InstalledApp
+            if (-not $first) { throw 'first instance did not start' }
+            $second = Start-Process $installExe -WorkingDirectory $install -PassThru
+            if (-not $second.WaitForExit(15000)) { throw 'second instance did not exit within 15 s' }
+            if ($first.HasExited) { throw 'first instance exited unexpectedly' }
+            Add-Result "PASS: second instance - second exited ($($second.ExitCode)) while first stayed running"
+          }
+
+          function Assert-StageRefused([string]$name, [scriptblock]$damage) {
+            Invoke-Case $name {
+              Install-Fresh
+              $before = Install-Hashes
+              Stage-New
+              & $damage
+              $old = Start-InstalledApp
+              if (-not $old) { throw 'OLD did not start' }
+              $fin = Start-Finisher
+              $old.CloseMainWindow() | Out-Null
+              if (-not $old.WaitForExit(30000)) { throw 'OLD would not close' }
+              if (-not $fin.WaitForExit(120000)) { throw 'finisher did not exit' }
+              if ($fin.ExitCode -ne 3) { throw "exit $($fin.ExitCode), want 3" }
+              Assert-HashesUnchanged $before
+              if (Test-Path $swapping) { throw 'swapping marker present' }
+              $re = Wait-InstalledApp 60
+              if (-not $re) { throw '0.0.1 did not relaunch' }
+              $version = Assert-Version '0.0.1'
+              Add-Result "PASS: $name - exit 3, hashes unchanged, relaunched $version"
+            }
+          }
+
+          Assert-StageRefused 'partial stage refused' {
+            $victim = Get-ChildItem $stageDir -Recurse -File |
+              Where-Object { $_.Name -ine 'tsumiru.exe' -and $_.Name -ine 'manifest.txt' } |
+              Select-Object -First 1
+            if (-not $victim) { throw 'no non-exe staged file found' }
+            Remove-Item $victim.FullName -Force
+          }
+
+          Assert-StageRefused 'tampered stage refused' {
+            $victim = Get-ChildItem $stageDir -Recurse -File |
+              Where-Object { $_.Name -ine 'tsumiru.exe' -and $_.Name -ine 'manifest.txt' -and $_.Length -gt 0 } |
+              Select-Object -First 1
+            if (-not $victim) { throw 'no non-empty non-exe staged file found' }
+            $bytes = [IO.File]::ReadAllBytes($victim.FullName)
+            $bytes[0] = $bytes[0] -bxor 0xFF
+            [IO.File]::WriteAllBytes($victim.FullName, $bytes)
+          }
+
+          Invoke-Case 'recovery fails closed' {
+            Install-Fresh
+            $before = Install-Hashes
+            Stage-New
+            Remove-Item $manifestPath -Force
+            New-Item -ItemType File -Path $swapping -Force | Out-Null
+            $app = Start-Process $installExe -WorkingDirectory $install -PassThru
+            try {
+              Start-Sleep 10
+              if ([WinCheck]::HasVisibleWindowOfClass($app.Id, 'FLUTTER_RUNNER_WIN32_WINDOW')) {
+                throw 'Flutter window appeared despite invalid recovery stage'
+              }
+              Assert-HashesUnchanged $before
+              if (-not (Test-Path $swapping)) { throw 'swapping marker was deleted' }
+            } finally {
+              if (-not $app.HasExited) { try { Stop-Process $app -Force } catch {} }
+            }
+            if (-not (Test-Path $finishLog) -or -not ((Get-Content -Path $finishLog -Raw) -like '*recovery: fail closed*')) {
+              throw 'finish.log missing recovery: fail closed'
+            }
+            Add-Result 'PASS: recovery fails closed - no Flutter window, hashes unchanged, marker kept, fail closed logged'
+          }
+
+          Invoke-Case 'plain start leaves user files' {
+            Install-Fresh
+            $userFile = Join-Path $install 'notes.txt.old'
+            Set-Content -Path $userFile -Value 'user' -NoNewline
+            New-Item -ItemType Directory -Force -Path $updateDir | Out-Null
+            $leftover = Join-Path $install 'data\leftover.dll.old'
+            'leftover' | Set-Content $leftover
+            'data\leftover.dll.old' | Set-Content $pendingOld
+            $app = Start-InstalledApp
+            if (-not $app) { throw 'OLD did not start' }
+            Start-Sleep 15
+            Stop-App
+            if (-not (Test-Path $userFile)) { throw 'notes.txt.old was deleted' }
+            if ((Get-Content -Path $userFile -Raw) -ne 'user') { throw 'notes.txt.old content changed' }
+            if (Test-Path $leftover) { throw 'leftover.dll.old still exists' }
+            if (Test-Path $pendingOld) { throw 'pending-old.txt still exists' }
+            Add-Result 'PASS: plain start leaves user files - notes.txt.old intact, leftover.dll.old and pending-old.txt deleted'
+          }
+
+          if ($script:failures.Count -gt 0) { throw "FAILED: $($script:failures -join '; ')" }
+          Add-Result 'ALL CHECKS PASSED'
+      - name: Upload logs and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-check-results
+          path: ${{ runner.temp }}/update-check-logs
