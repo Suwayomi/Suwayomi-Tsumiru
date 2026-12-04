@@ -44,6 +44,9 @@ void main() {
     expect(container.read(flashPageIntervalProvider), 6);
     expect(container.read(flashColorKeyProvider), FlashColor.white);
 
+    container.read(flashDurationProvider.notifier).update(9);
+    container.read(flashColorKeyProvider.notifier).update(FlashColor.black);
+
     container.read(eInkModeProvider.notifier).turnOff();
 
     expect(container.read(eInkModeProvider), isFalse);
@@ -53,9 +56,9 @@ void main() {
       ReaderBackgroundColor.gray,
     );
     expect(container.read(flashOnPageChangeProvider), isFalse);
-    expect(container.read(flashDurationProvider), 5);
     expect(container.read(flashPageIntervalProvider), 3);
-    expect(container.read(flashColorKeyProvider), FlashColor.white);
+    expect(container.read(flashDurationProvider), 9);
+    expect(container.read(flashColorKeyProvider), FlashColor.black);
     expect(container.read(eInkSnapshotProvider), isNull);
   });
 }

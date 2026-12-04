@@ -12,6 +12,7 @@ import 'package:shimmer/shimmer.dart';
 import '../constants/gen/assets.gen.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/theme/brand.dart';
 
 class CenterTsumiruShimmerIndicator extends StatelessWidget {
   const CenterTsumiruShimmerIndicator({super.key, this.value});
@@ -145,7 +146,7 @@ class MiniCircularProgressIndicator extends StatelessWidget {
         padding: padding ?? EdgeInsets.zero,
         child: SizedBox.square(
           dimension: size ?? resolveIconButtonIconSize(context),
-          child: value == null && context.reduceMotion
+          child: value == null && BrandColors.of(context).flat
               ? _StaticTsumiruLogo(color: color)
               : CircularProgressIndicator(
                   strokeWidth: 3,
@@ -174,10 +175,10 @@ class BusyCircularProgressIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (value == null && context.reduceMotion) {
+    if (value == null && BrandColors.of(context).flat) {
       return SizedBox.square(
         dimension: 36,
-        child: _StaticTsumiruLogo(color: color),
+        child: _StaticTsumiruLogo(color: color ?? valueColor?.value),
       );
     }
     return CircularProgressIndicator(
@@ -202,7 +203,7 @@ class BusyLinearProgressIndicator extends StatelessWidget {
   final double? minHeight;
   @override
   Widget build(BuildContext context) {
-    if (!context.reduceMotion) {
+    if (!BrandColors.of(context).flat) {
       return LinearProgressIndicator(
         color: color,
         backgroundColor: backgroundColor,

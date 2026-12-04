@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../reader_wrapper.dart';
 import 'double_page_view.dart';
@@ -998,7 +999,7 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
   void _settlePagePan(Offset releaseVelocity) {
     final zoom = _currentZoomOrNull;
     if (zoom == null) return;
-    if (context.reduceMotion) return;
+    if (BrandColors.of(context).flat) return;
     final speed = releaseVelocity.distance;
     if (!zoom.isActive || speed < _panFlingVelocity) return;
 

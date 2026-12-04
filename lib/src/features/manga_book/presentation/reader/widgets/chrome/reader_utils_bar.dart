@@ -76,8 +76,10 @@ class ReaderUtilsBar extends ConsumerWidget {
         ) -
         sideInsets;
 
+    final flat = BrandColors.of(context).flat;
+
     return Material(
-      color: readerNavSurface(cs, flat: BrandColors.of(context).flat),
+      color: readerNavSurface(cs, flat: flat),
       child: ValueListenableBuilder<bool>(
         valueListenable: expanded,
         builder: (context, isOpen, _) => Padding(
@@ -102,7 +104,7 @@ class ReaderUtilsBar extends ConsumerWidget {
                           children: [
                             CompactSwitch(
                               value: active,
-                              activeThumbColor: cs.primary,
+                              activeThumbColor: flat ? null : cs.primary,
                               onChanged: (_) => ref
                                   .read(autoScrollActiveProvider.notifier)
                                   .toggle(),

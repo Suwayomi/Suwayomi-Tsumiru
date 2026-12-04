@@ -336,13 +336,10 @@ private fun resolveEinkDevice(): EinkRefreshSpec? {
         (brand == STR_KOBO && model == "tolino epos 3") -> SPEC_NTX_NGL4
         // Tolino Page 2 has no warmth lights
         (brand == STR_KOBO && model == STR_TOLINO && device == STR_NTX && hardware == "e60qv0") -> SPEC_NTX_TOLINO
-        // Tolino Shine 3 also has warmth lights, but with ntx_io file
         (brand == STR_KOBO && model == STR_TOLINO && device == STR_NTX && hardware == "e60k00") -> SPEC_NTX_TOLINO
         // Tolino Shine 4
         (brand == STR_KOBO && model == "tolino shine 4" && device == STR_TOLINO && hardware == "sun8iw15p1") -> SPEC_NTX_NGL4
-        // Tolino Vision 4 also has warmth lights, but with ntx_io file
         (brand == STR_KOBO && model == STR_TOLINO && device == STR_NTX && hardware == "e60q50") -> SPEC_NTX_TOLINO
-        // Tolino Vision 5 also has warmth lights, but with ntx_io file
         (brand == STR_KOBO && model == STR_TOLINO && device == STR_NTX && hardware == "e70k00") -> SPEC_NTX_TOLINO
         // Tolino Vision 6
         (brand == STR_KOBO && model == "tolino vision 6" && device == STR_TOLINO && hardware == "sun8iw15p1") -> SPEC_NTX_NGL4

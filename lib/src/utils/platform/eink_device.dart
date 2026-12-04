@@ -13,7 +13,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 const MethodChannel _channel = MethodChannel('tsumiru/eink');
 
-/// Native device identifiers, or null when not on Android or on channel error.
 Future<Map<String, String>?> einkDeviceInfo() async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
   try {
@@ -24,7 +23,6 @@ Future<Map<String, String>?> einkDeviceInfo() async {
   }
 }
 
-/// Triggers a native e-ink full refresh, returning false off Android or on error.
 Future<bool> einkFullRefresh() async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
   try {
@@ -34,7 +32,6 @@ Future<bool> einkFullRefresh() async {
   }
 }
 
-/// Waits until no Flutter frames draw for [quiet], capped at [cap].
 Future<void> waitForQuietFrames({
   Duration quiet = const Duration(milliseconds: 250),
   Duration cap = const Duration(milliseconds: 1500),

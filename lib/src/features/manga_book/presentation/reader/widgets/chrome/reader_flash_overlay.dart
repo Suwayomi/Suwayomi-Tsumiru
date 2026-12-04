@@ -15,6 +15,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/platform/eink_device.dart';
+import '../../../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 
 /// Every Nth page change flashes for flashDuration × 100ms; whiteBlack splits the duration evenly.
@@ -37,11 +38,13 @@ class ReaderFlashOverlay extends HookConsumerWidget {
         DBKeys.flashPageInterval.initial as int;
     final flashColor = ref.watch(flashColorKeyProvider) ??
         DBKeys.flashColor.initial as FlashColor;
-    final hasNativeRefresh =
-        ref.watch(einkNativeRefreshProvider).value ?? false;
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
+    final hasNativeRefresh = ref.watch(einkNativeRefreshActiveProvider);
 
     final enabledRef = useRef(enabled);
     enabledRef.value = enabled;
+    final einkModeRef = useRef(einkMode);
+    einkModeRef.value = einkMode;
     final durationTicksRef = useRef(durationTicks);
     durationTicksRef.value = durationTicks;
     final intervalRef = useRef(interval);
@@ -56,7 +59,7 @@ class ReaderFlashOverlay extends HookConsumerWidget {
     final timesCalled = useRef(0);
     final refreshGen = useValueNotifier(0);
     final pendingNativeRefresh = useRef(false);
-    final lastJumpAt = useRef<DateTime?>(null);
+    final suppressIndexTimer = useRef<Timer?>(null);
     final halfTimer = useRef<Timer?>(null);
     final endTimer = useRef<Timer?>(null);
 
@@ -64,6 +67,7 @@ class ReaderFlashOverlay extends HookConsumerWidget {
       () => () {
         pendingNativeRefresh.value = false;
         refreshGen.value++;
+        suppressIndexTimer.value?.cancel();
         halfTimer.value?.cancel();
         endTimer.value?.cancel();
       },
@@ -128,8 +132,12 @@ class ReaderFlashOverlay extends HookConsumerWidget {
       final signal = viewportJumpSignal;
       if (signal == null) return null;
       void onJump() {
-        if (!enabledRef.value) return;
-        lastJumpAt.value = DateTime.now();
+        if (!enabledRef.value || !einkModeRef.value) return;
+        suppressIndexTimer.value?.cancel();
+        suppressIndexTimer.value = Timer(
+          const Duration(milliseconds: 150),
+          () => suppressIndexTimer.value = null,
+        );
         onPageTurn();
       }
 
@@ -142,12 +150,7 @@ class ReaderFlashOverlay extends HookConsumerWidget {
       prevIndex.value = currentIndex;
       // Initial mount isn't a page change.
       if (!enabled || prev == null || prev == currentIndex) return null;
-      final jumpedAt = lastJumpAt.value;
-      lastJumpAt.value = null;
-      if (jumpedAt != null &&
-          DateTime.now().difference(jumpedAt) < const Duration(seconds: 1)) {
-        return null;
-      }
+      if (suppressIndexTimer.value != null) return null;
       onPageTurn();
       return null;
     }, [currentIndex]);

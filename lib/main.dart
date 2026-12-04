@@ -190,14 +190,27 @@ Future<void> _startApp() async {
   }
 
   try {
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        sharedPreferences.getBool(DBKeys.einkDetectionDone.name) != true) {
-      final info = await einkDeviceInfo().timeout(
-        const Duration(seconds: 2),
-        onTimeout: () => null,
-      );
-      await applyEinkDetectionResult(sharedPreferences, info);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final detectionDone =
+          sharedPreferences.getBool(DBKeys.einkDetectionDone.name) == true;
+      final savedDevice = sharedPreferences.getString(DBKeys.einkDevice.name);
+      var runDetection =
+          !detectionDone || savedDevice == null || savedDevice.isEmpty;
+      Map<String, String>? info;
+      if (!runDetection) {
+        info = await einkDeviceInfo().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => null,
+        );
+        runDetection = info != null && einkDeviceString(info) != savedDevice;
+      }
+      if (runDetection) {
+        info ??= await einkDeviceInfo().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => null,
+        );
+        await applyEinkDetectionResult(sharedPreferences, info);
+      }
     }
   } catch (e, st) {
     debugPrint('e-ink detection failed: $e\n$st');

@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../../utils/platform/eink_device.dart';
 import '../../../../../../../widgets/compact_switch.dart';
+import '../../../../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -36,8 +36,7 @@ class GeneralTab extends ConsumerWidget {
         .ifNull(false);
     final keepScreenOn = ref.watch(keepScreenOnProvider).ifNull(false);
     final autoWebtoon = ref.watch(autoWebtoonModeProvider).ifNull(true);
-    final hasNativeRefresh =
-        ref.watch(einkNativeRefreshProvider).value ?? false;
+    final hasNativeRefresh = ref.watch(einkNativeRefreshActiveProvider);
 
     // I7: own scroll view; never the sheet's controller.
     return ListView(

@@ -252,7 +252,6 @@ ThemeData buildAppTheme({
   );
 }
 
-// Opaque black-on-white theme for e-ink panels: no translucency or shadows.
 ThemeData _buildEinkTheme() {
   const white = Color(0xFFFFFFFF);
   const black = Color(0xFF000000);
@@ -260,23 +259,27 @@ ThemeData _buildEinkTheme() {
   const darkGrey = Color(0xFF333333);
   const border = BorderSide(color: black);
   final scheme = schemeFromTokens(einkTokens, Brightness.light).copyWith(
-    primaryContainer: white,
-    secondaryContainer: white,
-    tertiaryContainer: white,
-    errorContainer: white,
+    primaryContainer: grey,
+    onPrimaryContainer: black,
+    secondaryContainer: grey,
+    onSecondaryContainer: black,
+    tertiaryContainer: grey,
+    onTertiaryContainer: black,
+    errorContainer: grey,
+    onErrorContainer: black,
     surfaceContainerHighest: grey,
     outline: black,
     outlineVariant: black,
     surfaceTint: Colors.transparent,
   );
-  const brandColors = BrandColors(
-    gradient: LinearGradient(
+  final brandColors = BrandColors(
+    gradient: const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [black, black],
     ),
     onGradient: white,
-    success: Color(0xFF00754A),
+    success: brandSuccessColor(Brightness.light),
     neutral: true,
     flat: true,
     navSelectedFill: grey,
@@ -300,7 +303,7 @@ ThemeData _buildEinkTheme() {
     useMaterial3: true,
     fontFamily: 'Inter',
     colorScheme: scheme,
-    extensions: const [brandColors],
+    extensions: [brandColors],
     scaffoldBackgroundColor: scheme.surface,
     shadowColor: Colors.transparent,
     appBarTheme: AppBarTheme(
@@ -448,6 +451,12 @@ ThemeData _buildEinkTheme() {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         side: border,
       ),
+    ),
+    drawerTheme: const DrawerThemeData(
+      backgroundColor: white,
+      scrimColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(side: border),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: white,

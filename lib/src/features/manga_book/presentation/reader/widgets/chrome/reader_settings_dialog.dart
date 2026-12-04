@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/touch_tab_pager.dart';
 import '../../controller/reader_preview_channel.dart';
@@ -44,6 +45,7 @@ class _ReaderSettingsSheetRoute<T> extends ModalBottomSheetRoute<T> {
     required super.builder,
     super.capturedThemes,
     super.barrierLabel,
+    super.sheetAnimationStyle,
     Color initialBarrierColor = Colors.black54,
   }) : _barrierColor = initialBarrierColor,
        super(
@@ -78,6 +80,7 @@ Future<void> showReaderSettingsSheet({
     barrierLabel: MaterialLocalizations.of(context).scrimLabel,
     capturedThemes:
         InheritedTheme.capture(from: context, to: navigator.context),
+    sheetAnimationStyle: context.motionStyle,
     initialBarrierColor: flat ? Colors.transparent : Colors.black54,
     builder: (_) => ReaderSettingsDialog(
       mangaId: mangaId,
@@ -149,8 +152,11 @@ class ReaderSettingsDialog extends HookConsumerWidget {
       builder: (context, _) => Material(
         color: context.theme.colorScheme.surface,
         clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          side: BrandColors.of(context).flat
+              ? BorderSide(color: context.theme.colorScheme.outline)
+              : BorderSide.none,
         ),
         child: Column(
           children: [

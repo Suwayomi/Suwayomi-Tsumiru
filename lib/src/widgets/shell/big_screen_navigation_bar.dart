@@ -73,7 +73,7 @@ class BigScreenNavigationBar extends ConsumerWidget {
           child: IntrinsicHeight(
             child: NavigationRail(
               useIndicator: true,
-              elevation: BrandColors.of(context).flat ? 0 : 5,
+              elevation: BrandColors.of(context).flat ? null : 5,
               extended: false,
               labelType: NavigationRailLabelType.all,
               leading: isPhone ? null : leadingIcon,

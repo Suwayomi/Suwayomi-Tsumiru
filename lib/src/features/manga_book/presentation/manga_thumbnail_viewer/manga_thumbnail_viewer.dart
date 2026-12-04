@@ -49,16 +49,19 @@ class MangaThumbnailViewer extends ConsumerWidget {
             child: GestureDetector(
               onTap: () => context.pop(),
               child: BrandColors.of(context).flat
-                  ? InteractiveViewer(
-                      maxScale: 4,
-                      child: Center(
-                        child: ServerImage(
-                          imageUrl: imageUrl,
-                          fallbackImageUrl: manga.thumbnailUrl,
-                          coverVersion: coverVersion,
-                          fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+                  ? ColoredBox(
+                      color: context.colorScheme.surface,
+                      child: InteractiveViewer(
+                        maxScale: 4,
+                        child: Center(
+                          child: ServerImage(
+                            imageUrl: imageUrl,
+                            fallbackImageUrl: manga.thumbnailUrl,
+                            coverVersion: coverVersion,
+                            fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+                          ),
                         ),
-                      ),
+                      )
                     )
                   : BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 3.0, sigmaY: 3.0),
@@ -124,10 +127,13 @@ class _ActionsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final flat = BrandColors.of(context).flat;
     return Container(
       decoration: ShapeDecoration(
-        shape: const StadiumBorder(),
-        color: BrandColors.of(context).flat
+        shape: StadiumBorder(
+          side: flat ? BorderSide(color: colors.onSurface) : BorderSide.none,
+        ),
+        color: flat
             ? colors.secondaryContainer
             : colors.secondaryContainer.withValues(alpha: 0.95),
       ),

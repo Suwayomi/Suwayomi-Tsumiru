@@ -32,9 +32,6 @@ class EInkMode extends _$EInkMode with SharedPreferenceClientMixin<bool> {
         (ref.read(readerBackgroundColorKeyProvider) ??
                 DBKeys.readerBackgroundColor.initial)
             as ReaderBackgroundColor;
-    final flash =
-        (ref.read(flashColorKeyProvider) ?? DBKeys.flashColor.initial)
-            as FlashColor;
     ref
         .read(eInkSnapshotProvider.notifier)
         .update(
@@ -46,12 +43,9 @@ class EInkMode extends _$EInkMode with SharedPreferenceClientMixin<bool> {
             flashOnPageChange:
                 ref.read(flashOnPageChangeProvider) ??
                 DBKeys.flashOnPageChange.initial,
-            flashDuration:
-                ref.read(flashDurationProvider) ?? DBKeys.flashDuration.initial,
             flashPageInterval:
                 ref.read(flashPageIntervalProvider) ??
                 DBKeys.flashPageInterval.initial,
-            flashColor: flash.index,
           ),
         );
     ref.read(animatePageTransitionsProvider.notifier).update(false);
@@ -76,18 +70,19 @@ class EInkMode extends _$EInkMode with SharedPreferenceClientMixin<bool> {
       ref
           .read(flashOnPageChangeProvider.notifier)
           .update(snapshot.flashOnPageChange);
-      ref.read(flashDurationProvider.notifier).update(snapshot.flashDuration);
       ref
           .read(flashPageIntervalProvider.notifier)
           .update(snapshot.flashPageInterval);
-      ref
-          .read(flashColorKeyProvider.notifier)
-          .update(FlashColor.values[snapshot.flashColor]);
     }
     ref.read(eInkSnapshotProvider.notifier).update(null);
     state = false;
   }
 }
+
+@riverpod
+bool einkNativeRefreshActive(Ref ref) =>
+    ref.watch(eInkModeProvider) == true &&
+    (ref.watch(einkNativeRefreshProvider).value ?? false);
 
 @riverpod
 class EInkDevice extends _$EInkDevice with SharedPreferenceClientMixin<String> {
@@ -106,26 +101,19 @@ String encodeEinkSnapshot({
   required bool animatePageTransitions,
   required int readerBackgroundColor,
   required bool flashOnPageChange,
-  required int flashDuration,
   required int flashPageInterval,
-  required int flashColor,
 }) => jsonEncode({
   DBKeys.animatePageTransitions.name: animatePageTransitions,
   DBKeys.readerBackgroundColor.name: readerBackgroundColor,
   DBKeys.flashOnPageChange.name: flashOnPageChange,
-  DBKeys.flashDuration.name: flashDuration,
   DBKeys.flashPageInterval.name: flashPageInterval,
-  DBKeys.flashColor.name: flashColor,
 });
 
-/// A null snapshot or an invalid one restores nothing; the mode still turns off.
 ({
   bool animatePageTransitions,
   int readerBackgroundColor,
   bool flashOnPageChange,
-  int flashDuration,
   int flashPageInterval,
-  int flashColor,
 })?
 decodeEinkSnapshot(String? raw) {
   if (raw == null) return null;
@@ -139,35 +127,27 @@ decodeEinkSnapshot(String? raw) {
   final animate = decoded[DBKeys.animatePageTransitions.name];
   final background = decoded[DBKeys.readerBackgroundColor.name];
   final flashOn = decoded[DBKeys.flashOnPageChange.name];
-  final duration = decoded[DBKeys.flashDuration.name];
   final interval = decoded[DBKeys.flashPageInterval.name];
-  final color = decoded[DBKeys.flashColor.name];
   if (animate is! bool ||
       background is! int ||
       flashOn is! bool ||
-      duration is! int ||
-      interval is! int ||
-      color is! int) {
+      interval is! int) {
     return null;
   }
   if (background < 0 ||
-      background >= ReaderBackgroundColor.values.length ||
-      color < 0 ||
-      color >= FlashColor.values.length) {
+      background >= ReaderBackgroundColor.values.length) {
     return null;
   }
   return (
     animatePageTransitions: animate,
     readerBackgroundColor: background,
     flashOnPageChange: flashOn,
-    flashDuration: duration,
     flashPageInterval: interval,
-    flashColor: color,
   );
 }
 
-/// Provider-free equivalent of [EInkMode.turnOn] for startup detection.
 Future<void> turnOnEinkModeInPrefs(SharedPreferences prefs, String device) async {
+  if (prefs.getBool(DBKeys.einkMode.name) == true) return;
   await prefs.setString(
     DBKeys.einkSnapshot.name,
     encodeEinkSnapshot(
@@ -180,15 +160,9 @@ Future<void> turnOnEinkModeInPrefs(SharedPreferences prefs, String device) async
       flashOnPageChange:
           prefs.getBool(DBKeys.flashOnPageChange.name) ??
           DBKeys.flashOnPageChange.initial,
-      flashDuration:
-          prefs.getInt(DBKeys.flashDuration.name) ??
-          DBKeys.flashDuration.initial,
       flashPageInterval:
           prefs.getInt(DBKeys.flashPageInterval.name) ??
           DBKeys.flashPageInterval.initial,
-      flashColor:
-          prefs.getInt(DBKeys.flashColor.name) ??
-          (DBKeys.flashColor.initial as FlashColor).index,
     ),
   );
   await prefs.setBool(DBKeys.animatePageTransitions.name, false);
@@ -202,24 +176,39 @@ Future<void> turnOnEinkModeInPrefs(SharedPreferences prefs, String device) async
   await prefs.setBool(DBKeys.einkMode.name, true);
 }
 
-/// A null result is retried next launch; a non-e-ink result marks detection done.
-/// An existing install gets the offer while a fresh one turns the mode on directly.
 Future<void> applyEinkDetectionResult(
   SharedPreferences prefs,
   Map<String, String>? info,
 ) async {
   if (info == null) return;
+  final alreadyDone = prefs.getBool(DBKeys.einkDetectionDone.name) == true;
   await prefs.setBool(DBKeys.einkDetectionDone.name, true);
-  if (info['eink'] != 'true') return;
+  final device = einkDeviceString(info);
+  if (info['eink'] != 'true') {
+    await prefs.remove(DBKeys.einkOffer.name);
+    // With the mode on the saved device must keep mismatching so the device check still turns it off.
+    if (!alreadyDone || prefs.getBool(DBKeys.einkMode.name) != true) {
+      await prefs.setString(DBKeys.einkDevice.name, device);
+    }
+    return;
+  }
+  if (alreadyDone) {
+    if (prefs.getBool(DBKeys.einkMode.name) == true) {
+      await prefs.setString(DBKeys.einkDevice.name, device);
+    } else {
+      await turnOnEinkModeInPrefs(prefs, device);
+    }
+    return;
+  }
+  await prefs.setString(DBKeys.einkDevice.name, device);
   if (prefs.getBool(DBKeys.onboardingComplete.name) == null &&
       !serverConfiguredForOnboarding(prefs.getString(DBKeys.serverUrl.name))) {
-    await turnOnEinkModeInPrefs(prefs, einkDeviceString(info));
+    await turnOnEinkModeInPrefs(prefs, device);
   } else {
     await prefs.setBool(DBKeys.einkOffer.name, true);
   }
 }
 
-/// A backup restored onto another device turns E-ink mode off instead of forcing the old preset.
 Future<void> maybeDisableEinkModeForNewDevice(SharedPreferences prefs) async {
   if (prefs.getBool(DBKeys.einkMode.name) != true) return;
   final saved = prefs.getString(DBKeys.einkDevice.name);
@@ -243,13 +232,12 @@ Future<void> maybeDisableEinkModeForNewDevice(SharedPreferences prefs) async {
       DBKeys.flashOnPageChange.name,
       snapshot.flashOnPageChange,
     );
-    await prefs.setInt(DBKeys.flashDuration.name, snapshot.flashDuration);
     await prefs.setInt(
       DBKeys.flashPageInterval.name,
       snapshot.flashPageInterval,
     );
-    await prefs.setInt(DBKeys.flashColor.name, snapshot.flashColor);
   }
   await prefs.remove(DBKeys.einkSnapshot.name);
+  await prefs.remove(DBKeys.einkOffer.name);
   await prefs.setBool(DBKeys.einkMode.name, false);
 }

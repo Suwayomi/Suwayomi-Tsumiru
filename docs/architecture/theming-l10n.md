@@ -19,7 +19,7 @@ Dart copies its `[data-theme='<id>']` and
 | `constants/app_theme.dart` | `AppTheme` enum (the curated set + `custom`) + `swatch` (picker preview accents) + `AppThemeLabel.label()`. |
 | `utils/theme/theme_tokens.dart` | `ThemeTokens` (bg, bg2, ink, muted, faint, accent, accent2, danger, border) plus the light-only `onAccent`, `accentBg` and `grad` — one **dark** + one **light** const per theme. `tokensFor(AppTheme, Brightness)` resolves them. Both brightnesses are theme-kit verbatim: dark from the plain `[data-theme='<id>']` block, light from the `[data-theme='<id>'][data-mode='light']` block. |
 | `utils/theme/app_color_scheme.dart` | `schemeFromTokens(tokens, brightness)` builds an **explicit** Material 3 `ColorScheme` — no `ColorScheme.fromSeed`. Surfaces map straight to `bg`/`bg2`, `surfaceTint: Colors.transparent` (no elevation tinting). The light-only tokens feed the accent roles: `onAccent` becomes `onPrimary`/`onSecondary`/`onTertiary`, `accentBg` the container roles. Dark themes name neither, so those roles keep their derived fallbacks (an accent-over-`bg` lerp, and black-or-white chosen by the accent's own brightness). `grad` never reaches the scheme; `buildAppTheme` hands it to `BrandColors`. `applyAmoled(scheme)` post-processes a dark scheme to near/true black. |
-| `utils/theme/app_theme_builder.dart` | `buildAppTheme({theme, brightness, customSeed, amoled})` — the single global `ThemeData`. Named themes → `schemeFromTokens`; `custom` → `ColorScheme.fromSeed(customSeed)`. Sets every component theme (appBar, navigationBar/Rail, listTile, card, divider, chip, switch, slider, FAB, filled/elevated/outlined/text buttons) from the scheme. The chip theme branches on brightness: light themes get an outlined unselected chip and an `accentBg`-tinted selected one with an accent border, dark keeps the primary-tinted fill. |
+| `utils/theme/app_theme_builder.dart` | `buildAppTheme({theme, brightness, customSeed, amoled, eink})` — the single global `ThemeData`. Named themes → `schemeFromTokens`; `custom` → `ColorScheme.fromSeed(customSeed)`; `eink: true` → `_buildEinkTheme()`, an opaque black-on-white flat theme driven by `einkTokens` (not an `AppTheme` value). Sets every component theme (appBar, navigationBar/Rail, listTile, card, divider, chip, switch, slider, FAB, filled/elevated/outlined/text buttons) from the scheme. The chip theme branches on brightness: light themes get an outlined unselected chip and an `accentBg`-tinted selected one with an accent border, dark keeps the primary-tinted fill. |
 | `utils/theme/brand.dart` | The **brand component layer** — the gradient/glow things `ThemeData` cannot express. See below. |
 
 ### Brand component layer (`brand.dart`)
@@ -31,8 +31,10 @@ at call sites — use these.**
 - **`BrandColors`** — a `ThemeExtension` carrying the active theme's gradient and
   the colour to draw on it, registered by `buildAppTheme`. It holds `gradient`
   (the theme's `--grad`, or `schemeBrandGradient` when it has none), `onGradient`,
-  `success` (`brandSuccessColor`) and `neutral` (true for Monochrome light: genre
-  chips and the cover backdrop drop their hues). Read it with
+  `success` (`brandSuccessColor`), `neutral` (true for Monochrome light and E-ink:
+  genre chips and the cover backdrop drop their hues), and `flat` (true in E-ink
+  mode: disables gradients, glows, blurs, shadows, translucency, spinners, and
+  smooth auto-scroll). Read it with
   `BrandColors.of(context)`, which falls back to `schemeBrandGradient` plus dark
   ink when no extension is installed (widget tests).
 - `schemeBrandGradient(cs)` — the fallback gradient for a theme with no `--grad`
@@ -84,6 +86,7 @@ home for all visual settings:
 
 | Widget | Provider | DBKey | Default |
 |---|---|---|---|
+| `EinkModeTile` (E-ink mode) | `eInkModeProvider` | `einkMode` | `false` (auto-enabled on first run on recognised e-ink devices; hides theme/mode/true-black/custom controls while on) |
 | `AppThemeModeTile` | `appThemeModeProvider` | `themeMode` | `ThemeMode.system` |
 | `IsTrueBlackTile` (Pure black / AMOLED) | `isTrueBlackProvider` | `isTrueBlack` | `false` (mode ≠ Light) |
 | `ThemeSelector` (curated picker) | `appThemeKeyProvider` | `appTheme` | `AppTheme.indigoNight` |

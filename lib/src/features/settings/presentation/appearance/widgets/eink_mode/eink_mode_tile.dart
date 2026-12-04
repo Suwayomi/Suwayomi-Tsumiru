@@ -28,7 +28,7 @@ class EinkModeTile extends ConsumerWidget {
             message: context.l10n.einkModeTurnOnMessage,
             action: context.l10n.einkModeTurnOn,
           );
-          if (!confirmed) return;
+          if (!confirmed || !context.mounted) return;
           await ref.read(eInkModeProvider.notifier).turnOn();
         } else {
           ref.read(eInkModeProvider.notifier).turnOff();

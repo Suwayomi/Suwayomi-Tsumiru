@@ -356,8 +356,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final showSearch =
@@ -632,11 +634,15 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
             .watch(sectionHeadersShowAllCategoriesProvider)
             .ifNull(false);
         final useTabs = _useTabs(style, showAllCategories);
-        final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+        final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+        final showInlineHeaders =
+            !eInkTabs && _showInlineHeaders(style, showAllCategories);
         final showCounts = ref
             .watch(categoryNumberOfItemsProvider)
             .ifNull(false);
-        final showTabs = data!.length > 1 && _showTabBar(style, categoryTabsOn);
+        final showTabs =
+            data!.length > 1 &&
+            (eInkTabs || _showTabBar(style, categoryTabsOn));
         final desktop = context.usesDesktopShell;
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
@@ -859,8 +865,10 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final showSearch =
@@ -1113,8 +1121,10 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final desktop = context.usesDesktopShell;
     final topBar = showsMergedTopBar(context);

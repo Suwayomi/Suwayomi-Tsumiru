@@ -24,6 +24,8 @@ import '../../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../../utils/texture_limit.dart';
+import '../../../../../../../utils/theme/brand.dart';
+import '../../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../../../widgets/server_image.dart';
 import '../../../../../../../widgets/zoom/scroll_offset_to_scroll_controller.dart';
 import '../../../../../../history/presentation/history_controller.dart';
@@ -640,7 +642,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final bool smoothAutoScroll =
         (ref.watch(smoothAutoScrollProvider) ??
             DBKeys.smoothAutoScroll.initial as bool) &&
-        !context.reduceMotion;
+        !BrandColors.of(context).flat;
     final int autoScrollIntervalSeconds =
         ref.watch(autoScrollIntervalSecondsProvider) ??
         DBKeys.autoScrollIntervalSeconds.initial as int;
@@ -1287,7 +1289,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         } else {
           pos.jumpTo(target);
         }
-        viewportJumpSignal.value++;
+        if (BrandColors.of(context).flat) {
+          viewportJumpSignal.value++;
+        }
         return true;
       } catch (_) {
         return false;
@@ -1484,7 +1488,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       Widget loadingPlaceholder([double? progress]) {
         return placeholderBox(
           child: Center(
-            child: CircularProgressIndicator(
+            child: BusyCircularProgressIndicator(
               value: progress,
               color: spinnerColor,
             ),

@@ -15,7 +15,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/platform/eink_device.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -23,6 +22,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
 import 'widgets/reader_feedback_toasts_tile/reader_feedback_toasts_tile.dart';
 import 'widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
@@ -57,8 +57,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
         .ifNull(false);
     final fullscreen = ref.watch(readerFullscreenProvider).ifNull(true);
     final flash = ref.watch(flashOnPageChangeProvider).ifNull(false);
-    final hasNativeRefresh =
-        ref.watch(einkNativeRefreshProvider).value ?? false;
+    final hasNativeRefresh = ref.watch(einkNativeRefreshActiveProvider);
     final splitPaged = ref.watch(dualPageSplitPagedProvider).ifNull(false);
     final rotateWide = ref.watch(rotateWidePagesProvider).ifNull(false);
     final disableZoomIn = ref.watch(disableZoomInProvider).ifNull(false);

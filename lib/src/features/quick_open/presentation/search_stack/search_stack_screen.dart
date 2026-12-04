@@ -33,6 +33,7 @@ class SearchStackScreen extends ConsumerWidget {
         ?child,
         if (visible)
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: hide,
             child: BrandColors.of(context).flat
                 ? Container(

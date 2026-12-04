@@ -16,7 +16,6 @@ import '../../../constants/enum.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../utils/platform/eink_device.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/platform_runtime.dart';
 import '../../account/data/account_providers.dart';
@@ -446,7 +445,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     open: (c) => const ReaderSettingsRoute(highlight: 'flashDuration').push(c),
     visible: (ref, _) =>
         ref.watch(flashOnPageChangeProvider).ifNull(false) &&
-        !(ref.watch(einkNativeRefreshProvider).value ?? false),
+        !ref.watch(einkNativeRefreshActiveProvider),
   ),
   SettingsSearchEntry(
     id: 'flashEvery',
@@ -462,7 +461,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     open: (c) => const ReaderSettingsRoute(highlight: 'flashWith').push(c),
     visible: (ref, _) =>
         ref.watch(flashOnPageChangeProvider).ifNull(false) &&
-        !(ref.watch(einkNativeRefreshProvider).value ?? false),
+        !ref.watch(einkNativeRefreshActiveProvider),
   ),
   SettingsSearchEntry(
     id: 'alwaysShowChapterTransition',

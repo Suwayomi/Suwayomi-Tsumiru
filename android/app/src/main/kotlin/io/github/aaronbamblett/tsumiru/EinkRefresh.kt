@@ -184,7 +184,9 @@ object EinkRefresh {
         name: String,
         declared: Boolean = false,
     ): Method? = runCatching {
-        if (declared) cls.getDeclaredMethod(name) else cls.getMethod(name)
+        val method = if (declared) cls.getDeclaredMethod(name) else cls.getMethod(name)
+        if (declared) method.isAccessible = true
+        method
     }.getOrNull()
 
     private fun resolveRk3026() {

@@ -49,9 +49,7 @@ void main() {
       ReaderBackgroundColor.black.index,
     );
     expect(snapshot?.flashOnPageChange, isFalse);
-    expect(snapshot?.flashDuration, 5);
     expect(snapshot?.flashPageInterval, 1);
-    expect(snapshot?.flashColor, FlashColor.black.index);
   });
 
   test('existing and older installs on e-ink device only set the offer', () async {
@@ -78,6 +76,68 @@ void main() {
     expect(older.getBool(DBKeys.einkOffer.name), isTrue);
     expect(older.getBool(DBKeys.einkMode.name), isNot(isTrue));
     expect(older.getBool(DBKeys.animatePageTransitions.name), isNull);
+  });
+
+  test('restored phone prefs on an e-ink reader turn the mode on', () async {
+    SharedPreferences.setMockInitialValues({
+      DBKeys.einkDetectionDone.name: true,
+      DBKeys.einkMode.name: false,
+      DBKeys.einkDevice.name: 'someBrand/SomePhone',
+      DBKeys.animatePageTransitions.name: true,
+      DBKeys.readerBackgroundColor.name: ReaderBackgroundColor.black.index,
+      DBKeys.flashOnPageChange.name: false,
+      DBKeys.flashPageInterval.name: 1,
+      DBKeys.flashDuration.name: 5,
+      DBKeys.flashColor.name: FlashColor.white.index,
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await applyEinkDetectionResult(prefs, booxInfo());
+
+    expect(prefs.getBool(DBKeys.einkDetectionDone.name), isTrue);
+    expect(prefs.getBool(DBKeys.einkMode.name), isTrue);
+    expect(prefs.getBool(DBKeys.einkOffer.name), isNot(isTrue));
+    expect(prefs.getBool(DBKeys.animatePageTransitions.name), isFalse);
+    expect(
+      prefs.getInt(DBKeys.readerBackgroundColor.name),
+      ReaderBackgroundColor.white.index,
+    );
+    expect(prefs.getBool(DBKeys.flashOnPageChange.name), isTrue);
+    expect(prefs.getInt(DBKeys.flashPageInterval.name), 6);
+    expect(prefs.getString(DBKeys.einkDevice.name), 'onyx/GoColor7_2');
+  });
+
+  test('restored e-ink prefs with the mode on stay on untouched', () async {
+    SharedPreferences.setMockInitialValues({
+      DBKeys.einkDetectionDone.name: true,
+      DBKeys.einkMode.name: true,
+      DBKeys.einkDevice.name: 'otherBrand/OtherReader',
+      DBKeys.animatePageTransitions.name: true,
+      DBKeys.readerBackgroundColor.name: ReaderBackgroundColor.black.index,
+      DBKeys.flashOnPageChange.name: false,
+      DBKeys.flashPageInterval.name: 3,
+      DBKeys.flashDuration.name: 7,
+      DBKeys.flashColor.name: FlashColor.black.index,
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await applyEinkDetectionResult(prefs, booxInfo());
+
+    expect(prefs.getBool(DBKeys.einkMode.name), isTrue);
+    expect(prefs.getBool(DBKeys.einkOffer.name), isNot(isTrue));
+    expect(prefs.getString(DBKeys.einkDevice.name), 'onyx/GoColor7_2');
+    expect(prefs.getBool(DBKeys.animatePageTransitions.name), isTrue);
+    expect(
+      prefs.getInt(DBKeys.readerBackgroundColor.name),
+      ReaderBackgroundColor.black.index,
+    );
+    expect(prefs.getBool(DBKeys.flashOnPageChange.name), isFalse);
+    expect(prefs.getInt(DBKeys.flashPageInterval.name), 3);
+    expect(prefs.getInt(DBKeys.flashDuration.name), 7);
+    expect(
+      prefs.getInt(DBKeys.flashColor.name),
+      FlashColor.black.index,
+    );
   });
 
   test('null or non-e-ink result changes nothing; null is retried', () async {
