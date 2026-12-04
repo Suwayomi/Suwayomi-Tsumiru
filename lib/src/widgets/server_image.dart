@@ -686,7 +686,7 @@ class ServerImageWithCpi extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsets.all(4.0),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: BusyCircularProgressIndicator(strokeWidth: 2),
             ),
             ServerImage(
               imageUrl: url,

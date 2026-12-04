@@ -22,6 +22,7 @@ import '../../global_providers/global_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
+import '../custom_circular_progress_indicator.dart';
 import 'update_banner_state.dart';
 
 /// Both running edges are debounced 1000 ms, hiding runs shorter than that window.
@@ -121,7 +122,7 @@ class UpdateProgressBanner extends HookConsumerWidget {
                   SizedBox(
                     width: 14,
                     height: 14,
-                    child: CircularProgressIndicator(
+                    child: BusyCircularProgressIndicator(
                       strokeWidth: 2,
                       color: scheme.onSecondary,
                     ),

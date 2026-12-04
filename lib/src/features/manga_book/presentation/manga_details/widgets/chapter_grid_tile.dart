@@ -43,6 +43,7 @@ class ChapterGridTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
+    final flat = BrandColors.of(context).flat;
     final isRead = chapter.user.isRead.ifNull();
     final inProgress =
         !isRead && chapter.user.lastPageRead.getValueOnNullOrNegative() != 0;
@@ -119,7 +120,8 @@ class ChapterGridTile extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: BrandColors.of(context).gradient,
+                  gradient: flat ? null : BrandColors.of(context).gradient,
+                  color: flat ? cs.primary : null,
                 ),
               ),
             ),
@@ -130,16 +132,19 @@ class ChapterGridTile extends StatelessWidget {
     if (inProgress && !isSelected) {
       tile = Container(
         decoration: BoxDecoration(
-          gradient: BrandColors.of(context).gradient,
+          gradient: flat ? null : BrandColors.of(context).gradient,
           borderRadius: BorderRadius.circular(13.5),
-          boxShadow: [
-            BoxShadow(
-              color: cs.primary.withValues(alpha: 0.3),
-              blurRadius: 10,
-              spreadRadius: -2,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: flat ? Border.all(color: cs.primary, width: 1.5) : null,
+          boxShadow: flat
+              ? null
+              : [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
         ),
         padding: const EdgeInsets.all(1.5),
         child: tile,

@@ -34,6 +34,7 @@ import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/search_tips.dart';
+import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
 import '../../domain/category/category_model.dart';
@@ -109,23 +110,25 @@ Widget _groupedBody({
   required bool byCategory,
   required bool showCounts,
   required List<Widget> Function() tabViews,
-}) => Builder(
-  builder: (context) => Padding(
+}) => Consumer(
+  builder: (context, ref, _) => Padding(
     padding: context.usesDesktopShell ? EdgeInsets.zero : KEdgeInsets.h8.size,
     child: useTabs
         ? Builder(
             builder: (context) {
               final tabs = tabViews();
+              final swipeable = !ref.watch(eInkModeProvider).ifNull();
               if (!context.usesDesktopShell) {
                 // Tabs share the ambient controller here; scrollbars would attach to multiple positions.
                 return ScrollConfiguration(
                   behavior: ScrollConfiguration.of(
                     context,
                   ).copyWith(scrollbars: false),
-                  child: TouchTabPager(children: tabs),
+                  child: TouchTabPager(swipeable: swipeable, children: tabs),
                 );
               }
               return TouchTabPager(
+                swipeable: swipeable,
                 children: [for (final tab in tabs) _TabScrollHost(child: tab)],
               );
             },
@@ -958,6 +961,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
+                                    popUpAnimationStyle:
+                                        context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),
@@ -1227,6 +1232,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
+                                    popUpAnimationStyle:
+                                        context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),

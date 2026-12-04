@@ -491,6 +491,25 @@ const _monoLight = ThemeTokens(
     colors: [Color(0xFF1A1A1E), Color(0xFF55555C)],
   ),
 );
+const einkTokens = ThemeTokens(
+  bg: Color(0xFFFFFFFF),
+  bg2: Color(0xFFFFFFFF),
+  ink: Color(0xFF000000),
+  muted: Color(0xFF333333),
+  faint: Color(0xFF000000),
+  accent: Color(0xFF000000),
+  accent2: Color(0xFF333333),
+  danger: Color(0xFFAE2F34),
+  border: Color(0xFF000000),
+  onAccent: Color(0xFFFFFFFF),
+  accentBg: Color(0xFFD0D0D0),
+  accentFill: Color(0xFFD0D0D0),
+  grad: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF000000), Color(0xFF000000)],
+  ),
+);
 const _royalLight = ThemeTokens(
   bg: Color(0xFFF1EBF9),
   bg2: Color(0xFFFFFBFF),

@@ -49,6 +49,7 @@ import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
+import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'src/features/settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import 'src/features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/hosted_base_uri.dart';
@@ -251,6 +252,12 @@ Future<void> _startApp() async {
     await migrateBadgePreferences(sharedPreferences);
   } catch (e, st) {
     debugPrint('badge preference migration failed: $e\n$st');
+  }
+
+  try {
+    await maybeDisableEinkModeForNewDevice(sharedPreferences);
+  } catch (e, st) {
+    debugPrint('e-ink device check failed: $e\n$st');
   }
 
   // Preload auth before image requests can cache tokenless 401s; sequential reads avoid repeated keychain prompts.

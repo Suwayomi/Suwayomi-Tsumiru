@@ -199,6 +199,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           const SourceMangaDisplayIconPopup(),
           if (data?.homeUrl.isNotBlank ?? false)
             PopupMenuButton<void>(
+              popUpAnimationStyle: context.motionStyle,
               icon: const Icon(
                 FluentIcons.more_vertical_24_regular,
               ),

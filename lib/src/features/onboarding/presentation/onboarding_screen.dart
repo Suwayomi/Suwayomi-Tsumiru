@@ -24,6 +24,8 @@ import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../../utils/theme/brand.dart';
+import '../../../widgets/custom_circular_progress_indicator.dart';
+import '../../../widgets/tsumiru_logo.dart';
 import '../../account/data/account_actions.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/data/server_account_capability.dart';
@@ -89,20 +91,21 @@ class OnboardingScreen extends HookConsumerWidget {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.center,
-                  colors: [
-                    cs.primary.withValues(alpha: 0.20),
-                    context.theme.scaffoldBackgroundColor.withValues(alpha: 0),
-                  ],
+          if (!BrandColors.of(context).flat)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.center,
+                    colors: [
+                      cs.primary.withValues(alpha: 0.20),
+                      context.theme.scaffoldBackgroundColor.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -227,7 +230,7 @@ class _NavBar extends StatelessWidget {
                   const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: BusyCircularProgressIndicator(strokeWidth: 2),
                   ),
                   const SizedBox(width: 12),
                   Flexible(
@@ -400,10 +403,14 @@ class _ThemeStep extends ConsumerWidget {
       children: [
         const SizedBox(height: 12),
         Center(
-          child: Image.asset(
-            _brandLogo(context).path,
-            height: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
-          ),
+          child: einkOn
+              ? TsumiruLogo(
+                  size: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
+                )
+              : Image.asset(
+                  _brandLogo(context).path,
+                  height: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
+                ),
         ),
         const SizedBox(height: 24),
         Text(
@@ -1145,7 +1152,7 @@ class _ServerStep extends HookConsumerWidget {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BusyCircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(FluentIcons.search_24_regular, size: 18),
               label: Text(
@@ -1169,7 +1176,7 @@ class _ServerStep extends HookConsumerWidget {
               ? SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(
+                  child: BusyCircularProgressIndicator(
                     strokeWidth: 2,
                     color: cs.onPrimary,
                   ),
@@ -1320,7 +1327,7 @@ class _ServerStep extends HookConsumerWidget {
                 ? SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
+                    child: BusyCircularProgressIndicator(
                       strokeWidth: 2,
                       color: cs.onPrimary,
                     ),

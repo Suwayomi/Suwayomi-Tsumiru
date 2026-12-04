@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_sizes.dart';
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/theme/brand.dart';
 
 void usePruneSelection(
   ValueNotifier<Set<int>> selection,
@@ -53,7 +54,9 @@ class SelectionActionBar extends StatelessWidget {
       padding: KEdgeInsets.a8.size.add(EdgeInsets.only(bottom: bottomInset)),
       child: Card(
         margin: EdgeInsets.zero,
-        color: context.theme.cardColor.withValues(alpha: 0.97),
+        color: BrandColors.of(context).flat
+            ? context.theme.cardColor
+            : context.theme.cardColor.withValues(alpha: 0.97),
         shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r12.radius),
         child: Padding(
           padding: KEdgeInsets.h8v4.size,

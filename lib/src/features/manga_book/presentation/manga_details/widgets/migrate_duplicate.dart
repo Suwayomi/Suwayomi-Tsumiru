@@ -98,9 +98,10 @@ Future<bool> migrateDuplicateIntoCandidate(
     }
   }
   if (!done && blockReason != null && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(blockReason)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(blockReason)),
+      snackBarAnimationStyle: context.snackBarMotionStyle,
+    );
   }
   return done;
 }

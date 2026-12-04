@@ -77,7 +77,7 @@ class ReaderUtilsBar extends ConsumerWidget {
         sideInsets;
 
     return Material(
-      color: readerNavSurface(cs),
+      color: readerNavSurface(cs, flat: BrandColors.of(context).flat),
       child: ValueListenableBuilder<bool>(
         valueListenable: expanded,
         builder: (context, isOpen, _) => Padding(

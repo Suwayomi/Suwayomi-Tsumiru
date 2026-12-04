@@ -73,6 +73,17 @@ void main() {
     });
   }
 
+  test('eink palette meets text contrast', () {
+    _expectRatio(einkTokens.ink, einkTokens.bg, 7.0, 'ink/bg');
+    _expectRatio(einkTokens.muted, einkTokens.bg, 4.5, 'muted/bg');
+    _expectRatio(
+      einkTokens.ink,
+      einkTokens.accentFill!,
+      7.0,
+      'ink/accentFill',
+    );
+  });
+
   test('dark selected states meet WCAG contrast', () {
     final themes = {
       for (final theme in AppTheme.values.where((t) => t != AppTheme.custom))

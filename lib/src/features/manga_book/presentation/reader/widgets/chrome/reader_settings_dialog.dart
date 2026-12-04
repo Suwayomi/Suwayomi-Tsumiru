@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/touch_tab_pager.dart';
 import '../../controller/reader_preview_channel.dart';
 import '../../controller/reader_settings_model.dart';
@@ -43,13 +44,15 @@ class _ReaderSettingsSheetRoute<T> extends ModalBottomSheetRoute<T> {
     required super.builder,
     super.capturedThemes,
     super.barrierLabel,
-  }) : super(
+    Color initialBarrierColor = Colors.black54,
+  }) : _barrierColor = initialBarrierColor,
+       super(
           isScrollControlled: true,
           useSafeArea: true,
           backgroundColor: Colors.transparent,
         );
 
-  Color _barrierColor = Colors.black54;
+  Color _barrierColor;
 
   @override
   Color get barrierColor => _barrierColor;
@@ -57,7 +60,7 @@ class _ReaderSettingsSheetRoute<T> extends ModalBottomSheetRoute<T> {
   set barrierColor(Color value) {
     if (value == _barrierColor) return;
     _barrierColor = value;
-    changedInternalState();
+    if (isActive) changedInternalState();
   }
 }
 
@@ -70,10 +73,12 @@ Future<void> showReaderSettingsSheet({
   required ValueNotifier<double> readerPadding,
 }) {
   final navigator = Navigator.of(context);
+  final flat = BrandColors.of(context).flat;
   final route = _ReaderSettingsSheetRoute<void>(
     barrierLabel: MaterialLocalizations.of(context).scrimLabel,
     capturedThemes:
         InheritedTheme.capture(from: context, to: navigator.context),
+    initialBarrierColor: flat ? Colors.transparent : Colors.black54,
     builder: (_) => ReaderSettingsDialog(
       mangaId: mangaId,
       readerPadding: readerPadding,
@@ -84,7 +89,7 @@ Future<void> showReaderSettingsSheet({
   final subscription = ref.listenManual(
     readerSettingsPreviewProvider,
     (_, next) {
-      route.barrierColor = next.scrim;
+      route.barrierColor = flat ? Colors.transparent : next.scrim;
       visibility.value = next.chromeHidden ? false : wasVisible;
     },
   );

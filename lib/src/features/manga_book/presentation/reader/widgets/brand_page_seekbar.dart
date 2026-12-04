@@ -54,6 +54,7 @@ class BrandPageSeekBar extends StatelessWidget {
     if (maxValue < 1) return const SizedBox.shrink();
     final cs = context.theme.colorScheme;
     final brand = BrandColors.of(context);
+    final flat = brand.flat;
     final lastIndex = max(maxValue - 1, 1);
     final progress = (currentValue / lastIndex).clamp(0.0, 1.0);
     final position = inverted ? 1 - progress : progress;
@@ -80,6 +81,7 @@ class BrandPageSeekBar extends StatelessWidget {
               gradient: brand.gradient,
               onGradient: brand.onGradient,
               count: maxValue,
+              flat: flat,
             ),
           ),
         );
@@ -119,8 +121,13 @@ class BrandPageSeekBar extends StatelessWidget {
           );
 
     return Card(
-      color: capsuleColor ??
-          context.theme.appBarTheme.backgroundColor?.withValues(alpha: .7),
+      color:
+          capsuleColor ??
+          (flat
+              ? cs.surface
+              : context.theme.appBarTheme.backgroundColor?.withValues(
+                  alpha: .7,
+                )),
       shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r32.radius),
       child: Padding(
         padding: axis == Axis.horizontal
@@ -141,6 +148,7 @@ class _SeekPainter extends CustomPainter {
     required this.gradient,
     required this.onGradient,
     required this.count,
+    required this.flat,
   });
 
   final Axis axis;
@@ -151,6 +159,7 @@ class _SeekPainter extends CustomPainter {
   final Color onGradient;
 
   final int count;
+  final bool flat;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -175,7 +184,9 @@ class _SeekPainter extends CustomPainter {
     if ((horizontal ? filled.width : filled.height) > 0.5) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(filled, radius),
-        Paint()..shader = gradient.createShader(filled),
+        flat
+            ? (Paint()..color = scheme.primary)
+            : (Paint()..shader = gradient.createShader(filled)),
       );
     }
 
@@ -200,23 +211,30 @@ class _SeekPainter extends CustomPainter {
         horizontal ? Offset(pos, cross - half) : Offset(cross - half, pos);
     final p2 =
         horizontal ? Offset(pos, cross + half) : Offset(cross + half, pos);
-    canvas.drawLine(
-      p1,
-      p2,
-      Paint()
-        ..color = scheme.primary.withValues(alpha: 0.55)
-        ..strokeWidth = mkt + 5
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
-    );
+    if (!flat) {
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = scheme.primary.withValues(alpha: 0.55)
+          ..strokeWidth = mkt + 5
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
+      );
+    }
     final markerRect = Rect.fromPoints(p1, p2).inflate(mkt);
     canvas.drawLine(
       p1,
       p2,
-      Paint()
-        ..shader = gradient.createShader(markerRect)
-        ..strokeWidth = mkt
-        ..strokeCap = StrokeCap.round,
+      flat
+          ? (Paint()
+              ..color = scheme.primary
+              ..strokeWidth = mkt
+              ..strokeCap = StrokeCap.round)
+          : (Paint()
+              ..shader = gradient.createShader(markerRect)
+              ..strokeWidth = mkt
+              ..strokeCap = StrokeCap.round),
     );
   }
 
@@ -228,5 +246,6 @@ class _SeekPainter extends CustomPainter {
       old.scheme != scheme ||
       old.gradient != gradient ||
       old.onGradient != onGradient ||
-      old.count != count;
+      old.count != count ||
+      old.flat != flat;
 }

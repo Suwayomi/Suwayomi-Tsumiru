@@ -12,10 +12,12 @@ class TouchTabPager extends StatelessWidget {
     super.key,
     required this.children,
     this.controller,
+    this.swipeable = true,
   });
 
   final List<Widget> children;
   final TabController? controller;
+  final bool swipeable;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +28,7 @@ class TouchTabPager extends StatelessWidget {
       ),
       child: TabBarView(
         controller: controller,
+        physics: swipeable ? null : const NeverScrollableScrollPhysics(),
         children: [
           for (final child in children)
             ScrollConfiguration(behavior: behavior, child: child),

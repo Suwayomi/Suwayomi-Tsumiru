@@ -998,6 +998,7 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
   void _settlePagePan(Offset releaseVelocity) {
     final zoom = _currentZoomOrNull;
     if (zoom == null) return;
+    if (context.reduceMotion) return;
     final speed = releaseVelocity.distance;
     if (!zoom.isActive || speed < _panFlingVelocity) return;
 

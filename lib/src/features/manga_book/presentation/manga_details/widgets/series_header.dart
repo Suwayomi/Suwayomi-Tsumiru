@@ -339,12 +339,15 @@ class SeriesHeaderPill extends HookWidget {
       child: AnimatedContainer(
         duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
         decoration: BoxDecoration(
-          gradient: gradient ? brand.gradient : null,
+          gradient: gradient && !brand.flat ? brand.gradient : null,
+          color: gradient && brand.flat ? cs.primary : null,
           borderRadius: radius,
-          border: gradient
+          border: gradient && !brand.flat
               ? null
+              : gradient
+              ? Border.all(color: cs.primary)
               : Border.all(color: cs.primary.withValues(alpha: .45)),
-          boxShadow: gradient
+          boxShadow: gradient && !brand.flat
               ? [
                   BoxShadow(
                     color: cs.secondary.withValues(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/server_reachability.dart';
@@ -28,6 +29,7 @@ Future<void> applyKoSyncConflict({
   final page = remotePage.clamp(0, count - 1);
   final accept = await showDialog<bool>(
     context: context,
+    animationStyle: context.motionStyle,
     builder: (context) => AlertDialog(
       content: Text(context.l10n.koSyncLocationPrompt(page + 1, deviceName)),
       actions: [

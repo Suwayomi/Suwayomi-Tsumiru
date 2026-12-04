@@ -16,6 +16,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/webui_meta/saved_search_filters.dart';
 import '../../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../../utils/webui_meta/webui_meta_repository.dart';
@@ -107,6 +108,7 @@ class SavedSourceSearches extends HookConsumerWidget {
       nameController.clear();
       final name = await showDialog<String>(
         context: context,
+        animationStyle: context.motionStyle,
         builder: (context) => AlertDialog(
           title: Text(context.l10n.saveCurrentSearch),
           content: TextField(
@@ -140,6 +142,7 @@ class SavedSourceSearches extends HookConsumerWidget {
     Future<void> deleteSearch(String name) async {
       final confirmed = await showDialog<bool>(
         context: context,
+        animationStyle: context.motionStyle,
         builder: (context) => AlertDialog(
           title: Text(context.l10n.deleteSearch),
           content: Text(name),

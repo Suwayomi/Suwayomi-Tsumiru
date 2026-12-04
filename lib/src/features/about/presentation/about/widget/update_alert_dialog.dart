@@ -6,6 +6,7 @@ import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../settings/presentation/server/data/web_interface_installer.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
 import '../../../data/about_repository.dart';
@@ -103,6 +104,7 @@ class _UpdateAlertDialogState extends ConsumerState<UpdateAlertDialog> {
         ),
       PopupMenuButton<bool>(
         key: _closeMenu,
+        popUpAnimationStyle: context.motionStyle,
         enabled: !_installing,
         onSelected: (ignore) async {
           await (ignore ? widget.onIgnore() : widget.onRemindLater());

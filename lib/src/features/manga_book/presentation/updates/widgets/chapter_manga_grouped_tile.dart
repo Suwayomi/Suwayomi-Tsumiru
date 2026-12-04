@@ -13,6 +13,7 @@ import '../../../../../constants/app_sizes.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/server_image.dart';
@@ -170,7 +171,7 @@ class _HeadTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
     final color = (chapter.user.isRead).ifNull()
-        ? context.theme.colorScheme.onSurface.withValues(alpha: 0.38)
+        ? readDimColor(context)
         : null;
     final manga = chapter.manga;
 
@@ -418,7 +419,7 @@ class _TailTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
     final color = (chapter.user.isRead).ifNull()
-        ? context.theme.colorScheme.onSurface.withValues(alpha: 0.38)
+        ? readDimColor(context)
         : null;
     final manga = chapter.manga;
 

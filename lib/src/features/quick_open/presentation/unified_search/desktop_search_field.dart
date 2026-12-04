@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/search_field.dart';
 import 'search_tips.dart';
 import 'unified_search_autocomplete.dart';
@@ -297,7 +298,10 @@ class DesktopSearchField extends HookConsumerWidget {
                     ),
                     child: Material(
                       color: scheme.surfaceContainer,
-                      elevation: 8,
+                      elevation: BrandColors.of(context).flat ? 0 : 8,
+                      shadowColor: BrandColors.of(context).flat
+                          ? Colors.transparent
+                          : null,
                       clipBehavior: Clip.antiAlias,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

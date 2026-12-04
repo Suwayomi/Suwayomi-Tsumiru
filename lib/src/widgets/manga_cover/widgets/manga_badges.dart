@@ -126,7 +126,9 @@ class MangaBadgesRow extends ConsumerWidget {
           if (!onDevice) return null;
           final brand = BrandColors.of(context);
           return (
-            decoration: BoxDecoration(gradient: brand.gradient),
+            decoration: brand.flat
+                ? BoxDecoration(color: scheme.primary)
+                : BoxDecoration(gradient: brand.gradient),
             child: Icon(
               FluentIcons.checkmark_circle_24_filled,
               color: brand.onGradient,

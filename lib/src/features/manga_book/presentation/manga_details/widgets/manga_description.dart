@@ -316,80 +316,81 @@ class MangaDescription extends HookConsumerWidget {
         else
           Stack(
             children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (manga.displayCoverUrl.isNotBlank)
-                        ClipRect(
-                          child: ImageFiltered(
-                            imageFilter: ImageFilter.blur(
-                              sigmaX: 4.5,
-                              sigmaY: 4.5,
-                            ),
-                            child: ColorFiltered(
-                              colorFilter:
-                                  BrandColors.of(context).neutral
-                                      ? const ColorFilter.matrix(<double>[
-                                          0.15945, 0.5364, 0.05415, 0, 0,
-                                          0.15945, 0.5364, 0.05415, 0, 0,
-                                          0.15945, 0.5364, 0.05415, 0, 0,
-                                          0, 0, 0, 1, 0,
-                                        ])
-                                      : const ColorFilter.matrix(<double>[
-                                          0.75, 0, 0, 0, 0,
-                                          0, 0.75, 0, 0, 0,
-                                          0, 0, 0.75, 0, 0,
-                                          0, 0, 0, 1, 0,
-                                        ]),
-                              child: ServerImage(
-                                imageUrl: manga.displayCoverUrl,
-                                fallbackImageUrl: manga.thumbnailUrl,
-                                coverVersion: manga.coverVersion,
-                                fallbackCoverVersion:
-                                    manga.thumbnailUrlLastFetched,
-                                memCacheWidth: 360,
-                                fit: BoxFit.cover,
+              if (!BrandColors.of(context).flat)
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (manga.displayCoverUrl.isNotBlank)
+                          ClipRect(
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(
+                                sigmaX: 4.5,
+                                sigmaY: 4.5,
+                              ),
+                              child: ColorFiltered(
+                                colorFilter:
+                                    BrandColors.of(context).neutral
+                                        ? const ColorFilter.matrix(<double>[
+                                            0.15945, 0.5364, 0.05415, 0, 0,
+                                            0.15945, 0.5364, 0.05415, 0, 0,
+                                            0.15945, 0.5364, 0.05415, 0, 0,
+                                            0, 0, 0, 1, 0,
+                                          ])
+                                        : const ColorFilter.matrix(<double>[
+                                            0.75, 0, 0, 0, 0,
+                                            0, 0.75, 0, 0, 0,
+                                            0, 0, 0.75, 0, 0,
+                                            0, 0, 0, 1, 0,
+                                          ]),
+                                child: ServerImage(
+                                  imageUrl: manga.displayCoverUrl,
+                                  fallbackImageUrl: manga.thumbnailUrl,
+                                  coverVersion: manga.coverVersion,
+                                  fallbackCoverVersion:
+                                      manga.thumbnailUrlLastFetched,
+                                  memCacheWidth: 360,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      for (final (begin, end, stop) in const [
-                        (
-                          Alignment.bottomCenter,
-                          Alignment.topCenter,
-                          1.0,
-                        ),
-                        (
-                          Alignment.centerLeft,
-                          Alignment.centerRight,
-                          0.5,
-                        ),
-                        (Alignment.topCenter, Alignment.bottomCenter, 0.5),
-                        (
-                          Alignment.centerRight,
-                          Alignment.centerLeft,
-                          0.5,
-                        ),
-                      ])
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: begin,
-                              end: end,
-                              colors: [
-                                surface,
-                                surface.withValues(alpha: 0),
-                              ],
-                              stops: [0, stop],
+                        for (final (begin, end, stop) in const [
+                          (
+                            Alignment.bottomCenter,
+                            Alignment.topCenter,
+                            1.0,
+                          ),
+                          (
+                            Alignment.centerLeft,
+                            Alignment.centerRight,
+                            0.5,
+                          ),
+                          (Alignment.topCenter, Alignment.bottomCenter, 0.5),
+                          (
+                            Alignment.centerRight,
+                            Alignment.centerLeft,
+                            0.5,
+                          ),
+                        ])
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: begin,
+                                end: end,
+                                colors: [
+                                  surface,
+                                  surface.withValues(alpha: 0),
+                                ],
+                                stops: [0, stop],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
               if (twoColumn)
                 SeriesHeader(
                   manga: manga,
@@ -658,30 +659,31 @@ class MangaDescriptionBody extends StatelessWidget {
                   ),
                 ),
               ),
-              PositionedDirectional(
-                start: 0,
-                end: 0,
-                bottom: 0,
-                height: lineHeight,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          context.theme.scaffoldBackgroundColor.withValues(
-                            alpha: 0,
-                          ),
-                          context.theme.scaffoldBackgroundColor.withValues(
-                            alpha: .9,
-                          ),
-                        ],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
+              if (!BrandColors.of(context).flat)
+                PositionedDirectional(
+                  start: 0,
+                  end: 0,
+                  bottom: 0,
+                  height: lineHeight,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            context.theme.scaffoldBackgroundColor.withValues(
+                              alpha: 0,
+                            ),
+                            context.theme.scaffoldBackgroundColor.withValues(
+                              alpha: .9,
+                            ),
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         if (showToggle)

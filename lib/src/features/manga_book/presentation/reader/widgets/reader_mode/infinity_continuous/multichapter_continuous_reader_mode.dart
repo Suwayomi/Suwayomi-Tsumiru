@@ -637,8 +637,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
 
     final bool autoScrollActive = ref.watch(autoScrollActiveProvider);
     final bool smoothAutoScroll =
-        ref.watch(smoothAutoScrollProvider) ??
-        DBKeys.smoothAutoScroll.initial as bool;
+        (ref.watch(smoothAutoScrollProvider) ??
+            DBKeys.smoothAutoScroll.initial as bool) &&
+        !context.reduceMotion;
     final int autoScrollIntervalSeconds =
         ref.watch(autoScrollIntervalSecondsProvider) ??
         DBKeys.autoScrollIntervalSeconds.initial as int;

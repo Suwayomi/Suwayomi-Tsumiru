@@ -443,7 +443,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                 : Color.lerp(Colors.transparent, surface, t),
                             elevation: 0,
                             scrolledUnderElevation: 0,
-                            flexibleSpace: twoColumn || t >= 1
+                            flexibleSpace:
+                                twoColumn ||
+                                    t >= 1 ||
+                                    BrandColors.of(context).flat
                                 ? null
                                 : DecoratedBox(
                                     decoration: BoxDecoration(

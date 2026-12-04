@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../../widgets/web_route_link.dart';
@@ -54,7 +55,7 @@ class ChapterMangaListTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
     final color = (chapterWithMangaDto.user.isRead).ifNull()
-        ? context.theme.colorScheme.onSurface.withValues(alpha: 0.38)
+        ? readDimColor(context)
         : null;
     final manga = chapterWithMangaDto.manga;
     final readerLocation = ReaderRoute(

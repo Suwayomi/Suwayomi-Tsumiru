@@ -260,23 +260,35 @@ class ReaderChrome extends HookConsumerWidget {
                         );
                         ref.read(chromeExtentsProvider.notifier).update(next);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ReaderTopBar(
-                            onJump: onChanged,
-                            pageCount: chapterPages.pages.length,
-                            currentPage: currentIndex,
-                            manga: manga,
-                            chapter: chapter,
-                            onBack: () => context.pop(),
-                          ),
-                          if (autoScrollSupported)
-                            ReaderUtilsBar(
-                              expanded: utilsBarExpanded,
-                              readerMode: resolvedReaderMode,
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          border: BrandColors.of(context).flat
+                              ? Border(
+                                  bottom: BorderSide(
+                                    color: context.theme.colorScheme.outline,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ReaderTopBar(
+                              onJump: onChanged,
+                              pageCount: chapterPages.pages.length,
+                              currentPage: currentIndex,
+                              manga: manga,
+                              chapter: chapter,
+                              onBack: () => context.pop(),
                             ),
-                        ],
+                            if (autoScrollSupported)
+                              ReaderUtilsBar(
+                                expanded: utilsBarExpanded,
+                                readerMode: resolvedReaderMode,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -368,7 +380,7 @@ class _PageNumberIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: readerNavSurface(cs),
+        color: readerNavSurface(cs, flat: BrandColors.of(context).flat),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(

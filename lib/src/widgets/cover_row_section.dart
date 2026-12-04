@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/app_sizes.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/theme/brand.dart';
 import 'desktop/desktop_page_frame.dart';
 
 /// Supply items or a caller-owned child; arrows/fade appear only on overflow.
@@ -317,6 +318,7 @@ class CoverRowEdgeFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (BrandColors.of(context).flat) return ClipRect(child: child);
     return Stack(
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,

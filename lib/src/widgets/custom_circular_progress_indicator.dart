@@ -77,7 +77,7 @@ class TsumiruShimmerIndicator extends StatelessWidget {
     final baseColor = context.colorScheme.surface;
     final icon = AssetImage(Assets.icons.darkIcon.path);
     if (context.reduceMotion) {
-      return ImageIcon(icon, color: context.colorScheme.primary);
+      return const _StaticTsumiruLogo();
     }
     return Shimmer.fromColors(
       baseColor: baseColor,
@@ -116,6 +116,18 @@ double resolveIconButtonIconSize(BuildContext context) =>
     IconTheme.of(context).size ??
     24.0;
 
+class _StaticTsumiruLogo extends StatelessWidget {
+  const _StaticTsumiruLogo({this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => ImageIcon(
+        AssetImage(Assets.icons.darkIcon.path),
+        color: color ?? context.colorScheme.primary,
+      );
+}
+
 class MiniCircularProgressIndicator extends StatelessWidget {
   const MiniCircularProgressIndicator({
     super.key,
@@ -133,11 +145,73 @@ class MiniCircularProgressIndicator extends StatelessWidget {
         padding: padding ?? EdgeInsets.zero,
         child: SizedBox.square(
           dimension: size ?? resolveIconButtonIconSize(context),
-          child: CircularProgressIndicator(
-            strokeWidth: 3,
-            color: color,
-            value: value,
-          ),
+          child: value == null && context.reduceMotion
+              ? _StaticTsumiruLogo(color: color)
+              : CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: color,
+                  value: value,
+                ),
         ),
       );
+}
+
+class BusyCircularProgressIndicator extends StatelessWidget {
+  const BusyCircularProgressIndicator({
+    super.key,
+    this.value,
+    this.backgroundColor,
+    this.color,
+    this.valueColor,
+    this.strokeWidth = 4.0,
+  });
+
+  final double? value;
+  final Color? backgroundColor;
+  final Color? color;
+  final Animation<Color?>? valueColor;
+  final double strokeWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    if (value == null && context.reduceMotion) {
+      return SizedBox.square(
+        dimension: 36,
+        child: _StaticTsumiruLogo(color: color),
+      );
+    }
+    return CircularProgressIndicator(
+      value: value,
+      backgroundColor: backgroundColor,
+      color: color,
+      valueColor: valueColor,
+      strokeWidth: strokeWidth,
+    );
+  }
+}
+
+class BusyLinearProgressIndicator extends StatelessWidget {
+  const BusyLinearProgressIndicator({
+    super.key,
+    this.color,
+    this.backgroundColor,
+    this.minHeight,
+  });
+  final Color? color;
+  final Color? backgroundColor;
+  final double? minHeight;
+  @override
+  Widget build(BuildContext context) {
+    if (!context.reduceMotion) {
+      return LinearProgressIndicator(
+        color: color,
+        backgroundColor: backgroundColor,
+        minHeight: minHeight,
+      );
+    }
+    return Container(
+      height: minHeight ?? 4,
+      color: context.colorScheme.surfaceContainerHighest,
+    );
+  }
 }

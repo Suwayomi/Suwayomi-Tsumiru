@@ -25,6 +25,7 @@ import '../../offline/data/background/catchup_settings.dart';
 import '../../offline/data/offline_repository.dart';
 import '../controller/server_controller.dart';
 import '../presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
+import '../presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../presentation/backup/data/backup_settings_repository.dart';
 import '../presentation/backup/widgets/backup_flags/backup_flags_dialog.dart';
@@ -111,26 +112,35 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'einkMode',
+    title: (l) => l.einkMode,
+    breadcrumb: (l) => l.appearance,
+    open: (c) => const AppearanceSettingsRoute(highlight: 'einkMode').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'appThemeMode',
     title: (l) => l.appTheme,
     breadcrumb: (l) => l.appearance,
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'appThemeMode').push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(eInkModeProvider).ifNull(),
   ),
   SettingsSearchEntry(
     id: 'pureBlack',
     title: (l) => l.pureBlackAmoled,
     breadcrumb: (l) => l.appearance,
     open: (c) => const AppearanceSettingsRoute(highlight: 'pureBlack').push(c),
-    visible: (ref, _) => ref.watch(appThemeModeProvider) != ThemeMode.light,
+    visible: (ref, _) =>
+        !ref.watch(eInkModeProvider).ifNull() &&
+        ref.watch(appThemeModeProvider) != ThemeMode.light,
   ),
   SettingsSearchEntry(
     id: 'theme',
     title: (l) => l.appThemeTitle,
     breadcrumb: (l) => '${l.appearance} › ${l.appThemeTitle}',
     open: (c) => const AppearanceSettingsRoute(highlight: 'theme').push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(eInkModeProvider).ifNull(),
   ),
   SettingsSearchEntry(
     id: 'customColor',
@@ -138,7 +148,9 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     breadcrumb: (l) => '${l.appearance} › ${l.appThemeTitle}',
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'customColor').push(c),
-    visible: (ref, _) => ref.watch(appThemeKeyProvider) == AppTheme.custom,
+    visible: (ref, _) =>
+        !ref.watch(eInkModeProvider).ifNull() &&
+        ref.watch(appThemeKeyProvider) == AppTheme.custom,
   ),
   SettingsSearchEntry(
     id: 'mangaGridSize',
