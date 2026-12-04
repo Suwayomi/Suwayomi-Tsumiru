@@ -200,10 +200,8 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
           const ['--finish-update'],
           mode: ProcessStartMode.detached,
         );
+        await windowManager.close();
         launched = true;
-        try {
-          await windowManager.close();
-        } catch (_) {}
         return;
       }
       await requestAppInstall(file.path);
