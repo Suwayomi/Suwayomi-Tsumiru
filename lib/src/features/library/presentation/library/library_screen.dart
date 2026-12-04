@@ -21,11 +21,13 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
+import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../manga_book/widgets/update_status_popup_menu.dart';
 import '../../../offline/data/server_reachability.dart';
@@ -229,6 +231,25 @@ void _refreshLibraryAfterSync(WidgetRef ref) {
   ref.invalidate(libraryMangaListProvider);
   ref.invalidate(categoryControllerProvider);
 }
+
+Widget _einkLibraryRefreshButton(BuildContext context, WidgetRef ref) =>
+    IconButton(
+      tooltip: context.l10n.refresh,
+      icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
+      onPressed: () {
+        ref.read(viewOfflineNowProvider.notifier).set(false);
+        ref.read(serverUnreachableProvider.notifier).set(false);
+        ref.read(updateOptimisticProvider.notifier).arm();
+        unawaited(
+          ref
+              .read(updatesRepositoryProvider)
+              .fetchUpdates()
+              .catchError((Object _) {}),
+        );
+        ref.invalidate(categoryControllerProvider);
+        ref.invalidate(libraryMangaListProvider);
+      },
+    );
 
 void _openLibraryOrganizer(BuildContext context) {
   if (!context.mounted) return;
@@ -648,6 +669,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
         final desktop = context.usesDesktopShell;
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
+        final einkMode = ref.watch(eInkModeProvider).ifNull();
 
         return DefaultTabController(
           // Recreate the controller when categories change; active drags must not retain disposed animations.
@@ -699,6 +721,9 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                   minWidth: libraryTopBarSlotMinWidth(trailing.length),
                   child: NestedScrollView(
                     controller: scrollController,
+                    physics: einkMode
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
                     headerSliverBuilder: (context, innerBoxIsScrolled) {
                       if (topBar) {
                         if (tabStrip == null) return [];
@@ -868,7 +893,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
+    final eInkTabs = useTabs && einkMode;
     final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
     final showInlineHeaders =
         !eInkTabs && _showInlineHeaders(style, showAllCategories);
@@ -948,6 +974,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     actions: showSearch && !phone
                         ? const [SizedBox.shrink()]
                         : [
+                            if (einkMode)
+                              _einkLibraryRefreshButton(context, ref),
                             if (phone) ...[
                               const PhoneSearchClearFilter(
                                 origin: PhoneSearchOrigin.library,
@@ -1009,6 +1037,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
             body: Builder(
               builder: (bodyContext) {
                 final trailing = <Widget>[
+                  if (einkMode) _einkLibraryRefreshButton(bodyContext, ref),
                   LibraryRandomEntryButton(libraryContext: bodyContext),
                   IconButton(
                     tooltip: bodyContext.l10n.migrationPickSourceTitle,
@@ -1125,7 +1154,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
+    final eInkTabs = useTabs && einkMode;
     final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
     final showInlineHeaders =
         !eInkTabs && _showInlineHeaders(style, showAllCategories);
@@ -1179,6 +1209,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
             body: Builder(
               builder: (bodyContext) {
                 final trailing = <Widget>[
+                  if (einkMode) _einkLibraryRefreshButton(bodyContext, ref),
                   LibraryRandomEntryButton(libraryContext: bodyContext),
                   SyncYomiSyncButton(
                     onSynced: () => _refreshLibraryAfterSync(ref),
@@ -1197,6 +1228,9 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                   minWidth: libraryTopBarSlotMinWidth(trailing.length),
                   child: NestedScrollView(
                     controller: scrollController,
+                    physics: einkMode
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
                     headerSliverBuilder: (context, innerBoxIsScrolled) {
                       if (topBar) {
                         if (tabStrip == null) return [];
@@ -1243,7 +1277,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                           )
                         : null,
                     actions: [
-                            _organizerButton(),
+                      if (einkMode) _einkLibraryRefreshButton(context, ref),
+                      _organizerButton(),
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
@@ -1466,6 +1501,21 @@ class _GroupedMangaList extends ConsumerWidget {
           return Emoticons(title: context.l10n.noCategoryMangaFound);
         }
         final items = data;
+        if (ref.watch(eInkModeProvider).ifNull()) {
+          return EinkPagedList<MangaDto>(
+            items: items,
+            capacityFor: (c) => libraryPageCapacity(context, ref, c),
+            resetKey: Object.hash(
+              libraryPagingResetKey(ref),
+              tabId,
+              ref.watch(libraryGroupTypeProvider),
+            ),
+            pageBuilder: (_, pageItems, _) => LibraryMangaGridView(
+              items: pageItems,
+              onOpen: (manga) => MangaRoute(mangaId: manga.id).push(context),
+            ),
+          );
+        }
         return RefreshIndicator(
           // Grouped tabs have no single category; pull checks the whole library.
           onRefresh: () async {

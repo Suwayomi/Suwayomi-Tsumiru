@@ -18,6 +18,7 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/desktop/desktop_view_switch.dart';
+import '../../../../widgets/eink_paging/eink_page_footer.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -25,6 +26,7 @@ import '../../../library/presentation/library/widgets/desktop_library_panels.dar
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/server_web_url.dart';
+import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../../domain/filter/filter_model.dart';
 import '../../domain/source/source_model.dart';
@@ -129,6 +131,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
     final filterList =
         ref.watch(baseSourceMangaFilterListProvider(sourceId)).value;
     final source = ref.watch(sourceProvider(sourceId));
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
 
     final query = useState(initialQuery);
     final selecting = useState(false);
@@ -191,7 +194,15 @@ class SourceMangaListScreen extends HookConsumerWidget {
       (data) {
         final topBar = showsMergedTopBar(context);
         final title = Text(data?.displayName ?? context.l10n.source);
+        final einkRefreshButton = einkMode
+            ? IconButton(
+                tooltip: context.l10n.refresh,
+                icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
+                onPressed: refresh,
+              )
+            : null;
         final actions = <Widget>[
+          ?einkRefreshButton,
           IconButton(
             onPressed: () => showSearch.value = true,
             icon: const Icon(FluentIcons.search_24_regular),
@@ -292,18 +303,28 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ),
           ],
         );
-        final listBody = RefreshIndicator(
-          onRefresh: () async => refresh(),
-          child: SourceMangaDisplayView(
-            sourceId: sourceId,
-            sourceType: sourceType,
-            controller: controller,
-            source: data,
-            onSelectingChanged: (v) {
-              if (context.mounted) selecting.value = v;
-            },
+        final displayView = SourceMangaDisplayView(
+          sourceId: sourceId,
+          sourceType: sourceType,
+          controller: controller,
+          source: data,
+          resetKey: Object.hash(
+            sourceId,
+            sourceType,
+            query.value,
+            Object.hashAll(appliedFilter),
+            hideLibraryEntries,
           ),
+          onSelectingChanged: (v) {
+            if (context.mounted) selecting.value = v;
+          },
         );
+        final listBody = einkMode
+            ? displayView
+            : RefreshIndicator(
+                onRefresh: () async => refresh(),
+                child: displayView,
+              );
         if (context.usesDesktopShell) {
           void submitSearch(String? val) {
             if (sourceType == SourceType.SEARCH) {
@@ -522,6 +543,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                   ),
                 ),
               ),
+              ?einkRefreshButton,
               if (data?.homeUrl.isNotBlank ?? false)
                 IconButton(
                   tooltip: context.l10n.openHomepage,
@@ -594,6 +616,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ? kDesktopToolbarIconButtonExtent
               : 0.0;
           final iconCount =
+              (einkMode ? 1 : 0) +
               ((data?.homeUrl.isNotBlank ?? false) ? 1 : 0) +
               ((data?.isConfigurable).ifNull() ? 1 : 0);
           final slotActionCount = 2 + iconCount;
@@ -711,6 +734,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
                 ],
               )
             : listBody,
+        floatingActionButtonLocation: einkMode && !selecting.value
+            ? kEinkAboveFooterFabLocation
+            : null,
         floatingActionButton:
               !selecting.value &&
                   sourceType == SourceType.SEARCH &&

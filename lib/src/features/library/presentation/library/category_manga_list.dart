@@ -18,6 +18,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/download_presets_menu.dart';
+import '../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/selection_action_bar.dart';
@@ -43,6 +44,7 @@ import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/keep_rule_picker.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
+import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
@@ -77,6 +79,7 @@ class CategoryMangaList extends HookConsumerWidget {
     final canDownload = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
     final provider = categoryMangaListWithQueryAndFilterProvider(
       categoryId: categoryId,
     );
@@ -93,10 +96,20 @@ class CategoryMangaList extends HookConsumerWidget {
     }, []);
 
     final selection = useState<Set<int>>(const {});
+    final lastSelectedId = useState<int?>(null);
     final selecting = selection.value.isNotEmpty;
+    useEffect(() {
+      if (!selecting) lastSelectedId.value = null;
+      return null;
+    }, [selecting]);
     void toggle(int id) {
       final next = {...selection.value};
-      if (!next.add(id)) next.remove(id);
+      if (next.add(id)) {
+        lastSelectedId.value = id;
+      } else {
+        next.remove(id);
+        if (next.isEmpty) lastSelectedId.value = null;
+      }
       selection.value = next;
     }
 
@@ -197,8 +210,8 @@ class CategoryMangaList extends HookConsumerWidget {
           );
         }
         final items = data!;
-        final Widget grid = LibraryMangaGridView(
-          items: items,
+        Widget buildGrid(List<MangaDto> visibleItems) => LibraryMangaGridView(
+          items: visibleItems,
           selection: selection.value,
           onOpen: open,
           onLongPress: (manga) => toggle(manga.id),
@@ -206,43 +219,15 @@ class CategoryMangaList extends HookConsumerWidget {
               MangaRoute(mangaId: manga.id, categoryId: categoryId).location,
         );
 
-        final list = RefreshIndicator(
-          // The spinner waits for the immediate re-read; update completion triggers another refresh.
-          onRefresh: () async {
-            // Only a user gesture may clear the offline pin, never the mount effect.
-            ref.read(viewOfflineNowProvider.notifier).set(false);
-            ref.read(serverUnreachableProvider.notifier).set(false);
-            ref.read(updateOptimisticProvider.notifier).arm();
-            unawaited(
-              ref
-                  .read(updatesRepositoryProvider)
-                  .fetchUpdates(categoryId: categoryId)
-                  .catchError((Object _) {}),
-            );
-            ref.invalidate(libraryMangaListProvider);
-            await ref.read(libraryMangaListProvider.future);
-          },
-          child: grid,
-        );
-
-        return PopScope(
-          canPop: !selecting,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) selection.value = const {};
-          },
-          child: Stack(
-            children: [
-              list,
-              if (selecting)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _SelectionBar(
+        final selectionBar = selecting
+            ? _SelectionBar(
                     count: selection.value.length,
                     onSelectAll: () =>
                         selection.value = {for (final m in items) m.id},
-                    onClear: () => selection.value = const {},
+                    onClear: () {
+                      selection.value = const {};
+                      lastSelectedId.value = null;
+                    },
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
                     onKeepOffline: !canDownload
@@ -484,10 +469,64 @@ class CategoryMangaList extends HookConsumerWidget {
                       final ids = selection.value.toList();
                       if (ids.isEmpty) return;
                       selection.value = const {};
+                      lastSelectedId.value = null;
                       startMigration(context, mangaIds: ids);
                     },
-                  ),
-                ),
+                  )
+            : null;
+
+        if (einkMode) {
+          final pinIdx = !selecting || lastSelectedId.value == null
+              ? null
+              : items.indexWhere((m) => m.id == lastSelectedId.value);
+          return PopScope(
+            canPop: !selecting,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) {
+                selection.value = const {};
+                lastSelectedId.value = null;
+              }
+            },
+            child: EinkPagedList<MangaDto>(
+              items: items,
+              capacityFor: (c) => libraryPageCapacity(context, ref, c),
+              resetKey: libraryPagingResetKey(ref, categoryId: categoryId),
+              bottomBar: selectionBar,
+              pinItemIndex: pinIdx != null && pinIdx >= 0 ? pinIdx : null,
+              pageBuilder: (_, pageItems, _) => buildGrid(pageItems),
+            ),
+          );
+        }
+
+        final list = RefreshIndicator(
+          // The spinner waits for the immediate re-read; update completion triggers another refresh.
+          onRefresh: () async {
+            // Only a user gesture may clear the offline pin, never the mount effect.
+            ref.read(viewOfflineNowProvider.notifier).set(false);
+            ref.read(serverUnreachableProvider.notifier).set(false);
+            ref.read(updateOptimisticProvider.notifier).arm();
+            unawaited(
+              ref
+                  .read(updatesRepositoryProvider)
+                  .fetchUpdates(categoryId: categoryId)
+                  .catchError((Object _) {}),
+            );
+            ref.invalidate(libraryMangaListProvider);
+            await ref.read(libraryMangaListProvider.future);
+          },
+          child: buildGrid(items),
+        );
+
+        return PopScope(
+          canPop: !selecting,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) selection.value = const {};
+          },
+          child: Stack(
+            children: [
+              list,
+              if (selectionBar != null)
+                Positioned(left: 0, right: 0, bottom: 0, child: selectionBar),
             ],
           ),
         );

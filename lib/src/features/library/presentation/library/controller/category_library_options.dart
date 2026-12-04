@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -193,6 +194,40 @@ class CategoryLibraryOptions {
         source?.values,
         trackers?.values,
       ].expand((v) => v ?? const <bool?>[]).where((v) => v != null).length;
+
+  static const _stringMapEq = MapEquality<String, bool?>();
+  static const _intMapEq = MapEquality<int, bool?>();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryLibraryOptions &&
+          sort == other.sort &&
+          ascending == other.ascending &&
+          unread == other.unread &&
+          started == other.started &&
+          downloaded == other.downloaded &&
+          bookmarked == other.bookmarked &&
+          duplicate == other.duplicate &&
+          trackerMode == other.trackerMode &&
+          _stringMapEq.equals(status, other.status) &&
+          _stringMapEq.equals(source, other.source) &&
+          _intMapEq.equals(trackers, other.trackers);
+
+  @override
+  int get hashCode => Object.hash(
+    sort,
+    ascending,
+    unread,
+    started,
+    downloaded,
+    bookmarked,
+    duplicate,
+    trackerMode,
+    status == null ? null : _stringMapEq.hash(status),
+    source == null ? null : _stringMapEq.hash(source),
+    trackers == null ? null : _intMapEq.hash(trackers),
+  );
 }
 
 @riverpod
