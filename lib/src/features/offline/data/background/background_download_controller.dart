@@ -238,6 +238,14 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   int _controlCount = 0;
   final Object _controlZone = Object();
 
+  // Chapter results that arrive while the app holds the lock; applied when it
+  // lets go, or the next work order would fetch those chapters again.
+  final _heldCompletions = <Map>[];
+
+  // Work waiting for the service to stop by itself; new runs wait for it.
+  int _idleHolds = 0;
+  static const _idlePoll = Duration(seconds: 2);
+
   // Pending drift rows survive a park; backoff prevents the stop handshake restarting immediately.
   DateTime? _parkedUntil;
   Duration _parkBackoff = _minParkBackoff;
@@ -417,6 +425,15 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         return;
       }
       if (restricted || _blocked) return;
+      // Work that waited for the last run to stop goes first; releasing it
+      // hands off to a new run. A user's own download does not wait for it.
+      if (_idleHolds > 0 && !force) {
+        recordDiagnostic(
+          '[${_now().toIso8601String()}] offline-fgs: start-held '
+          'reason=idle-work pending=${pending.length}\n',
+        );
+        return;
+      }
       // A launch holds new runs until it verifies the server; the
       // verification starts the service once it clears the hold.
       if (CatchupStateStore(_ref.read(sharedPreferencesProvider)).launchHold) {
@@ -711,6 +728,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     } finally {
       await lock.release();
       _controlCount--;
+      if (_controlCount == 0) await _applyHeldCompletions();
       if (_controlCount == 0 &&
           !_isPaused() &&
           !_suppressRestarts &&
@@ -835,8 +853,120 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> replayOnResume() async {
     _allowRecovery();
     _retrySooner();
+    // Replaying would pause a running service: show what it logged instead,
+    // and leave the full replay to after it stops.
+    if (await _gateway.isRunningService) {
+      await applyLoggedCompletions();
+      return;
+    }
     await _replay();
     await ensureServiceRunning();
+  }
+
+  /// Whether a download service is running now.
+  Future<bool> get serviceRunning async =>
+      _isAndroid() && await _gateway.isRunningService;
+
+  /// Publishes the chapters a running service logged as downloaded, as their
+  /// live events would have: a launch while downloads run shows them at once,
+  /// without the lock. The full replay waits for the service to stop.
+  Future<void> applyLoggedCompletions() async {
+    if (!_isAndroid()) return;
+    await _restoreActiveAttempt();
+    final latest = <int, ChapterEntry>{};
+    for (final entry in await _log.parse()) {
+      switch (entry) {
+        case ChapterEntry():
+          latest[entry.chapterId] = entry;
+        case DeletedEntry():
+          latest.remove(entry.chapterId);
+        default:
+      }
+    }
+    var applied = 0;
+    for (final entry in latest.values) {
+      if (entry.status != 'downloaded') continue;
+      final chapter = await _db.chapterById(entry.chapterId);
+      if (chapter == null ||
+          chapter.downloadGeneration != entry.generation ||
+          (chapter.deviceState != OfflineDeviceState.queued &&
+              chapter.deviceState != OfflineDeviceState.downloading)) {
+        continue;
+      }
+      await _runMutation(
+        () => _applyChapterDone({
+          'chapterId': entry.chapterId,
+          'status': 'downloaded',
+          'gen': entry.generation,
+        }, isCurrent: () => !_disposed && _identityAllowed),
+      );
+      applied++;
+    }
+    recordDiagnostic(
+      '[${_now().toIso8601String()}] offline-fgs: logged-completions '
+      'applied=$applied\n',
+    );
+  }
+
+  /// Waits, without pausing it, until no download service runs, and holds
+  /// new runs until the returned release is called. Taking the lock from a
+  /// running service instead pauses its download for a few seconds. It stops
+  /// waiting once [keepWaiting] turns false, such as on an account switch.
+  Future<void Function()> holdWhenServiceIdle({
+    required String reason,
+    bool Function()? keepWaiting,
+  }) async {
+    if (!_isAndroid()) return () {};
+    _idleHolds++;
+    var released = false;
+    void release() {
+      if (released) return;
+      released = true;
+      _idleHolds--;
+      if (_idleHolds == 0 && !_disposed) _scheduleHandoff();
+    }
+
+    try {
+      final started = _now();
+      var waited = false;
+      while (!_disposed &&
+          (keepWaiting?.call() ?? true) &&
+          await _gateway.isRunningService) {
+        if (!waited) {
+          waited = true;
+          recordDiagnostic(
+            '[${started.toIso8601String()}] offline-fgs: idle-wait '
+            'reason=$reason\n',
+          );
+        }
+        await Future<void>.delayed(_idlePoll);
+      }
+      if (waited) {
+        recordDiagnostic(
+          '[${_now().toIso8601String()}] offline-fgs: idle-wait-done '
+          'reason=$reason '
+          'waitedMs=${_now().difference(started).inMilliseconds}\n',
+        );
+      }
+    } catch (_) {
+      release();
+      rethrow;
+    }
+    return release;
+  }
+
+  Future<void> _applyHeldCompletions() async {
+    if (_heldCompletions.isEmpty) return;
+    final held = List.of(_heldCompletions);
+    _heldCompletions.clear();
+    for (final data in held) {
+      try {
+        await _runMutation(() async {
+          if (!_eventCurrent(data)) return;
+          await _applyChapterDone(data);
+        });
+      } catch (_) {}
+    }
   }
 
   Future<void> replayAtLaunchAndMaybeStart() async {
@@ -899,7 +1029,20 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   void _onWorkerEvent(Object data) {
     if (data is! Map) return;
     // Drop queued port events while clearing the catalog so they cannot recreate rows.
-    if (_controlCount > 0 || !_eventCurrent(data)) return;
+    if (_controlCount > 0 || !_eventCurrent(data)) {
+      // A chapter that ends while the app holds the lock is applied when it
+      // lets go; dropping it left the chapter to download again.
+      if (_controlCount > 0 &&
+          data['kind'] == 'chapterDone' &&
+          _eventCurrent(data)) {
+        _heldCompletions.add(data);
+        recordDiagnostic(
+          '[${_now().toIso8601String()}] offline-fgs: event-held '
+          'kind=chapterDone chapterId=${data['chapterId'] ?? '-'}\n',
+        );
+      }
+      return;
+    }
     switch (data['kind']) {
       case 'timedOut':
         final occurred = DateTime.tryParse(data['at'] as String? ?? '');
@@ -1169,7 +1312,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _applyChapterDone(Map data) async {
+  Future<void> _applyChapterDone(Map data, {bool Function()? isCurrent}) async {
+    final current = isCurrent ?? () => _eventCurrent(data);
     final chapterId = data['chapterId'] as int?;
     final status = data['status'] as String?;
     // Latch offline before awaiting, or the terminal handshake can restart before parked arrives.
@@ -1191,7 +1335,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       // Only the main isolate publishes staged chapters and writes their catalog rows.
       if (status == 'downloaded') {
         final ch = await _db.chapterById(chapterId);
-        if (!_eventCurrent(data)) return;
+        if (!current()) return;
+        // Already published by a replay: committing again finds no staging
+        // and would queue the chapter again.
+        if (ch?.deviceState == OfflineDeviceState.downloaded &&
+            (data['gen'] as int? ?? 0) == ch?.downloadGeneration) {
+          return;
+        }
         if (ch == null ||
             ch.deviceState == OfflineDeviceState.none ||
             (data['gen'] as int? ?? 0) != ch.downloadGeneration) {
@@ -1209,7 +1359,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           chapterId: chapterId,
         );
         // Count only published chapters, not stale, deleted, or incomplete completions.
-        if (!_eventCurrent(data)) return;
+        if (!current()) return;
         if (result == ChapterCommitResult.committed) {
           _sessionDownloaded++;
           recordDiagnostic(

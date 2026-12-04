@@ -47,6 +47,12 @@ class BackgroundDownloadController {
   Future<void> replayAtLaunchAndMaybeStart() async {}
   Future<void> replayAtLaunch() async {}
   Future<void> maybeStartAfterReplay() async {}
+  Future<bool> get serviceRunning async => false;
+  Future<void> applyLoggedCompletions() async {}
+  Future<void Function()> holdWhenServiceIdle({
+    required String reason,
+    bool Function()? keepWaiting,
+  }) async => () {};
 }
 
 final backgroundDownloadControllerProvider =

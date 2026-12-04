@@ -81,8 +81,12 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      // Runs synchronously up to the paused await inside getStoredChapterList.
+      // Waits for the service hold, then pauses inside getStoredChapterList;
+      // a drain before that joins the waiting pull instead.
       final passFuture = pullAfterServerDownloads(container);
+      while (repo.callCount == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
       // A queue-drain event lands while the pass is still in flight.
       simulateQueueDrainForTest(container);

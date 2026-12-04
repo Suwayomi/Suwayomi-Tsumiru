@@ -13,6 +13,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart'
 
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../migration/controller/bulk_migration_providers.dart';
@@ -249,13 +250,20 @@ class AccountSessionStartup {
       return;
     }
     final runtime = container.read(offlineRuntimeStorageProvider.notifier);
+    final background = isAndroidNative
+        ? container.read(backgroundDownloadControllerProvider)
+        : null;
+    // Launched while downloads run: the chapters they finished show now, and
+    // the steps that take the download lock wait for the service to stop
+    // instead of pausing it.
+    final deferLocked = background != null && await background.serviceRunning;
+    if (!_current) return;
     // Recover disk state before reconcile/catch-up; Android uses worker replay, other platforms recover here.
-    if (isAndroidNative) {
-      await runtime.track(
-        () => container
-            .read(backgroundDownloadControllerProvider)
-            .replayAtLaunch(),
-      );
+    if (deferLocked) {
+      await runtime.track(background.applyLoggedCompletions);
+      if (!_current) return;
+    } else if (background != null) {
+      await runtime.track(background.replayAtLaunch);
       if (!_current) return;
     } else {
       await runtime.track(() => recoverDiskAtLaunch(container));
@@ -268,6 +276,75 @@ class AccountSessionStartup {
     // Recovery may remove sources, so it runs after pending progress is pushed.
     await recoverBulkMigrationsAtLaunch(container);
     if (!_current) return;
+    if (deferLocked) {
+      _initialized = true;
+      _endpointChanged = false;
+      _runWhenServiceIdle('launch-steps', () async {
+        await runtime.track(background.replayAtLaunch);
+        if (!_current) return;
+        await _lockedLaunchSteps(catalogId);
+      }, then: background.maybeStartAfterReplay);
+      return;
+    }
+    await _lockedLaunchSteps(catalogId);
+    if (!_current) return;
+    _initialized = true;
+    _endpointChanged = false;
+    if (isAndroidNative) {
+      await container
+          .read(backgroundDownloadControllerProvider)
+          .maybeStartAfterReplay();
+    } else {
+      await _resume();
+    }
+  }
+
+  Future<void>? _deferredSteps;
+  bool _deferredAgain = false;
+
+  /// Runs [steps] once the download service stops by itself, then [then].
+  /// A request while they wait joins them, as the launch steps include the
+  /// resume steps; one that comes while they run gets the resume steps after.
+  void _runWhenServiceIdle(
+    String reason,
+    Future<void> Function() steps, {
+    required Future<void> Function() then,
+  }) {
+    if (_deferredSteps != null) {
+      _deferredAgain = true;
+      return;
+    }
+    _logPass('$reason deferred reason=downloads-running');
+    final background = container.read(backgroundDownloadControllerProvider);
+    _deferredSteps = () async {
+      var next = steps;
+      var nextReason = reason;
+      do {
+        final release = await background.holdWhenServiceIdle(
+          reason: nextReason,
+          keepWaiting: () => _current,
+        );
+        _deferredAgain = false;
+        try {
+          if (!_current) return;
+          await next();
+        } catch (error) {
+          if (_current) {
+            _logPass('$nextReason failed cause=${error.runtimeType}');
+          }
+        } finally {
+          release();
+        }
+        next = _resumeSteps;
+        nextReason = 'resume-steps';
+      } while (_deferredAgain && _current);
+      if (_current) await then();
+    }().whenComplete(() => _deferredSteps = null);
+  }
+
+  /// Launch steps that take the download lock.
+  Future<void> _lockedLaunchSteps(String catalogId) async {
+    final runtime = container.read(offlineRuntimeStorageProvider.notifier);
     await reconcileAllAtLaunch(container);
     if (!_current) return;
     initChapterCatchUp(container);
@@ -291,16 +368,6 @@ class AccountSessionStartup {
       final db = container.read(offlineDatabaseProvider);
       final store = container.read(offlinePageStoreProvider);
       await runtime.track(() => recoverChaptersOnDisk(db: db, store: store));
-      if (!_current) return;
-    }
-    _initialized = true;
-    _endpointChanged = false;
-    if (isAndroidNative) {
-      await container
-          .read(backgroundDownloadControllerProvider)
-          .maybeStartAfterReplay();
-    } else {
-      await _resume();
     }
   }
 
@@ -311,23 +378,22 @@ class AccountSessionStartup {
       return;
     }
     if (isAndroidNative) {
-      await container
-          .read(offlineRuntimeStorageProvider.notifier)
-          .track(
-            () => container
-                .read(backgroundDownloadControllerProvider)
-                .replayAtLaunch(),
-          );
-      if (!_current ||
-          !await resolvedDownloadPermissionAllowed(container.read)) {
+      final background = container.read(backgroundDownloadControllerProvider);
+      // Deferred steps still waiting or running cover this pass too.
+      if (_deferredSteps != null || await background.serviceRunning) {
+        await container
+            .read(offlineRuntimeStorageProvider.notifier)
+            .track(background.applyLoggedCompletions);
+        if (!_current) return;
+        _runWhenServiceIdle(
+          'resume-steps',
+          _resumeSteps,
+          then: () => background.ensureServiceRunning(force: true),
+        );
         return;
       }
     }
-    await reconcileAllAtLaunch(container);
-    if (!_current || !await resolvedDownloadPermissionAllowed(container.read)) {
-      return;
-    }
-    await runKeepRuleCatchUp(container);
+    await _resumeSteps();
     if (!_current || !await resolvedDownloadPermissionAllowed(container.read)) {
       return;
     }
@@ -346,6 +412,32 @@ class AccountSessionStartup {
       }
     }
   }
+
+  /// Resume steps that take the download lock.
+  Future<void> _resumeSteps() async {
+    if (isAndroidNative) {
+      await container
+          .read(offlineRuntimeStorageProvider.notifier)
+          .track(
+            () => container
+                .read(backgroundDownloadControllerProvider)
+                .replayAtLaunch(),
+          );
+      if (!_current ||
+          !await resolvedDownloadPermissionAllowed(container.read)) {
+        return;
+      }
+    }
+    await reconcileAllAtLaunch(container);
+    if (!_current || !await resolvedDownloadPermissionAllowed(container.read)) {
+      return;
+    }
+    await runKeepRuleCatchUp(container);
+  }
+
+  void _logPass(String event) => recordDiagnostic(
+    '[${DateTime.now().toIso8601String()}] account-startup: $event\n',
+  );
 
   /// Records the pass's offline-state read so earlier activations do not schedule another pass.
   bool _offlineActiveNow() {
