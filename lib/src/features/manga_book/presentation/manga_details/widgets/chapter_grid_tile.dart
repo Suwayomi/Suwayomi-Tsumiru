@@ -56,9 +56,11 @@ class ChapterGridTile extends StatelessWidget {
       textColor = cs.onSurface;
       border = Border.all(color: cs.primary);
     } else if (isRead) {
-      background = cs.onSurface.withValues(alpha: 0.02);
-      textColor = cs.outline;
-      border = Border.all(color: cs.outlineVariant);
+      background = flat ? cs.surface : cs.onSurface.withValues(alpha: 0.02);
+      textColor = flat ? readDimColor(context) : cs.outline;
+      border = Border.all(
+        color: flat ? cs.surfaceContainerHighest : cs.outlineVariant,
+      );
     } else {
       background = cs.surfaceContainer;
       textColor = cs.onSurface;
@@ -95,7 +97,9 @@ class ChapterGridTile extends StatelessWidget {
               child: Icon(
                 Icons.bookmark_rounded,
                 size: 13,
-                color: isRead ? cs.outline : cs.primary,
+                color: isRead
+                    ? (flat ? readDimColor(context) : cs.outline)
+                    : cs.primary,
               ),
             ),
           if (inProgress)

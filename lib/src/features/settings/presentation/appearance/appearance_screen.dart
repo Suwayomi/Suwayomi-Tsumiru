@@ -94,10 +94,11 @@ class AppearanceScreen extends ConsumerWidget {
                 SettingsGroupHeading(label: context.l10n.seriesPage),
                 SettingsGroupCard(
                   children: [
-                    const SettingsHighlightTarget(
-                      id: 'mangaThumbnailBackdrop',
-                      child: MangaThumbnailBackdropTile(),
-                    ),
+                    if (!einkMode)
+                      const SettingsHighlightTarget(
+                        id: 'mangaThumbnailBackdrop',
+                        child: MangaThumbnailBackdropTile(),
+                      ),
                     const SettingsHighlightTarget(
                       id: 'showRecommendations',
                       child: ShowRecommendationsTile(),

@@ -75,7 +75,8 @@ Future<void> showSourceSwitcherMenu({
   final choice = await showMenu<String>(
     context: context,
     position: position,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    shape: Theme.of(context).popupMenuTheme.shape ??
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     items: [
       if (pinned.isNotEmpty) ...[
         PopupMenuItem<String>(

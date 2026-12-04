@@ -41,7 +41,9 @@ class DesktopWindow extends StatelessWidget {
             Positioned.fill(
               child: ModalBarrier(
                 onDismiss: onClose,
-                color: context.colorScheme.scrim.withValues(alpha: .45),
+                color: BrandColors.of(context).flat
+                    ? Colors.transparent
+                    : context.colorScheme.scrim.withValues(alpha: .45),
               ),
             ),
             Center(

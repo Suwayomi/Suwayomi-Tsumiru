@@ -57,7 +57,12 @@ class SelectionActionBar extends StatelessWidget {
         color: BrandColors.of(context).flat
             ? context.theme.cardColor
             : context.theme.cardColor.withValues(alpha: 0.97),
-        shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r12.radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: KBorderRadius.r12.radius,
+          side: BrandColors.of(context).flat
+              ? BorderSide(color: context.theme.colorScheme.outline)
+              : BorderSide.none,
+        ),
         child: Padding(
           padding: KEdgeInsets.h8v4.size,
           child: leading.isEmpty

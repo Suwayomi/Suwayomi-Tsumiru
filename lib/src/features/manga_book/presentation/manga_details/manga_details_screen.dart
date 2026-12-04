@@ -315,9 +315,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 onPressed: () {
                   showModalBottomSheet(
                     context: context,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: KBorderRadius.rT16.radius,
-                    ),
+                    shape: context.theme.bottomSheetTheme.shape ??
+                        RoundedRectangleBorder(
+                          borderRadius: KBorderRadius.rT16.radius,
+                        ),
                     clipBehavior: Clip.hardEdge,
                     builder: (_) => MangaChapterOrganizer(mangaId: mangaId),
                     sheetAnimationStyle: context.motionStyle,
@@ -327,9 +328,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             if (!twoColumn)
               PopupMenuButton(
-                shape: RoundedRectangleBorder(
-                  borderRadius: KBorderRadius.r16.radius,
-                ),
+                shape: context.theme.popupMenuTheme.shape ??
+                    RoundedRectangleBorder(
+                      borderRadius: KBorderRadius.r16.radius,
+                    ),
                 icon: const Icon(FluentIcons.more_vertical_24_regular),
                 itemBuilder: (context) => [
                   if (ref.watch(showRecommendationsProvider).ifNull(true) &&
@@ -625,7 +627,8 @@ class MultiSelectPopupButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton(
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
+      shape: context.theme.popupMenuTheme.shape ??
+          RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
       icon: const Icon(FluentIcons.more_vertical_24_regular),
       itemBuilder: (context) => [
         PopupMenuItem(

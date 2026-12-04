@@ -1065,9 +1065,10 @@ class _ServerStep extends HookConsumerWidget {
           context: context,
           showDragHandle: true,
           isScrollControlled: true,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-          ),
+          shape: Theme.of(context).bottomSheetTheme.shape ??
+              const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              ),
           builder: (_) => _ServerPickerSheet(servers: found),
           sheetAnimationStyle: context.motionStyle,
         );
@@ -1223,7 +1224,9 @@ class _ServerStep extends HookConsumerWidget {
                   height: 18,
                   child: BusyCircularProgressIndicator(
                     strokeWidth: 2,
-                    color: cs.onPrimary,
+                    color: BrandColors.of(context).flat
+                        ? cs.onSurfaceVariant
+                        : cs.onPrimary,
                   ),
                 )
               : const Icon(FluentIcons.wifi_1_24_regular),
@@ -1374,7 +1377,9 @@ class _ServerStep extends HookConsumerWidget {
                     height: 18,
                     child: BusyCircularProgressIndicator(
                       strokeWidth: 2,
-                      color: cs.onPrimary,
+                      color: BrandColors.of(context).flat
+                          ? cs.onSurfaceVariant
+                          : cs.onPrimary,
                     ),
                   )
                 : const Icon(FluentIcons.arrow_enter_20_regular),

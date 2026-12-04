@@ -76,6 +76,10 @@ class ReaderFlashOverlay extends HookConsumerWidget {
 
     void showOverlayFlash() {
       if (!context.mounted) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       halfTimer.value?.cancel();
       endTimer.value?.cancel();
       final selectedColor = flashColorRef.value;

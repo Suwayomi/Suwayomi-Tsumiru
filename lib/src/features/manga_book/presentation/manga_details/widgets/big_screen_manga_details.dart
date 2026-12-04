@@ -154,7 +154,8 @@ class BigScreenMangaDetails extends HookConsumerWidget {
           context,
           Rect.fromLTWH(rect.right - 300, rect.bottom + 6, 0, 0),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: Theme.of(context).popupMenuTheme.shape ??
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         items: [
           _FilterPanelEntry(
             panelWidth: 300,

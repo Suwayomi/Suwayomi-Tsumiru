@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../global_providers/global_providers.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../utils/platform/eink_device.dart';
 import '../../../../../onboarding/data/onboarding_complete.dart';
@@ -54,7 +55,10 @@ class EInkMode extends _$EInkMode with SharedPreferenceClientMixin<bool> {
         .update(ReaderBackgroundColor.white);
     ref.read(flashOnPageChangeProvider.notifier).update(true);
     ref.read(flashPageIntervalProvider.notifier).update(6);
-    ref.read(eInkDeviceProvider.notifier).update(device);
+    if (device.isNotEmpty) {
+      ref.read(eInkDeviceProvider.notifier).update(device);
+    }
+    await ref.read(sharedPreferencesProvider).remove(DBKeys.einkOffer.name);
     state = true;
   }
 
@@ -75,6 +79,7 @@ class EInkMode extends _$EInkMode with SharedPreferenceClientMixin<bool> {
           .update(snapshot.flashPageInterval);
     }
     ref.read(eInkSnapshotProvider.notifier).update(null);
+    ref.read(sharedPreferencesProvider).remove(DBKeys.einkOffer.name);
     state = false;
   }
 }
@@ -173,6 +178,7 @@ Future<void> turnOnEinkModeInPrefs(SharedPreferences prefs, String device) async
   await prefs.setBool(DBKeys.flashOnPageChange.name, true);
   await prefs.setInt(DBKeys.flashPageInterval.name, 6);
   await prefs.setString(DBKeys.einkDevice.name, device);
+  await prefs.remove(DBKeys.einkOffer.name);
   await prefs.setBool(DBKeys.einkMode.name, true);
 }
 
@@ -186,8 +192,11 @@ Future<void> applyEinkDetectionResult(
   final device = einkDeviceString(info);
   if (info['eink'] != 'true') {
     await prefs.remove(DBKeys.einkOffer.name);
-    // With the mode on the saved device must keep mismatching so the device check still turns it off.
-    if (!alreadyDone || prefs.getBool(DBKeys.einkMode.name) != true) {
+    // Keep any saved device id while E-ink is on so maybeDisableEinkModeForNewDevice sees the mismatch.
+    final savedDevice = prefs.getString(DBKeys.einkDevice.name);
+    if (prefs.getBool(DBKeys.einkMode.name) != true ||
+        savedDevice == null ||
+        savedDevice.isEmpty) {
       await prefs.setString(DBKeys.einkDevice.name, device);
     }
     return;
@@ -201,7 +210,7 @@ Future<void> applyEinkDetectionResult(
     return;
   }
   await prefs.setString(DBKeys.einkDevice.name, device);
-  if (prefs.getBool(DBKeys.onboardingComplete.name) == null &&
+  if (prefs.getBool(DBKeys.onboardingComplete.name) != true &&
       !serverConfiguredForOnboarding(prefs.getString(DBKeys.serverUrl.name))) {
     await turnOnEinkModeInPrefs(prefs, device);
   } else {
@@ -215,7 +224,8 @@ Future<void> maybeDisableEinkModeForNewDevice(SharedPreferences prefs) async {
   if (saved == null || saved.isEmpty) return;
   final current = await einkDeviceInfo();
   if (current == null) return;
-  if (einkDeviceString(current) == saved) return;
+  final currentDevice = einkDeviceString(current);
+  if (currentDevice == saved) return;
   final snapshot = decodeEinkSnapshot(
     prefs.getString(DBKeys.einkSnapshot.name),
   );
@@ -239,5 +249,6 @@ Future<void> maybeDisableEinkModeForNewDevice(SharedPreferences prefs) async {
   }
   await prefs.remove(DBKeys.einkSnapshot.name);
   await prefs.remove(DBKeys.einkOffer.name);
+  await prefs.setString(DBKeys.einkDevice.name, currentDevice);
   await prefs.setBool(DBKeys.einkMode.name, false);
 }

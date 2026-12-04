@@ -128,7 +128,10 @@ class BrandPageSeekBar extends StatelessWidget {
               : context.theme.appBarTheme.backgroundColor?.withValues(
                   alpha: .7,
                 )),
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r32.radius),
+      shape: RoundedRectangleBorder(
+        borderRadius: KBorderRadius.r32.radius,
+        side: flat ? BorderSide(color: cs.outline) : BorderSide.none,
+      ),
       child: Padding(
         padding: axis == Axis.horizontal
             ? const EdgeInsets.symmetric(horizontal: 16, vertical: 6)

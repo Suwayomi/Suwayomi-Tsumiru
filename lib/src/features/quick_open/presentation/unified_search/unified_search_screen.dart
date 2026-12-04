@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/search_field.dart';
 import 'unified_search_autocomplete.dart';
 import 'unified_search_providers.dart';
@@ -106,7 +107,12 @@ class UnifiedSearchScreen extends HookConsumerWidget {
             ),
             child: Material(
               color: context.colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BrandColors.of(context).flat
+                    ? BorderSide(color: context.colorScheme.outline)
+                    : BorderSide.none,
+              ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,

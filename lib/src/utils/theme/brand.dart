@@ -101,7 +101,7 @@ Color brandStarColor(Brightness brightness) =>
 Color readDimColor(BuildContext context) {
   final cs = Theme.of(context).colorScheme;
   return BrandColors.of(context).flat
-      ? cs.onSurfaceVariant
+      ? const Color(0xFF737373)
       : cs.onSurface.withValues(alpha: 0.38);
 }
 
@@ -354,8 +354,13 @@ class BrandFilledCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    final flat = BrandColors.of(context).flat;
     return DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+        border: flat ? Border.all(color: cs.outline) : null,
+      ),
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),

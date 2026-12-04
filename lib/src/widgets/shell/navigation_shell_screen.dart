@@ -106,8 +106,9 @@ class NavigationShellScreen extends HookConsumerWidget {
           message: context.l10n.einkOfferMessage,
           action: context.l10n.einkOfferTurnOn,
         );
+        if (!context.mounted) return;
         await prefs.setBool(DBKeys.einkOffer.name, false);
-        if (confirmed && context.mounted) {
+        if (confirmed) {
           await ref.read(eInkModeProvider.notifier).turnOn();
         }
       });

@@ -646,7 +646,7 @@ class ReaderWrapper extends HookConsumerWidget {
             .color(context);
     return Theme(
       data: context.theme.copyWith(
-        bottomSheetTheme: const BottomSheetThemeData(
+        bottomSheetTheme: context.theme.bottomSheetTheme.copyWith(
           backgroundColor: Colors.transparent,
           elevation: 0,
         ),

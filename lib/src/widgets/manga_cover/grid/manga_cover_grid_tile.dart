@@ -307,13 +307,22 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             Positioned(
               top: 4,
               right: 4,
-              child: Icon(
-                FluentIcons.checkmark_circle_24_filled,
-                color: context.theme.colorScheme.primary,
-                shadows: BrandColors.of(context).flat
-                    ? null
-                    : const [Shadow(blurRadius: 4)],
-              ),
+              child: BrandColors.of(context).flat
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: context.theme.colorScheme.surface,
+                      ),
+                      child: Icon(
+                        FluentIcons.checkmark_circle_24_filled,
+                        color: context.theme.colorScheme.primary,
+                      ),
+                    )
+                  : Icon(
+                      FluentIcons.checkmark_circle_24_filled,
+                      color: context.theme.colorScheme.primary,
+                      shadows: const [Shadow(blurRadius: 4)],
+                    ),
             ),
           // Overlay only without an overlaid title; otherwise share the footer to avoid covering text.
           if (widget.onContinueReading != null &&

@@ -89,7 +89,8 @@ Future<void> showSourceContextMenu({
   await showMenu<void>(
     context: context,
     position: position,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    shape: Theme.of(context).popupMenuTheme.shape ??
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     items: [
       PopupMenuItem(
         onTap: openPopular,

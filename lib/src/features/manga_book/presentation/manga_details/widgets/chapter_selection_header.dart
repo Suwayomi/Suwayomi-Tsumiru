@@ -166,7 +166,8 @@ class ChapterSelectionHeader extends ConsumerWidget {
           context,
           Rect.fromLTWH(rect.left, rect.top, 0, 0),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: Theme.of(context).popupMenuTheme.shape ??
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         items: [
           for (final action in overflowed)
             PopupMenuItem(

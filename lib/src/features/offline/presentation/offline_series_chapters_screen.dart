@@ -245,7 +245,8 @@ class _DownloadedChapterTile extends HookConsumerWidget {
       final picked = await showMenu<String>(
         context: context,
         position: menuAnchorForPoint(context, point),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: Theme.of(context).popupMenuTheme.shape ??
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         popUpAnimationStyle: context.motionStyle,
         items: [
           PopupMenuItem(

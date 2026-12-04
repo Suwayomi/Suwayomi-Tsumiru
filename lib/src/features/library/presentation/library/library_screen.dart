@@ -238,7 +238,8 @@ void _openLibraryOrganizer(BuildContext context) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
+      shape: context.theme.bottomSheetTheme.shape ??
+          RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
       clipBehavior: Clip.hardEdge,
       builder: (_) => const LibraryMangaOrganizer(),
       sheetAnimationStyle: context.motionStyle,
@@ -275,10 +276,10 @@ Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
       if (!context.usesDesktopShell) return child;
       return Scaffold(
         endDrawerEnableOpenDragGesture: false,
-        endDrawer: const Drawer(
+        endDrawer: Drawer(
           width: kDrawerWidth,
-          shape: RoundedRectangleBorder(),
-          child: LibraryMangaOrganizer(),
+          shape: context.theme.drawerTheme.shape ?? const RoundedRectangleBorder(),
+          child: const LibraryMangaOrganizer(),
         ),
         body: Builder(
           builder: (context) => TopBarSlot(
@@ -471,10 +472,11 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                             ],
                     ),
               endDrawerEnableOpenDragGesture: false,
-              endDrawer: const Drawer(
+              endDrawer: Drawer(
                 width: kDrawerWidth,
-                shape: RoundedRectangleBorder(),
-                child: LibraryMangaOrganizer(),
+                shape: context.theme.drawerTheme.shape ??
+                    const RoundedRectangleBorder(),
+                child: const LibraryMangaOrganizer(),
               ),
               body: Builder(
                 builder: (bodyContext) {
@@ -662,10 +664,11 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
           child: Scaffold(
             key: scaffoldKey,
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {
@@ -997,10 +1000,11 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                           ],
                   ),
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {
@@ -1166,10 +1170,11 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
               : kTabScrollDuration,
           child: Scaffold(
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {

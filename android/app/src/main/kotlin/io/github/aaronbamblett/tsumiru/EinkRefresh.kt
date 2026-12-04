@@ -80,7 +80,10 @@ object EinkRefresh {
             return
         }
         Choreographer.getInstance().postFrameCallback {
-            if (activity.isFinishing || activity.isDestroyed) {
+            if (activity.isFinishing ||
+                activity.isDestroyed ||
+                activity.window?.decorView?.windowVisibility != View.VISIBLE
+            ) {
                 onComplete(false)
                 return@postFrameCallback
             }

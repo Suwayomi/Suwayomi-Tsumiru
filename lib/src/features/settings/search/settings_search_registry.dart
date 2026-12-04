@@ -167,7 +167,7 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     open: (c) => const AppearanceSettingsRoute(
       highlight: 'mangaThumbnailBackdrop',
     ).push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(eInkModeProvider).ifNull(),
   ),
   SettingsSearchEntry(
     id: 'showRecommendations',

@@ -388,13 +388,17 @@ ThemeData _buildEinkTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? white : black,
+      thumbColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return darkGrey;
+        return s.contains(WidgetState.selected) ? white : black;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return grey;
+        return s.contains(WidgetState.selected) ? black : white;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) ? darkGrey : black,
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? black : white,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(black),
     ),
     sliderTheme: const SliderThemeData(
       activeTrackColor: black,

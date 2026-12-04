@@ -136,7 +136,13 @@ class ReaderBottomControls extends ConsumerWidget {
                 child: Row(
                   children: [
                     Card(
-                      shape: const CircleBorder(),
+                      shape: CircleBorder(
+                        side: BrandColors.of(context).flat
+                            ? BorderSide(
+                                color: context.theme.colorScheme.outline,
+                              )
+                            : BorderSide.none,
+                      ),
                       elevation: 0,
                       color: readerNavSurface(
                         context.theme.colorScheme,
@@ -161,7 +167,13 @@ class ReaderBottomControls extends ConsumerWidget {
                       ),
                     ),
                     Card(
-                      shape: const CircleBorder(),
+                      shape: CircleBorder(
+                        side: BrandColors.of(context).flat
+                            ? BorderSide(
+                                color: context.theme.colorScheme.outline,
+                              )
+                            : BorderSide.none,
+                      ),
                       elevation: 0,
                       color: readerNavSurface(
                         context.theme.colorScheme,
@@ -320,8 +332,13 @@ Future<void> _showChapterPicker({
           return Material(
             color: context.theme.colorScheme.surface,
             clipBehavior: Clip.antiAlias,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
+              side: BrandColors.of(context).flat
+                  ? BorderSide(color: context.theme.colorScheme.outline)
+                  : BorderSide.none,
             ),
             child: Consumer(
               builder: (context, ref, _) {

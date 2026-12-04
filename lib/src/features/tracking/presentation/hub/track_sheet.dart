@@ -31,9 +31,10 @@ Future<void> showTrackSheet(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
+    shape: Theme.of(context).bottomSheetTheme.shape ??
+        const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
     builder: (ctx) => TrackSheetContent(
       mangaId: mangaId,
       mangaTitle: mangaTitle,

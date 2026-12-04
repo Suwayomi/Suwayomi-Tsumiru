@@ -120,9 +120,10 @@ class HistoryScreen extends HookConsumerWidget {
           onPressed: () => showModalBottomSheet(
             context: context,
             isScrollControlled: true,
-            shape: RoundedRectangleBorder(
-              borderRadius: KBorderRadius.rT16.radius,
-            ),
+            shape: context.theme.bottomSheetTheme.shape ??
+                RoundedRectangleBorder(
+                  borderRadius: KBorderRadius.rT16.radius,
+                ),
             clipBehavior: Clip.hardEdge,
             builder: (_) => const HistoryFilterSheet(),
             sheetAnimationStyle: context.motionStyle,

@@ -121,7 +121,8 @@ Future<void> showHistoryActionsSheet({
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    shape: RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
+    shape: context.theme.bottomSheetTheme.shape ??
+        RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
     clipBehavior: Clip.hardEdge,
     builder: (sheetContext) => SafeArea(
       top: false,

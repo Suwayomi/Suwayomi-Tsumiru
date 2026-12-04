@@ -66,7 +66,7 @@ class BigScreenNavigationBar extends ConsumerWidget {
     );
 
     // NavigationRail cannot scroll itself; allow short windows to scroll destinations.
-    return LayoutBuilder(
+    final rail = LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
@@ -93,6 +93,16 @@ class BigScreenNavigationBar extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    if (!BrandColors.of(context).flat) return rail;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          right: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
+      ),
+      child: rail,
     );
   }
 }

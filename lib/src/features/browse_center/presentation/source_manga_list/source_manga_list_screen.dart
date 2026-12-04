@@ -667,7 +667,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
           endDrawer: filterList != null
             ? Drawer(
                 width: kDrawerWidth,
-                shape: const RoundedRectangleBorder(),
+                shape: context.theme.drawerTheme.shape ??
+                    const RoundedRectangleBorder(),
                 child: Builder(
                   builder: (context) => SourceMangaFilter(
                       filters: filterList.toList(),
