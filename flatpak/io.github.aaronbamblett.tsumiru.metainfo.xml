@@ -79,111 +79,895 @@
   </requires>
   <releases>
     <release version="1.6.6" date="2026-12-02">
+      <description>
+        <ul>
+          <li>Added a Page gap slider to Long strip with gaps, saved per series and shared with WebUI</li>
+          <li>Added support for both iPhone Duo displays</li>
+          <li>Made Open in browser on Browse covers open the source page</li>
+          <li>Made finishing a chapter also mark its copies from other groups as read</li>
+          <li>Made the library appear sooner after launch</li>
+          <li>Made the app settle on a server address within 2 seconds at launch, even on mobile data</li>
+          <li>Made long strip remember your position inside tall pages across devices</li>
+          <li>Made Split tall images use less memory</li>
+          <li>Made covers stay on the device after switching between the local and external server addresses</li>
+          <li>Made the series header backdrop clearer and faster to draw</li>
+          <li>Fixed the library stuttering right after it loads</li>
+          <li>Fixed the app picking a local address where your Suwayomi server isn't running</li>
+          <li>Fixed every screen reloading when the app switches between the local and external server addresses</li>
+          <li>Fixed the app retrying endlessly when the network drops</li>
+          <li>Fixed the app getting stuck on Tsumiru couldn't start when no account is signed in</li>
+          <li>Fixed the failed updates count next to Update not refreshing after a library update</li>
+          <li>Fixed empty lists showing a blank screen instead of their message</li>
+          <li>Fixed Server was updated showing on every launch</li>
+          <li>Fixed new-chapter notifications missing chapters after restarting the app or switching server addresses</li>
+          <li>Fixed new-chapter notifications ignoring a series' custom cover</li>
+          <li>Fixed wide and square covers not filling their tiles in Browse on desktop and tablet</li>
+          <li>Fixed blurry covers in Library and Browse grids</li>
+          <li>Fixed tall long-strip pages making the reader jump as they load</li>
+          <li>Fixed WebView on the series page failing when the web UI is turned off</li>
+          <li>Fixed lists jumping to the top when you select items on tablets and narrow desktop windows</li>
+          <li>Fixed going back to an earlier page not updating your reading progress</li>
+          <li>Fixed the reader ignoring Preferred groups</li>
+          <li>Fixed the reader opening two copies of the same chapter in a row</li>
+          <li>Fixed the mouse wheel needing Shift to scroll the legacy continuous horizontal modes</li>
+          <li>Fixed the app taking several seconds to close on Windows</li>
+          <li>Fixed the window flashing at the wrong size at launch on Windows</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.6</url>
     </release>
     <release version="1.6.5" date="2026-11-07">
+      <description>
+        <ul>
+          <li>Added Per-category settings for sort and filters to the Library, including changes made offline</li>
+          <li>Added notifications when a new Tsumiru or server version is out, with Remind later and Ignore</li>
+          <li>Added Offset double spreads to the paged reader for spreads that start on an odd page</li>
+          <li>Made long strip taps and keys scroll by Scroll distance instead of a whole page</li>
+          <li>Changed Keep screen on to off by default</li>
+          <li>Added Up and Down page turns in horizontal paged mode and N and P to change chapter</li>
+          <li>Hid empty category tabs while searching or filtering the library, with Show empty categories during search/filtering to keep them</li>
+          <li>Moved Create registration code to Manage users and added an Edit button to user rows</li>
+          <li>Fixed the offline library not opening when Tsumiru starts without a connection</li>
+          <li>Fixed Something went wrong showing on every page while reading offline</li>
+          <li>Fixed library covers going blank in Safari after scrolling them off screen and back</li>
+          <li>Fixed the paged reader restoring an old zoom when you return to a page</li>
+          <li>Fixed saved searches from older WebUI versions not loading</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.5</url>
     </release>
     <release version="1.6.4" date="2026-11-01">
+      <description>
+        <ul>
+          <li>Added MangaBaka tracking for servers that support it</li>
+          <li>Let Linux windows shrink to phone size, switching to the phone layout</li>
+          <li>Showed the number of extension updates on the Extensions tab</li>
+          <li>Gave desktop pages one consistent layout, with a single row top bar and content clear of the scrollbar</li>
+          <li>Gave Linux windows rounded corners and GNOME style window buttons</li>
+          <li>Showed the full sidebar from 1000 pixels wide and gave its toggle a panel icon</li>
+          <li>Made Manga Grid Size set the smallest a cover can be, so the grid fits as many columns as the window allows</li>
+          <li>Gave source names their own row on desktop Browse cards and fit the cards to narrow windows</li>
+          <li>Collapsed the Library sort, filter and display buttons into one button in narrow desktop windows</li>
+          <li>Cleaned up onboarding on desktop so the logo shows once and Skip and Next stay in place</li>
+          <li>Fixed chapters with a single page never being marked read</li>
+          <li>Fixed Simple Login sign-in on the latest Suwayomi server</li>
+          <li>Fixed restoring a backup or installing an extension from a file with Basic Auth on the latest Suwayomi server</li>
+          <li>Fixed reader pages not loading on macOS</li>
+          <li>Fixed the Mac app signing you out after a denied or missed keychain prompt</li>
+          <li>Fixed Restore Backup greying out backup files on Android</li>
+          <li>Fixed tracker sign-in in the web app, including when it is hosted under a subpath</li>
+          <li>Fixed MyAnimeList, Bangumi and MangaUpdates series landing in the wrong groups with By track status</li>
+          <li>Fixed long press page actions not opening in paged reading modes, including Save spread in double page view</li>
+          <li>Stopped long strip marking the previous chapter read when it loads above the current one</li>
+          <li>Stopped opening a read chapter resetting its saved page</li>
+          <li>Showed a loading indicator on long strip pages and stopped pages jumping while they load</li>
+          <li>Fixed double page view jumping back a page when a wide page loads</li>
+          <li>Fixed hidden categories missing from the library category filter</li>
+          <li>Stopped mouse drags switching Library categories and tabs on desktop</li>
+          <li>Stopped the Updates and History scrollbar jumping while scrolling on desktop</li>
+          <li>Stopped desktop toolbars overflowing in narrow windows</li>
+          <li>Hid Lock to portrait on devices where it can't work</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.4</url>
     </release>
     <release version="1.6.3" date="2026-10-29">
+      <description>
+        <ul>
+          <li>Changed the Android signing key, and updates still install without a reinstall</li>
+          <li>Added a weekly reminder to switch away from Basic Auth, which is deprecated</li>
+          <li>Added support for AVIF images on Linux</li>
+          <li>Made Custom brightness in the reader work on desktop and web</li>
+          <li>Moved the sign-in, Incognito mode and Updating library… banners beside the sidebar on wide screens, so they no longer push it down</li>
+          <li>Removed the Flatpak's NetworkManager permission by reading network status from the desktop portal</li>
+          <li>Fixed the source toolbar missing the first time you open a source on desktop</li>
+          <li>Fixed the macOS app crashing while you resize the window</li>
+          <li>Fixed banners covering the top bar on macOS</li>
+          <li>Fixed Library showing No visible categories and an empty top bar after your session expires</li>
+          <li>Fixed a fresh install showing Session expired. Sign in again. before setup is finished</li>
+          <li>Fixed empty screens running past the bottom in landscape when a banner and the keyboard are showing</li>
+          <li>Fixed setup rejecting Basic Auth servers running a current Suwayomi preview</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.3</url>
     </release>
     <release version="1.6.2" date="2026-10-27">
+      <description>
+        <ul>
+          <li>Added back the chapter grid view on the series page, saved per series</li>
+          <li>Added the reason and a Cancel option to failed downloads</li>
+          <li>Renamed the macOS download to …-macos-universal.zip to make clear it runs natively on Apple Silicon and Intel</li>
+          <li>Fixed one failing chapter pausing every download and showing the app as offline on a working connection</li>
+          <li>Fixed the Filter button covering the selection bar when selecting titles in a source</li>
+          <li>Fixed the Reset and Filter buttons being cut off in the source filter sheet</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.2</url>
     </release>
     <release version="1.6.1" date="2026-10-27">
+      <description>
+        <ul>
+          <li>Added Split tall images to Reader settings, shown only on devices with a low GPU texture limit</li>
+          <li>Fixed very tall webtoon pages looking squashed on devices with a low GPU texture limit</li>
+          <li>Fixed More doing nothing on medium-width desktop windows and tablets, which left Settings out of reach</li>
+          <li>Fixed series opened from a source's full results in Global Search showing a black screen</li>
+          <li>Fixed Quick Search leaving the reader on screen when opening a series or Global Search while reading</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.1</url>
     </release>
     <release version="1.6.0" date="2026-10-25">
+      <description>
+        <ul>
+          <li>Added a desktop layout for Updates, with a grid of covers per day and chapters grouped by series</li>
+          <li>Added a desktop layout for History, with a filter and right-click menu</li>
+          <li>Added a desktop layout for Browse, with source and extension cards and a bar for each source's catalogue</li>
+          <li>Added a desktop layout for Downloads, with selection and reordering in the server queue and On device side by side</li>
+          <li>Added a desktop layout for Migrate, with sources and their series side by side and one migration window</li>
+          <li>Added a settings window on desktop, with search and a page list</li>
+          <li>Added an Upcoming calendar with Week and Month views and past releases</li>
+          <li>Added custom covers with Edit cover, from your sources, AniList, MyAnimeList, Kitsu, MangaUpdates or an image link, shown on all your devices</li>
+          <li>Added missing server settings, including Sign-in, OPDS, Database, WebView and the server image cache</li>
+          <li>Added series notes and saved source searches, shared with the Suwayomi web interface</li>
+          <li>Changed migration to leave the series' own source out of the destinations</li>
+          <li>Changed the desktop sidebar to show Incognito and Settings in place of More</li>
+          <li>Changed the icons throughout the app and animated the main menu</li>
+          <li>Reorganised settings and More into grouped pages, with a new Sync page</li>
+          <li>Changed server downloads to show series in your library, with the rest under Not in your library for accounts that manage users</li>
+          <li>Changed Suggestions in the web version to use only AniList as other sources are blocked by the browser</li>
+          <li>Made failed migrations show why and offer Retry</li>
+          <li>Made Migrate now, Copy now, restores, data deletion and server-wide changes ask first</li>
+          <li>Added a right-click menu that opens at the pointer on desktop pages, with the same actions on a long-press in History on phones</li>
+          <li>Added a hand cursor and hover highlight to everything clickable on desktop and in the browser</li>
+          <li>Made browser tabs show page names and support links opening in a new tab</li>
+          <li>Made next chapter estimates follow each series' release schedule</li>
+          <li>Made Suggestions show results without waiting for slow services and match series more accurately</li>
+          <li>Made adding a single series from a source ask for categories and check for duplicates</li>
+          <li>Made dark theme highlights easier to read</li>
+          <li>Added sharing, saving and deleting covers from the full cover view</li>
+          <li>Made the Linux AppImage update with AppImageUpdate, downloading only the changed parts</li>
+          <li>Made registration codes show the permissions they grant</li>
+          <li>Added Push progress to KOReader and Pull progress from KOReader</li>
+          <li>Added permissions when creating a user or a registration code</li>
+          <li>Added Hide entries already in library for browsing sources</li>
+          <li>Added Duplicate chapters, Status and Source library filters and Open random entry</li>
+          <li>Added App language, Fuzzy search, Ignore filters when searching and Forget manga categories settings</li>
+          <li>Added Update all for extensions</li>
+          <li>Added a choice of what backups include</li>
+          <li>Added Cancel all for this series to the server download queue</li>
+          <li>Fixed a series being migrated onto itself and removed from the library</li>
+          <li>Fixed interrupted or overlapping migrations removing a series before its progress was copied</li>
+          <li>Fixed migration on desktop stretching covers, waiting forever on a source and showing no details for Search manually picks</li>
+          <li>Fixed covers not updating after a library update changed them on the server</li>
+          <li>Fixed server downloads staying stuck in the queue after a series was migrated or removed</li>
+          <li>Fixed changes to a series not showing straight away while viewing offline</li>
+          <li>Fixed Test connection in setup checking forever on an address it cannot read</li>
+          <li>Fixed Outstanding codes freezing the app on desktop and in the browser</li>
+          <li>Fixed account options showing on servers without user accounts</li>
+          <li>Fixed tracker icons not loading</li>
+          <li>Fixed tracker sign-in completing sign-ins you did not start</li>
+          <li>Fixed disabled text buttons looking pressable</li>
+          <li>Fixed the phone menu bar ignoring dark themes</li>
+          <li>Fixed the More page running into the bottom bar on phones</li>
+          <li>Fixed History opened from More having no back button on desktop</li>
+          <li>Fixed setting descriptions being cut off</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.6.0</url>
     </release>
     <release version="1.5.1" date="2026-10-20">
+      <description>
+        <ul>
+          <li>Added 36 missing Norwegian Bokmål translations</li>
+          <li>Fixed locked or empty chapters leaving you stuck in the reader with no way back</li>
+          <li>Fixed Test connection in setup blanking the window and checking the server twice</li>
+          <li>Fixed Android updates failing when you switch between the universal APK and an APK for your device</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.5.1</url>
     </release>
     <release version="1.5.0" date="2026-10-20">
+      <description>
+        <ul>
+          <li>Added a desktop layout for the Library</li>
+          <li>Added a desktop layout for the series page</li>
+          <li>Added search to the top of every desktop page</li>
+          <li>Added search to every main page on phones</li>
+          <li>Added search for individual settings</li>
+          <li>Added chapter swipe actions on phones</li>
+          <li>Added Web interface to Server settings to choose and update your server's web interface</li>
+          <li>Changed the app font to Inter</li>
+          <li>Changed the Mac app to need macOS 12 or newer</li>
+          <li>Changed Notifications to show only on Android, where they work</li>
+          <li>Changed new Flatpak installs to the app ID app.tsumiru.Tsumiru</li>
+          <li>Changed In library to ask before removing a series</li>
+          <li>Removed the chapter grid view</li>
+          <li>Removed the help text in Downloads</li>
+          <li>Merged the desktop title bar and page toolbars into one bar</li>
+          <li>Made the desktop sidebar narrower and kept it on every page</li>
+          <li>Gave tablets the desktop layout</li>
+          <li>Added keyboard navigation through search results and covers</li>
+          <li>Added Bookmark and Mark previous as read to chapter selection</li>
+          <li>Added Undo after marking chapters read or unread</li>
+          <li>Added scroll arrows and See all to cover rows on desktop</li>
+          <li>Made sources that fail in Global Search show Retry</li>
+          <li>Made Persistent search bar apply to every page</li>
+          <li>Made Long strip and Webtoon glide with a mouse wheel</li>
+          <li>Moved the Mac logo to the top of the sidebar</li>
+          <li>Made the logo show in full colour on every theme</li>
+          <li>Made buttons that can't be pressed look greyed out</li>
+          <li>Fixed downloaded chapters opening slowly on a slow connection</li>
+          <li>Fixed the browser version failing to connect to newer servers</li>
+          <li>Fixed broken covers in the browser version until a reload after signing in</li>
+          <li>Fixed the Mac app not opening when the keychain refuses access</li>
+          <li>Fixed crashes in some extensions' settings and on chapters that need a login</li>
+          <li>Fixed the series page looking cramped at medium window widths</li>
+          <li>Fixed resizing the window during a migration going back to the series page</li>
+          <li>Fixed the desktop app freezing while resizing the window</li>
+          <li>Fixed the desktop app crashing on close on Linux</li>
+          <li>Fixed the desktop sidebar flickering when changing pages</li>
+          <li>Fixed a bright line at the edge of cover rows on desktop</li>
+          <li>Fixed Backup Location showing the wrong title</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.5.0</url>
     </release>
     <release version="1.4.0" date="2026-10-13">
+      <description>
+        <ul>
+          <li>Added SyncYomi settings and a sync button in Library and Updates when Sync with SyncYomi is on</li>
+          <li>Added KOReader Sync settings</li>
+          <li>Added missing-chapter notices in chapter lists and reader warnings before skipping missing or filtered chapters</li>
+          <li>Added per-series chapter sorting, shared with the Suwayomi web interface for every order except alphabetical</li>
+          <li>Added a warning in Connection when signing in to a remote server over unencrypted HTTP</li>
+          <li>Changed which upcoming unread chapters are kept offline to follow each series' chosen chapter sort</li>
+          <li>Made Dark mode the default for new installs</li>
+          <li>Changed selected chapter rows and chips to use the theme's colours</li>
+          <li>Made restored Android installs ask you to sign in again</li>
+          <li>Added the series download choices, including Next chapter and Unread, to library selections, applying them to each selected series</li>
+          <li>Made screen changes, dialogs, page turns and double-tap zoom instant when Android's Remove animations is on</li>
+          <li>Gave every theme a light palette with clearer text, tabs and badges</li>
+          <li>Added System, Light and Dark choices during setup</li>
+          <li>Added arrows for browsing themes during setup and in Appearance settings</li>
+          <li>Gave new desktop installs a larger window so setup fits without scrolling</li>
+          <li>Made Test connection suggest a sign-in method without changing one you've chosen</li>
+          <li>Expanded Search my network to ports 4567 to 4570 and added a choice when several servers are found</li>
+          <li>Filled translation gaps in German, Chinese, Japanese, Portuguese and other languages</li>
+          <li>Added app and server versions and the platform to logs copied with Copy debug log</li>
+          <li>Reduced library and History loading times and cut repeated checks at launch</li>
+          <li>Stopped reloading the library when you leave a series without changing it</li>
+          <li>Reduced data use in Updates, library update progress and libraries with Continue reading button off</li>
+          <li>Explained why Tsumiru needs access to the local network in the iOS permission prompt</li>
+          <li>Added connection and sign-in errors to the debug log</li>
+          <li>Encrypted saved sign-in details for background downloads and notifications and stopped saving the sign-in password</li>
+          <li>Removed sign-in tokens from cover and page addresses inside the mobile and desktop apps</li>
+          <li>Reduced the app's size by removing unused images and fonts</li>
+          <li>Fixed the offline banner disappearing while you were still viewing offline, keeping Go online available</li>
+          <li>Fixed the last page of a long strip hiding under the reader menu, with There's no next chapter on the final card</li>
+          <li>Fixed long-strip chapters sometimes staying unread after reaching the end</li>
+          <li>Fixed reader settings showing paged controls for series that open in long-strip mode</li>
+          <li>Fixed migration sometimes failing to start on the web</li>
+          <li>Fixed new-chapter notifications using the launcher icon on Android</li>
+          <li>Fixed the white-square icon on Android background download notifications</li>
+          <li>Fixed old unread chapters triggering notifications or background downloads after a reinstall or re-enabling notifications</li>
+          <li>Fixed a false account-settings error flashing while Downloads and Library settings load</li>
+          <li>Fixed Back failing to close the app from Library after visiting History from More</li>
+          <li>Fixed covers, pages and background downloads starting without the saved Basic auth sign-in at launch</li>
+          <li>Fixed unsupported device languages starting the app in Arabic instead of English</li>
+          <li>Fixed the iOS and macOS app language lists to include Norwegian Bokmål, Brazilian Portuguese, Tamil and Traditional Chinese</li>
+          <li>Fixed extra gaps above and below the reader when Ignore Safe Area is off</li>
+          <li>Fixed restoring backups with uppercase file extensions</li>
+          <li>Fixed source searches and filter changes mixing in results from the previous search</li>
+          <li>Fixed Browse and Updates failing to load more pages after switching between home and remote server addresses</li>
+          <li>Fixed Browse and Updates hiding loading errors or leaving the loading indicator spinning</li>
+          <li>Fixed setup skipping sign-in when a server behind a proxy requires Basic auth</li>
+          <li>Fixed the reader losing your place or failing to load the next chapter after a connection change</li>
+          <li>Fixed keep-offline downloads getting stuck after a source replaces a chapter</li>
+          <li>Fixed background keep-offline downloads ignoring chapter numbers</li>
+          <li>Fixed some series showing zero unread chapters in the offline library</li>
+          <li>Fixed Browse freezing and crashing on Android 12 and newer with AVIF covers</li>
+          <li>Fixed background downloads and new-chapter checks timing out away from home after the app was last used at home</li>
+          <li>Fixed downloaded series disappearing after switching server addresses while offline, restoring View offline</li>
+          <li>Fixed new chapters needing a manual library refresh after reopening the app with an expired sign-in</li>
+          <li>Fixed sign-in errors at launch and during background downloads and new-chapter checks when the session expires</li>
+          <li>Fixed long-strip taps scrolling with animation when Animate page transitions is off</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.4.0</url>
     </release>
     <release version="1.3.3" date="2026-09-22">
+      <description>
+        <ul>
+          <li>Added visible progress while checking the server connection, searching the network and signing in during setup</li>
+          <li>Collapsed Custom HTTP headers into an expandable row during setup, showing the number configured</li>
+          <li>Removed unused packages and updated dependencies</li>
+          <li>Fixed large libraries failing to load beyond the first page</li>
+          <li>Fixed setup losing the entered server address and connection result</li>
+          <li>Fixed Next doing nothing instead of checking the connection or signing in during setup</li>
+          <li>Fixed the login form disappearing during sign-in</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.3.3</url>
     </release>
     <release version="1.3.2" date="2026-09-21">
+      <description>
+        <ul>
+          <li>Added multi-user accounts so each person can sign in to a Suwayomi server with their own library, downloads and permissions</li>
+          <li>Added an Account screen showing your role and permissions, with Change password and Sign out</li>
+          <li>Added user management so administrators can create accounts and issue a Registration code or Recovery code</li>
+          <li>Added Inactive account downloads to remove downloads another account left on this device</li>
+          <li>Added Keep recently-read chapters downloaded to fetch the next chapter as you cross a chapter boundary</li>
+          <li>Added a Library update errors screen that opens from the failed-update notification and lists series that failed during the last library update, each with a Migrate button</li>
+          <li>Added Select below to the chapter multi-select menu</li>
+          <li>Added options to stop keeping chapters downloaded and remove downloaded chapters in the offline picker when selecting multiple library series</li>
+          <li>Completed the Chinese translations for zh, zh-Hans and zh-Hant</li>
+          <li>Added confirmation whenever you delete chapters in bulk, with a warning when they will also be removed from this device</li>
+          <li>Changed the library update button to a stop button while an update is running</li>
+          <li>Replaced the Updates summary sheet with the Library update errors screen</li>
+          <li>Added a spinner that appears as soon as you tap Download to server</li>
+          <li>Added Retry all to the Downloads Server tab whenever any download has failed</li>
+          <li>Updated the Browse tab's update count after installing, updating or uninstalling an extension</li>
+          <li>Updated the Updates list to show new entries as a background library check finishes, preserving your place in the list</li>
+          <li>Fixed background downloads skipping series past the first page of a large library</li>
+          <li>Fixed Keep next N unread downloading chapters behind your furthest-read position</li>
+          <li>Fixed bulk keep-rule changes only taking effect for overnight downloads after the app was next sent to the background</li>
+          <li>Fixed series remaining scheduled for overnight downloads after you removed them from this device</li>
+          <li>Fixed bulk keep-rule changes downloading chapters to this device without storing them on the server</li>
+          <li>Fixed inconsistent handling of releases with the same chapter number when marking chapters as read, deleting them or navigating in the reader</li>
+          <li>Fixed overnight downloads stopping when the access token expired</li>
+          <li>Fixed downloads restarting when the notification panel was closed</li>
+          <li>Fixed failures when changing the server address while downloads were registered</li>
+          <li>Fixed downloaded chapters being fetched again and storage use being miscounted at desktop launch</li>
+          <li>Fixed background catch-up never retrying chapters it had given up on</li>
+          <li>Fixed source filters appearing partially selected before you tapped them</li>
+          <li>Fixed tapping a queued or active device download failing to cancel it</li>
+          <li>Fixed bulk chapter deletion doing nothing in the web app</li>
+          <li>Fixed getting stuck in an unauthorised library by adding a Signed out screen that opens connection settings</li>
+          <li>Fixed the Library failing to refresh when opened during an ongoing library update</li>
+          <li>Fixed signing in appearing to hang forever, by moving the offline library into its account instead of copying every downloaded chapter</li>
+          <li>Fixed blank labels throughout the German translation</li>
+          <li>Fixed offline downloads and reading progress not carrying over when the library moved into its account</li>
+          <li>Fixed the Downloads queue header flickering on a slow or unreachable server</li>
+          <li>Fixed kept series being dropped from the device when a library timestamp was misread</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.3.2</url>
     </release>
     <release version="1.3.1" date="2026-09-21" type="development">
+      <description>
+        <ul>
+          <li>Added multi-user accounts so each person can sign in to a Suwayomi server with their own library, downloads and permissions</li>
+          <li>Added an Account screen showing your role and permissions, with Change password and Sign out</li>
+          <li>Added user management so administrators can create accounts and issue a Registration code or Recovery code</li>
+          <li>Added Inactive account downloads to remove downloads another account left on this device</li>
+          <li>Added Keep recently-read chapters downloaded to fetch the next chapter as you cross a chapter boundary</li>
+          <li>Added a Library update errors screen that opens from the failed-update notification and lists series that failed during the last library update, each with a Migrate button</li>
+          <li>Added Select below to the chapter multi-select menu</li>
+          <li>Added options to stop keeping chapters downloaded and remove downloaded chapters in the offline picker when selecting multiple library series</li>
+          <li>Completed the Chinese translations for zh, zh-Hans and zh-Hant</li>
+          <li>Added confirmation whenever you delete chapters in bulk, with a warning when they will also be removed from this device</li>
+          <li>Changed the library update button to a stop button while an update is running</li>
+          <li>Replaced the Updates summary sheet with the Library update errors screen</li>
+          <li>Added a spinner that appears as soon as you tap Download to server</li>
+          <li>Added Retry all to the Downloads Server tab whenever any download has failed</li>
+          <li>Updated the Browse tab's update count after installing, updating or uninstalling an extension</li>
+          <li>Updated the Updates list to show new entries as a background library check finishes, preserving your place in the list</li>
+          <li>Fixed background downloads skipping series past the first page of a large library</li>
+          <li>Fixed Keep next N unread downloading chapters behind your furthest-read position</li>
+          <li>Fixed bulk keep-rule changes only taking effect for overnight downloads after the app was next sent to the background</li>
+          <li>Fixed series remaining scheduled for overnight downloads after you removed them from this device</li>
+          <li>Fixed bulk keep-rule changes downloading chapters to this device without storing them on the server</li>
+          <li>Fixed inconsistent handling of releases with the same chapter number when marking chapters as read, deleting them or navigating in the reader</li>
+          <li>Fixed overnight downloads stopping when the access token expired</li>
+          <li>Fixed downloads restarting when the notification panel was closed</li>
+          <li>Fixed failures when changing the server address while downloads were registered</li>
+          <li>Fixed downloaded chapters being fetched again and storage use being miscounted at desktop launch</li>
+          <li>Fixed background catch-up never retrying chapters it had given up on</li>
+          <li>Fixed source filters appearing partially selected before you tapped them</li>
+          <li>Fixed tapping a queued or active device download failing to cancel it</li>
+          <li>Fixed bulk chapter deletion doing nothing in the web app</li>
+          <li>Fixed getting stuck in an unauthorised library by adding a Signed out screen that opens connection settings</li>
+          <li>Fixed the Library failing to refresh when opened during an ongoing library update</li>
+          <li>Fixed signing in appearing to hang forever, by moving the offline library into its account instead of copying every downloaded chapter</li>
+          <li>Fixed blank labels throughout the German translation</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.3.1</url>
     </release>
     <release version="1.2.1" date="2026-09-08">
+      <description>
+        <ul>
+          <li>Fixed the Linux Flatpak showing Tsumiru couldn't start instead of opening</li>
+          <li>Fixed categories added on another device not appearing until the app was restarted</li>
+          <li>Fixed the storage limit being ignored on Windows</li>
+          <li>Fixed downloads leaving folders behind on Windows when a file was briefly locked</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.2.1</url>
     </release>
     <release version="1.2.0" date="2026-09-07">
+      <description>
+        <ul>
+          <li>Added Custom HTTP headers for servers behind an authentication gateway, Zero Trust guard, or reverse proxy</li>
+          <li>Added an optional Internal / LAN URL alongside your Server URL, with an Active connection row showing whether you are Using LAN or Using remote</li>
+          <li>Tapping a series in On device now opens Downloaded chapters, with Retry and Remove from device on each row</li>
+          <li>Stalled downloads now show a banner saying why, with a Retry button</li>
+          <li>Added Chapter grouping to the Updates filters, with Collapsed and Expanded modes</li>
+          <li>Added Download files in the background, so background checks can fetch chapters instead of only queueing them</li>
+          <li>Added Keep recently-read chapters downloaded, which re-downloads keep-window chapters if they go missing</li>
+          <li>Extensions can now be repaired with Reinstall</li>
+          <li>The Server downloads tab is now the same list as On device, with a Queue header and a page count on the active download</li>
+          <li>The server queue now reorders by long press or the drag handle, and each row has Retry, Cancel, Move to top and Move to bottom</li>
+          <li>Continuous horizontal reading modes now scroll continuously instead of a page at a time</li>
+          <li>Queued downloads that Android refuses to start now stay visible and recoverable instead of disappearing</li>
+          <li>Background downloads can now resume on their own without you reopening the app</li>
+          <li>Pause and Wi-Fi only preferences are kept when downloads recover</li>
+          <li>Switching server or account no longer lets downloads carry on with old credentials</li>
+          <li>Chapters your server cannot produce are now given up on after a few attempts instead of asked for forever</li>
+          <li>Background downloads no longer hang on a dead connection</li>
+          <li>Background warnings and errors now reach the in-app debug log</li>
+          <li>Applying a Keep offline rule to several series now shows one continuous progress count</li>
+          <li>Chapters found by a library update now finish downloading without opening the series</li>
+          <li>When a chapter in your Keep offline rule cannot be downloaded, the next unread chapter takes its place</li>
+          <li>Library search stays responsive on large libraries</li>
+          <li>Long strips with page cropping on now scroll more smoothly and use less memory</li>
+          <li>The On device list no longer stutters while a download is running</li>
+          <li>The library's On device badge and filter now update as downloads finish</li>
+          <li>Offline download indicators now appear before the server connection is established</li>
+          <li>Extension errors now show a readable message instead of a wall of code</li>
+          <li>The login and Basic Auth dialogs now submit when you press Enter</li>
+          <li>Fixed logins on macOS not surviving a restart</li>
+          <li>Fixed Simple Login rejecting valid credentials on Android, iOS and desktop</li>
+          <li>Fixed Browse source filters resetting each time you reopened them</li>
+          <li>Fixed Reset in the source filters leaving the old results on screen</li>
+          <li>Fixed pinch zoom drifting away from the point between your fingers</li>
+          <li>Fixed zooming near the top or bottom of a page pushing it out of view</li>
+          <li>Fixed the webtoon reader jumping to the previous chapter on a small scroll near the top</li>
+          <li>Fixed the webtoon reader loading the next chapter too early on long chapters</li>
+          <li>Fixed returning to the previous chapter landing at the top of a tall page</li>
+          <li>Fixed date headers on Updates repeating as you scrolled</li>
+          <li>Fixed chapters read on another device ignoring your delete-while-reading settings</li>
+          <li>Fixed a chapter with no pages spinning as downloading forever</li>
+          <li>Fixed the download notification flashing in a loop for a chapter that fails immediately</li>
+          <li>Fixed the tracker using the wrong setting for chapters you marked read while offline</li>
+          <li>Fixed switching servers leaving the app retrying a sign-in against the old one</li>
+          <li>Fixed a crash when marking several chapters read at once</li>
+          <li>Fixed crashes when deleting a chapter from the server after leaving the screen</li>
+          <li>Fixed a crash loop in the library category tabs</li>
+          <li>Fixed installing an extension from an empty file appearing to succeed on web</li>
+          <li>Fixed the app asking your server for the same chapters twice while catching up on new ones</li>
+          <li>Fixed Download to server queueing chapters your server already had</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.2.0</url>
     </release>
     <release version="1.1.5" date="2026-08-10">
+      <description>
+        <ul>
+          <li>Downloads now wait for your server to come back before trying again</li>
+          <li>The app now switches to offline mode straight away when your server is unreachable</li>
+          <li>Library covers now appear faster and use less data</li>
+          <li>The download notification now stays on screen and names what stopped the queue</li>
+          <li>The offline banner and its Refresh button now appear on series pages</li>
+          <li>Reduced the work your server does while you use the app</li>
+          <li>Removed the reader magnifier, since pinch and double-tap zoom cover it</li>
+          <li>Long press in the reader can now be switched off entirely with Show actions on long tap</li>
+          <li>Fixed the download queue failing all at once when your server became unreachable</li>
+          <li>Fixed downloads not resuming when the app was opened while your server was unreachable</li>
+          <li>Fixed downloaded chapters opening slowly or not at all offline</li>
+          <li>Fixed categories with nothing downloaded disappearing from the library offline</li>
+          <li>Fixed Suggestions leaving an empty gap when it could not load</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.5</url>
     </release>
     <release version="1.1.4" date="2026-08-08">
+      <description>
+        <ul>
+          <li>Added an extension update count to the Browse tab in the navigation bar</li>
+          <li>Turned Reader initial overlay off by default, so chapters open straight to the page</li>
+          <li>Improved CPU usage while downloading series</li>
+          <li>Fixed high CPU usage on your device and server every time the app launched</li>
+          <li>Fixed genre tags being unreadable in light mode</li>
+          <li>Fixed being unable to leave Global Search when opened from the library</li>
+          <li>Fixed the paged reader stopping halfway between two pages</li>
+          <li>Fixed the seekbar chapter buttons jumping to the first or last page in webtoon mode</li>
+          <li>Fixed the seekbar chapter buttons pointing the wrong way in right-to-left reading</li>
+          <li>Fixed the download queue stalling without an explanation after a connection dropped</li>
+          <li>Fixed interrupted chapter downloads appearing complete</li>
+          <li>Fixed failed re-downloads deleting chapters already saved on your device</li>
+          <li>Fixed chapters removed from the server reappearing on your device</li>
+          <li>Fixed Re-authenticate doing nothing with JWT or simple login</li>
+          <li>Fixed installed extensions not adding their sources to Sources until the app restarted</li>
+          <li>Fixed sign-in credentials not being saved on macOS</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.4</url>
     </release>
     <release version="1.1.3" date="2026-08-01">
+      <description>
+        <ul>
+          <li>Improved double-tap detection in the paged reader</li>
+          <li>Fixed chapters still showing as unread in Updates after you read them</li>
+          <li>Fixed downloaded chapters being deleted when Keep offline should have kept them</li>
+          <li>Fixed pages not turning when you tap quickly in the paged reader</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.3</url>
     </release>
     <release version="1.1.2" date="2026-07-30">
+      <description>
+        <ul>
+          <li>Added hiding and showing categories while offline, with the change applied on your device until the next server sync</li>
+          <li>Made library covers appear instantly when switching categories or returning to the app</li>
+          <li>Made cover loading animations quicker and subtler, skipping the placeholder entirely when a cover loads fast</li>
+          <li>Fixed categories deleted on the server still showing up offline</li>
+          <li>Fixed hidden categories reappearing offline</li>
+          <li>Fixed offline category tabs all showing the same series count</li>
+          <li>Fixed deleting a category failing silently without a connection</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.2</url>
     </release>
     <release version="1.1.1" date="2026-07-30">
+      <description>
+        <ul>
+          <li>Added an Original size option to Long strip scale, so pages show at their true size instead of stretching to fit the window</li>
+          <li>Added a Maximum width slider for long strip, set as a percentage of the window or a fixed pixel width</li>
+          <li>Added a View offline button to the library loading screen, so you can go straight to your downloaded library instead of waiting for a connection</li>
+          <li>Added automatic downloads after every library update, fetching new chapters for series with a Keep offline rule and removing older ones past its limit</li>
+          <li>Added a Download new chapters in the background option on Android, so keep-offline series stay current while the app is closed</li>
+          <li>Made chapter auto-delete wait until you close the reader</li>
+          <li>Made offline mode keep your library covers on hand, so artwork shows without a connection</li>
+          <li>Made the app notice an unreachable server faster and switch to offline mode sooner</li>
+          <li>Fixed the Unread sort putting series you had finished at the top</li>
+          <li>Fixed alphabetical sorting putting capital letters first</li>
+          <li>Fixed the Started filter not counting series where you had finished chapters</li>
+          <li>Fixed the adult content filter hiding regular series just because their source also carries adult titles</li>
+          <li>Fixed the paged reader stopping partway between two pages</li>
+          <li>Fixed the pause control on the Downloads screen disappearing</li>
+          <li>Fixed the Keep offline limit deleting chapters you had only just read</li>
+          <li>Fixed the file picker showing an empty folder on the Linux flatpak</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.1</url>
     </release>
     <release version="1.1.0" date="2026-07-28">
+      <description>
+        <ul>
+          <li>Added filters to the Updates and History screens</li>
+          <li>Added a Grid style row for Uniform, Non-uniform, and Staggered covers, so artwork of different shapes fits without cropping</li>
+          <li>Added a Badges tab for reordering cover badges and picking which corner each one sits in</li>
+          <li>Added library grouping By tag and By language</li>
+          <li>Added a List size slider for the List and Descriptive List layouts</li>
+          <li>Added a Show plain badge option to the Unread badge setting, for a badge with no number on it</li>
+          <li>Replaced the library and chapter filter checkboxes with Any, Included, and Excluded chips</li>
+          <li>Made History show series that are no longer in your library</li>
+          <li>Made settings screens open full screen, so one Back goes back one screen</li>
+          <li>Renamed the reading modes in settings to Long strip and Long strip with gaps, matching the reader</li>
+          <li>Made long strip always scroll on into the next chapter and removed the Infinity Scrolling Mode setting</li>
+          <li>Turned Tap zones on by default, so tapping the screen edge turns the page</li>
+          <li>Turned Show tap zones overlay off by default (the zones used to flash on every chapter open)</li>
+          <li>Hid Quick Search on touch devices</li>
+          <li>Made Long strip with gaps use the same reader as every other mode, so it gets the same zoom and chapter transitions</li>
+          <li>Made tapping a moving page stop it instead of opening the reader controls</li>
+          <li>Made the zoom settings separate for the Paged and Long strip readers (changing one used to change both)</li>
+          <li>Fixed tapping the screen edge not turning the page</li>
+          <li>Fixed pinch-zooming leaving the reader stuck between two pages</li>
+          <li>Fixed Original size showing only part of a page with no way to reach the rest</li>
+          <li>Fixed Disable zoom in having no effect in the paged reader</li>
+          <li>Fixed Auto scroll switching itself off whenever you dragged the page</li>
+          <li>Fixed covers being squashed instead of keeping their shape</li>
+          <li>Fixed a back swipe opening the filter panel instead of going back</li>
+          <li>Fixed Back not leaving Global Search</li>
+          <li>Fixed the Started filter matching everything in your library</li>
+          <li>Fixed Delete finished chapters while reading removing the wrong chapter</li>
+          <li>Fixed Badge layout order and corner choices resetting</li>
+          <li>Fixed the library Filter and Display sheet clipping its last options during a library update</li>
+          <li>Fixed the Keep offline sheet clipping its options during a library update</li>
+          <li>Fixed the Updates list repeating rows as you scrolled</li>
+          <li>Fixed the Updates header sitting lower than every other tab</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.1.0</url>
     </release>
     <release version="1.0.0" date="2026-07-25">
+      <description>
+        <ul>
+          <li>Added mass migration to move many series between sources at once, with a Migrate tab in Browse</li>
+          <li>Added notifications for new chapters, downloads, app updates, and errors</li>
+          <li>Added duplicate detection with a warning when adding a series already in your library and a Scan for duplicates tool in the library menu</li>
+          <li>Added preferred scanlation groups per series so chapter lists show one entry per chapter</li>
+          <li>Added Extension stores for managing where your server installs extensions from</li>
+          <li>Added a Suggestions row of recommended series to the manga details page</li>
+          <li>Added a Sources filter screen to hide sources you never use</li>
+          <li>Added long-press multi-select when browsing a source to add many series to your library at once</li>
+          <li>Added animated bottom navigation icons</li>
+          <li>Made auto reading mode respect your default reading mode and set that default to right-to-left on new installs</li>
+          <li>Removed the option to delete individual entries from history</li>
+          <li>Replaced the extension repo screen on older servers with a reminder to update your server</li>
+          <li>Added an inline search bar that stays put while you scroll, toggled with Persistent search bar in Library settings</li>
+          <li>Made the tracking card show the tracker's chapter total</li>
+          <li>Made series opened from Browse show their full details right away</li>
+          <li>Made chapter sorting work without a connection</li>
+          <li>Updated the manga description renderer</li>
+          <li>Fixed a crash on startup</li>
+          <li>Fixed bulk-added series not appearing in the library until a refresh</li>
+          <li>Fixed reader, offline, and server-switch reliability issues</li>
+          <li>Fixed history and library display issues</li>
+          <li>Fixed settings and backup issues</li>
+          <li>Fixed sign-in sessions dropping unexpectedly</li>
+          <li>Fixed the extension store help link</li>
+          <li>Fixed crashes when opening some screens</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.0.0</url>
     </release>
     <release version="0.9.2" date="2026-07-18">
+      <description>
+        <ul>
+          <li>Fixed the app failing to open on Windows with a sqlite3.dll error</li>
+          <li>Fixed a crash when adding a manga to the library</li>
+          <li>Fixed the reader flashing black while resizing the window on desktop</li>
+          <li>Fixed Sources, Extensions, History, and search flashing a spinner over the list on refresh</li>
+          <li>Improved the spacing on the connection error and empty state screens</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.9.2</url>
     </release>
     <release version="0.9.1" date="2026-07-17">
+      <description>
+        <ul>
+          <li>Fixed infinity scrolling dead-ending at chapter boundaries after resuming a series</li>
+          <li>Fixed "Loading previous chapter..." showing without the chapter ever arriving</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.9.1</url>
     </release>
     <release version="0.9.0" date="2026-07-17">
+      <description>
+        <ul>
+          <li>Added a grid view of numbered tiles for the chapter list, showing read and download state, with the choice remembered per series</li>
+          <li>Added By Chapter Number and Alphabetically chapter sorts</li>
+          <li>Added a Display tab to switch chapter titles between Source title and Chapter number</li>
+          <li>Added app-wide desktop keyboard shortcuts, listed under Keyboard shortcuts in Settings</li>
+          <li>Added Global Search (Ctrl + F on desktop) across your library, app screens, and sources</li>
+          <li>Added status, source, and tracked filters plus OR groups to library search</li>
+          <li>Added a choice of what backups include, such as History, Tracking, and App settings</li>
+          <li>Added a Migrate button to failed library updates</li>
+          <li>Added extension repo management to the Extensions tab</li>
+          <li>Added an on-device badge for series with chapters saved on this device, with a toggle under the library Display settings</li>
+          <li>Gave the desktop app a theme-matched title bar, a remembered window size, and a rounded icon</li>
+          <li>Reduced GPU use while scrolling webtoons by loading pages at the size shown on screen</li>
+          <li>Fixed chapters flipping back to unread after you had read them</li>
+          <li>Fixed Android Back closing the app instead of returning to the Library tab</li>
+          <li>Fixed pages overlapping when zooming in the double-page reader</li>
+          <li>Fixed the Page layout setting having no effect in the paged reader</li>
+          <li>Fixed building on Windows with current Visual Studio versions</li>
+          <li>Fixed a compile failure with current Flutter versions</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.9.0</url>
     </release>
     <release version="0.8.5" date="2026-07-14">
+      <description>
+        <ul>
+          <li>Added auto scroll for webtoons with adjustable speed</li>
+          <li>Added auto advance to turn pages on a timer in the left-to-right and right-to-left reading modes</li>
+          <li>Added desktop keyboard navigation to the reader, with arrow keys and shortcuts for paging and chapters</li>
+          <li>Added changing categories for several series at once</li>
+          <li>Added a progress banner while your library updates</li>
+          <li>Added pull-to-refresh to the library</li>
+          <li>Added a collapsible desktop sidebar</li>
+          <li>Set new series to open in the reading mode that matches their type, webtoon or paged</li>
+          <li>Capped the crash log's size and added a way to clear it</li>
+          <li>Pointed the app to Connection settings when the server can't be reached, instead of a blank screen</li>
+          <li>Fixed reading progress being lost when you close the app straight from the reader</li>
+          <li>Fixed crashes when moving between the reader and a series page</li>
+          <li>Fixed reading forward marking a finished chapter as unread</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.8.5</url>
     </release>
     <release version="0.8.4" date="2026-07-11">
+      <description>
+        <ul>
+          <li>Rebuilt the page-by-page reader with zoom, pan, smoother page turns and double-page spreads, and controls matching the long-strip reader</li>
+          <li>Added your own tags on any manga from its details page</li>
+          <li>Added filtering the library by tag, and search terms like tag:seinen, author:oda, and rating:&gt;=4</li>
+          <li>Added actions when tapping a genre or tag: search your library, search all sources, or copy it</li>
+          <li>Added Your rating on the details page, with library sort by Rating and a Minimum rating filter</li>
+          <li>Added a Comfortable grid library display option showing each title under its cover</li>
+          <li>Added a Read progress bar display option showing how much of each series you've read</li>
+          <li>Added a Default category setting for where newly added manga go, or have the app ask each time</li>
+          <li>Fixed the Android Back button closing the app instead of returning to the Library tab</li>
+          <li>Fixed switching servers keeping the previous server's downloads without asking</li>
+          <li>Fixed the long-strip reader not scrolling to the end of chapters that finish with short pages, which kept them from marking as read</li>
+          <li>Fixed reading progress not always saving when you leave the reader</li>
+          <li>Fixed category edits not updating the library immediately</li>
+          <li>Fixed Global Search forgetting whether you last searched pinned sources or all of them</li>
+          <li>Fixed the unread-count badge being unreadable on light-accent themes like Monochrome</li>
+          <li>Fixed a stray colored dot in the genre list on some sources</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.8.4</url>
     </release>
     <release version="0.8.2" date="2026-07-05">
+      <description>
+        <ul>
+          <li>Replaced the unexpected error screen for server problems with a clear message</li>
+          <li>Fixed browsing a manga adding it to your library</li>
+          <li>Fixed Clear Cache in Settings doing nothing</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.8.2</url>
     </release>
     <release version="0.8.1" date="2026-07-03">
+      <description>
+        <ul>
+          <li>Turned Auto-refresh on Timeout on by default</li>
+          <li>Fixed the "No stream event" timeout errors when reading from slow sources</li>
+          <li>Fixed the Server Request Timeout setting having no effect, with a new 30 second default and a 120 second maximum</li>
+          <li>Fixed the Linux Flatpak reporting the wrong version</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.8.1</url>
     </release>
     <release version="0.8.0" date="2026-07-03">
+      <description>
+        <ul>
+          <li>Added reader settings for scale type, double pages for spreads, crop borders, brightness, background color, color filters, and fullscreen</li>
+          <li>Added per-series reader settings under For this series alongside your defaults, applying as you change them</li>
+          <li>Added double-tap to zoom in where you tapped, and double-tap again to zoom out</li>
+          <li>Added long-press on a page to copy, share, or save the image</li>
+          <li>Added a four-tab library panel: Filter, Sort, Display, and Group</li>
+          <li>Added filtering by downloaded, unread, categories, or tracked, each including or excluding</li>
+          <li>Added more sort options, including Random and Tracker score</li>
+          <li>Added a Cover-only grid display option, separate column counts for portrait and landscape, and more badges</li>
+          <li>Added grouping the library by source, status, or track status</li>
+          <li>Fixed library cover titles being unreadable in light mode</li>
+          <li>Fixed the session-expired banner's Re-authenticate button not always opening the sign-in dialog</li>
+          <li>Fixed web setup failing with "Unauthorized" instead of showing the sign-in form</li>
+          <li>Fixed web setup rejecting server addresses without the http:// part</li>
+          <li>Fixed a crash that could happen when opening a webtoon chapter</li>
+          <li>Fixed reader settings sliders not following your finger as you drag</li>
+          <li>Fixed the one-click Flatpak install link pointing at the project's old location</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.8.0</url>
     </release>
     <release version="0.7.2" date="2026-07-01">
+      <description>
+        <ul>
+          <li>Added choosing how much to keep when you mark a series Keep offline from the library: the next 5, 10, or 25 unread, all unread, or all</li>
+          <li>Added showing which Keep offline mode is active on a title</li>
+          <li>Made clearing the server download queue update the list instantly</li>
+          <li>Fixed the long-strip reader not scrolling on iOS</li>
+          <li>Fixed "What's New" showing an old changelog instead of the current release notes</li>
+          <li>Fixed the in-app update check pointing at the wrong repository</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.7.2</url>
     </release>
     <release version="0.7.1" date="2026-06-30">
+      <description>
+        <ul>
+          <li>Added keeping the screen on while reading, on by default</li>
+          <li>Added a choice when opening Web View: the source site or your server's own page for the manga</li>
+          <li>Added pinning sources to keep them at the top, and filtering Global Search by source</li>
+          <li>Added pausing and resuming on-device downloads, choosing which categories download on their own, and a Wi-Fi-only option, on by default</li>
+          <li>Added one Downloads screen with Server and On device tabs</li>
+          <li>Added a readable startup error with a copy-log button, plus copying the latest log from the bottom of Settings</li>
+          <li>Added a confirmation step before queueing a large bulk download</li>
+          <li>Made turning off adult content hide adult sources, not just adult extensions</li>
+          <li>Sorted extensions alphabetically within each group</li>
+          <li>Fixed bulk mark-as-read skipping your trackers</li>
+          <li>Fixed the manga page and updates list showing stale read and in-library state after you act</li>
+          <li>Fixed the auth-mode menu in connection settings opening in the wrong place</li>
+          <li>Fixed reading several chapters back to back saving progress to the wrong chapter or dropping offline reads</li>
+          <li>Fixed a sync being able to wipe offline bookmarks</li>
+          <li>Fixed the live server connection not signing back in after a re-login, which froze the download and library-update feeds</li>
+          <li>Fixed failed server actions looking like they worked</li>
+          <li>Fixed chapters deleted on the server staying on your device</li>
+          <li>Fixed first-run server discovery hanging</li>
+          <li>Fixed manga details staying empty on first open until a manual refresh</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.7.1</url>
     </release>
     <release version="0.7.0" date="2026-06-28">
+      <description>
+        <ul>
+          <li>Added tracker support: connect the trackers your Suwayomi server offers, such as AniList and MyAnimeList, under Settings → Tracking, then link one to a series from its manga page</li>
+          <li>Added editing a linked tracker from the manga page, including status, score, and chapters read</li>
+          <li>Added automatic tracker updates when you mark chapters read, including offline reads that sync when you reconnect</li>
+          <li>Added carrying tracker links over when you migrate a series to another source</li>
+          <li>Added automatic download-ahead with options for the next 5, 10, or 25 unread, all unread, or every chapter</li>
+          <li>Added deleting chapters automatically as you finish them, with separate switches for this device and the server under Settings → Downloads</li>
+          <li>Added a Continue reading button option under the library's Display settings that jumps straight to your next unread chapter</li>
+          <li>Added a switch under Settings → Reader to silence feedback toasts like "No more chapters ahead"</li>
+          <li>Added a Refresh chapters from source toggle under Settings → Library, off by default</li>
+          <li>Made the offline save button work for chapters the server has not downloaded yet, triggering the server download first</li>
+          <li>Made chapter lists show what your server already has when a source site is unreachable, instead of an empty list</li>
+          <li>Fixed series removed from your library still showing up in it</li>
+          <li>Fixed filter checkboxes being invisible on light themes, and the filter dialog's tab underline sitting off the selected tab</li>
+          <li>Fixed the continuous reader spamming "No more chapters ahead" while you scroll</li>
+          <li>Fixed several light-theme spots where selected states and the Android navigation-bar icons were white-on-white</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.7.0</url>
     </release>
     <release version="0.6.1" date="2026-06-26">
+      <description>
+        <ul>
+          <li>Added the first iOS build, an unsigned IPA you sideload, with instructions under Install below</li>
+          <li>Added a Don't remind me about this version checkbox to the update prompt</li>
+          <li>Moved server URL, port, and authentication together under More → Connection</li>
+          <li>Limited Settings → Server to the Suwayomi server's own settings</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.6.1</url>
     </release>
     <release version="0.6.0" date="2026-06-26">
+      <description>
+        <ul>
+          <li>Added offline reading: download chapters to your device and read them with no server connection</li>
+          <li>Added downloads that keep running after you leave the app</li>
+          <li>Added automatic fallback to your on-device copies when the server is unreachable</li>
+          <li>Added an Incognito mode that pauses reading history and last-read updates</li>
+          <li>Added a Hide category option that keeps a category's tab off the library view</li>
+          <li>Added a guided three-step setup for new installs that lets you pick a theme and connect your server</li>
+          <li>Added Search my network to find a Suwayomi server on your LAN during setup</li>
+          <li>Added Test connection to check the address you entered and report connected, login needed, unreachable, or not a Suwayomi server</li>
+          <li>Added setup sign-in for Basic auth, Simple login, and UI login, with credential validation</li>
+          <li>Added multi-select to the library and chapter lists</li>
+          <li>Added a Soon estimate on ongoing series for the next release</li>
+          <li>Moved reader controls above the Android navigation bar and clear of camera cutouts</li>
+          <li>Made webtoon pages load ahead in reading order</li>
+          <li>Made the phone landscape layout usable</li>
+          <li>Redesigned the details page action row</li>
+          <li>Fixed the webtoon progress bar landing on the wrong page in downloaded chapters</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.6.0</url>
     </release>
     <release version="0.5.0" date="2026-06-20">
+      <description>
+        <ul>
+          <li>Added 13 curated themes: Indigo Night, Carbon, Plum, Regression, Ember, Synthwave, Terminal, Catppuccin, Nord, Gruvbox, Dracula, Monochrome, and Royal, plus a custom accent color and a Pure black (AMOLED) mode</li>
+          <li>Added a draggable webtoon progress bar that scrubs through the chapter</li>
+          <li>Added mouse and trackpad drag-scroll everywhere on desktop and web</li>
+          <li>Moved theming to one place under Settings → Appearance, with every theme using its exact designed colors</li>
+          <li>Changed the default library sort to Last Read</li>
+          <li>Turned the Downloaded badge on covers off by default</li>
+          <li>Left-aligned app-bar titles and the desktop navigation header</li>
+          <li>Redesigned the manga details page with a full-bleed cover backdrop, a soft glow behind the cover, gradient action buttons, and translucent genre chips</li>
+          <li>Enabled wide-gamut Display P3 color in the web app</li>
+          <li>Fixed the manga-detail back button</li>
+          <li>Fixed a theme-picker scrollbar overlap</li>
+          <li>Fixed the Linux build</li>
+        </ul>
+      </description>
       <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v0.5.0</url>
     </release>
     <release version="0.4.1" date="2026-06-19">
