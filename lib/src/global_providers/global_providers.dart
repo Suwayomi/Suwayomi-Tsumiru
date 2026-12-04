@@ -39,6 +39,7 @@ import '../utils/graphql/legacy_user_fields_link.dart';
 import '../utils/logger/logger_link.dart';
 import '../utils/mixin/shared_preferences_client_mixin.dart';
 import '../utils/network/graphql_errors.dart';
+import '../utils/network/releasable_websocket_link.dart';
 import '../utils/network/socket_reconnect_policy.dart';
 import '../utils/network/timeout_http_client.dart';
 
@@ -493,8 +494,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
             null => 'not-due',
             RefreshSuccess() => 'success',
             RefreshAuthFailure() => 'auth-failure',
-            RefreshTransientFailure(:final error) =>
-              'transient cause=${describeDiagnosticError(error)}',
+            RefreshTransientFailure(:final error) => 'transient cause=${describeDiagnosticError(error)}',
           }}',
         );
       },
@@ -540,9 +540,10 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
 
   final reconnects = SocketReconnectPolicy();
   final payloadForConnect = initialPayload;
-  final wsLink = WebSocketLink(
+  final wsLink = ReleasableWebSocketLink(
     wsUrl,
     subProtocol: GraphQLProtocol.graphqlTransportWs,
+    onRefused: (_) => _wsAuthLog('request-refused reason=client-released'),
     config: SocketClientConfig(
       // Built for every connection attempt, whatever the auth mode; a null
       // payload stays null, so connection_init is unchanged.
@@ -572,8 +573,9 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
       },
     ),
   );
-  // Close replaced sockets to avoid leaking connections.
-  ref.onDispose(() => unawaited(wsLink.dispose().catchError((_) {})));
+  // Close replaced sockets to avoid leaking connections; a subscription
+  // reaching the released link afterwards must not reopen one.
+  ref.onDispose(() => unawaited(wsLink.release().catchError((_) {})));
   // A socket backing off without a network reconnects as soon as one is
   // back, instead of waiting out up to two minutes.
   try {
