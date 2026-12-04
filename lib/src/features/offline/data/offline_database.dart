@@ -1564,6 +1564,24 @@ class OfflineDatabase extends _$OfflineDatabase {
     return row.read(cnt) ?? 0;
   }
 
+  /// Chapters the background workers track: on the device, failed, pinned,
+  /// or with a fetch count or a generation. Ordered by manga then chapter.
+  Future<List<OfflineChapter>> chaptersWithWorkerState() =>
+      (select(offlineChapters)
+            ..where(
+              (t) =>
+                  t.deviceState.equalsValue(OfflineDeviceState.downloaded) |
+                  t.deviceState.equalsValue(OfflineDeviceState.error) |
+                  t.pinned.equals(true) |
+                  t.serverFetchAttempts.equals(0).not() |
+                  t.downloadGeneration.equals(0).not(),
+            )
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.mangaId),
+              (t) => OrderingTerm(expression: t.chapterIndex),
+            ]))
+          .get();
+
   /// Ordered by manga then chapter.
   Future<List<OfflineChapter>> chaptersInState(OfflineDeviceState state) =>
       (select(offlineChapters)
