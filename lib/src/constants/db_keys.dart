@@ -262,7 +262,9 @@ enum DBKeys {
   invertedColors(false),
   einkMode(false),
   einkDevice(''),
-  einkSnapshot(null);
+  einkSnapshot(null),
+  einkDetectionDone(false),
+  einkOffer(false);
 
   const DBKeys(this.initial);
 

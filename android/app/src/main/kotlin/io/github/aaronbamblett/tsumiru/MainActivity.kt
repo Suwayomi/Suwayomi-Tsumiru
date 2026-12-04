@@ -199,7 +199,9 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                         "manufacturer" to Build.MANUFACTURER,
                         "model" to Build.MODEL,
                         "device" to Build.DEVICE,
-                        "product" to Build.PRODUCT
+                        "product" to Build.PRODUCT,
+                        "hardware" to Build.HARDWARE,
+                        "eink" to isKnownEinkDevice().toString()
                     ))
                     else -> result.notImplemented()
                 }

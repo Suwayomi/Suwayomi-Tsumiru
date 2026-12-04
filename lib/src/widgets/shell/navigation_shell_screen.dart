@@ -12,6 +12,7 @@ import 'package:pub_semver/pub_semver.dart';
 
 import '../../constants/app_constants.dart';
 import '../../constants/app_distribution.dart';
+import '../../constants/db_keys.dart';
 import '../../features/about/data/about_repository.dart';
 import '../../features/about/data/app_update.dart';
 import '../../features/about/data/web_update_browser.dart';
@@ -22,11 +23,14 @@ import '../../features/account/data/account_providers.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
+import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
+import '../../global_providers/global_providers.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
+import '../popup_widgets/confirm_action.dart';
 import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'small_screen_navigation_bar.dart';
@@ -87,6 +91,28 @@ class NavigationShellScreen extends HookConsumerWidget {
       Future.microtask(checker.start);
       return checker.dispose;
     }, [serverHosted, canManage]);
+    useEffect(() {
+      Future.microtask(() async {
+        final prefs = ref.read(sharedPreferencesProvider);
+        if (prefs.getBool(DBKeys.einkOffer.name) != true) return;
+        if (ref.read(eInkModeProvider) == true) {
+          await prefs.setBool(DBKeys.einkOffer.name, false);
+          return;
+        }
+        if (!context.mounted) return;
+        final confirmed = await confirmAction(
+          context,
+          title: context.l10n.einkOfferTitle,
+          message: context.l10n.einkOfferMessage,
+          action: context.l10n.einkOfferTurnOn,
+        );
+        await prefs.setBool(DBKeys.einkOffer.name, false);
+        if (confirmed && context.mounted) {
+          await ref.read(eInkModeProvider.notifier).turnOn();
+        }
+      });
+      return null;
+    }, const []);
     useEffect(() {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;

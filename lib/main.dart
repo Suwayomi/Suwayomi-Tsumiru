@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'src/constants/brand_icons.dart';
+import 'src/constants/db_keys.dart';
 import 'src/constants/enum.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
@@ -72,6 +73,7 @@ import 'src/utils/extensions/custom_extensions.dart';
 import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/platform/eink_device.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/soft_clear_image_cache.dart';
 import 'src/widgets/app_error_app.dart';
@@ -185,6 +187,20 @@ Future<void> _startApp() async {
     }
   } catch (e, st) {
     debugPrint('updatesGrouping migration failed: $e\n$st');
+  }
+
+  try {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        sharedPreferences.getBool(DBKeys.einkDetectionDone.name) != true) {
+      final info = await einkDeviceInfo().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => null,
+      );
+      await applyEinkDetectionResult(sharedPreferences, info);
+    }
+  } catch (e, st) {
+    debugPrint('e-ink detection failed: $e\n$st');
   }
 
   try {

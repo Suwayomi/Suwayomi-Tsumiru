@@ -37,6 +37,7 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
+import '../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../settings/presentation/connection/custom_headers_section.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -391,6 +392,45 @@ class _OnboardingBody extends StatelessWidget {
 }
 
 
+class _EinkOnNotice extends ConsumerWidget {
+  const _EinkOnNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = context.theme.colorScheme;
+    final brand =
+        (ref.watch(eInkDeviceProvider) ?? '').split('/').first.trim().toLowerCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.einkModeOnTitle,
+          style: context.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.l10n.einkModeOnMessage,
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        if (brand == 'onyx') ...[
+          const SizedBox(height: 8),
+          Text(
+            context.l10n.einkModeOnBooxNote,
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => ref.read(eInkModeProvider.notifier).turnOff(),
+            child: Text(context.l10n.einkModeTurnOff),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ThemeStep extends ConsumerWidget {
   const _ThemeStep();
 
@@ -398,6 +438,7 @@ class _ThemeStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.theme.colorScheme;
     final mode = ref.watch(appThemeModeProvider) ?? ThemeMode.system;
+    final einkOn = ref.watch(eInkModeProvider) == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -425,52 +466,56 @@ class _ThemeStep extends ConsumerWidget {
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 28),
-        Text(context.l10n.appearance, style: context.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SegmentedButton<ThemeMode>(
-            segments: [
-              ButtonSegment(
-                value: ThemeMode.system,
-                icon: const Icon(FluentIcons.dark_theme_24_regular),
-                label: Text(context.l10n.themeModeSystem),
-              ),
-              ButtonSegment(
-                value: ThemeMode.light,
-                icon: const Icon(FluentIcons.weather_sunny_24_regular),
-                label: Text(context.l10n.themeModeLight),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                icon: const Icon(FluentIcons.weather_moon_24_regular),
-                label: Text(context.l10n.themeModeDark),
-              ),
-            ],
-            selected: {mode},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) =>
-                ref.read(appThemeModeProvider.notifier).update(selection.first),
-            style: ButtonStyle(
-              backgroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? cs.secondaryContainer
-                    : null,
-              ),
-              foregroundColor: WidgetStatePropertyAll(cs.onSurface),
-              side: WidgetStatePropertyAll(
-                BorderSide(color: cs.outlineVariant),
+        if (einkOn)
+          const _EinkOnNotice()
+        else ...[
+          Text(context.l10n.appearance, style: context.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SegmentedButton<ThemeMode>(
+              segments: [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: const Icon(FluentIcons.dark_theme_24_regular),
+                  label: Text(context.l10n.themeModeSystem),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: const Icon(FluentIcons.weather_sunny_24_regular),
+                  label: Text(context.l10n.themeModeLight),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: const Icon(FluentIcons.weather_moon_24_regular),
+                  label: Text(context.l10n.themeModeDark),
+                ),
+              ],
+              selected: {mode},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) =>
+                  ref.read(appThemeModeProvider.notifier).update(selection.first),
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? cs.secondaryContainer
+                      : null,
+                ),
+                foregroundColor: WidgetStatePropertyAll(cs.onSurface),
+                side: WidgetStatePropertyAll(
+                  BorderSide(color: cs.outlineVariant),
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-        ThemeSelector(
-          title: Text(
-            context.l10n.onboardingChooseTheme,
-            style: context.textTheme.titleMedium,
+          const SizedBox(height: 20),
+          ThemeSelector(
+            title: Text(
+              context.l10n.onboardingChooseTheme,
+              style: context.textTheme.titleMedium,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
