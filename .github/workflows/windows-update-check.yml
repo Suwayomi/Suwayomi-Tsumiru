@@ -8,8 +8,6 @@ on:
       - "windows/runner/main.cpp"
       - "lib/src/features/about/**"
       - ".github/workflows/windows-update-check.yml"
-  push:
-    branches: [windows-update]
   workflow_dispatch:
 
 jobs:
@@ -433,12 +431,3 @@ jobs:
         with:
           name: update-check-results
           path: ${{ runner.temp }}/update-check-logs
-      - name: Upload self-update test builds
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: self-update-test-builds
-          path: |
-            ${{ runner.temp }}/old.zip
-            ${{ runner.temp }}/new.zip
-          retention-days: 3
