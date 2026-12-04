@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
@@ -58,6 +59,7 @@ class ReaderChrome extends HookConsumerWidget {
     required this.onChanged,
     required this.onOpenSettings,
     required this.onOpenReaderMode,
+    this.viewportJumpSignal,
   });
 
   final MangaDto manga;
@@ -93,6 +95,7 @@ class ReaderChrome extends HookConsumerWidget {
   final ValueChanged<int> onChanged;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenReaderMode;
+  final ValueListenable<int>? viewportJumpSignal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,7 +203,10 @@ class ReaderChrome extends HookConsumerWidget {
             const Positioned.fill(child: ReaderColorOverlays()),
 
             Positioned.fill(
-              child: ReaderFlashOverlay(currentIndex: currentIndex),
+              child: ReaderFlashOverlay(
+                currentIndex: currentIndex,
+                viewportJumpSignal: viewportJumpSignal,
+              ),
             ),
 
             if (showPageNumber && pageCount > 0)
@@ -260,23 +266,35 @@ class ReaderChrome extends HookConsumerWidget {
                         );
                         ref.read(chromeExtentsProvider.notifier).update(next);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ReaderTopBar(
-                            onJump: onChanged,
-                            pageCount: chapterPages.pages.length,
-                            currentPage: currentIndex,
-                            manga: manga,
-                            chapter: chapter,
-                            onBack: () => context.pop(),
-                          ),
-                          if (autoScrollSupported)
-                            ReaderUtilsBar(
-                              expanded: utilsBarExpanded,
-                              readerMode: resolvedReaderMode,
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          border: BrandColors.of(context).flat
+                              ? Border(
+                                  bottom: BorderSide(
+                                    color: context.theme.colorScheme.outline,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ReaderTopBar(
+                              onJump: onChanged,
+                              pageCount: chapterPages.pages.length,
+                              currentPage: currentIndex,
+                              manga: manga,
+                              chapter: chapter,
+                              onBack: () => context.pop(),
                             ),
-                        ],
+                            if (autoScrollSupported)
+                              ReaderUtilsBar(
+                                expanded: utilsBarExpanded,
+                                readerMode: resolvedReaderMode,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -368,7 +386,7 @@ class _PageNumberIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: readerNavSurface(cs),
+        color: readerNavSurface(cs, flat: BrandColors.of(context).flat),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(

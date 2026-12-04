@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../utils/extensions/custom_extensions.dart';
+import '../../utils/theme/brand.dart';
 
 class _CloseWindowIntent extends Intent {
   const _CloseWindowIntent();
@@ -40,7 +41,9 @@ class DesktopWindow extends StatelessWidget {
             Positioned.fill(
               child: ModalBarrier(
                 onDismiss: onClose,
-                color: context.colorScheme.scrim.withValues(alpha: .45),
+                color: BrandColors.of(context).flat
+                    ? Colors.transparent
+                    : context.colorScheme.scrim.withValues(alpha: .45),
               ),
             ),
             Center(
@@ -58,10 +61,10 @@ class DesktopWindow extends StatelessWidget {
                     key: windowKey,
                     child: Material(
                       color: context.colorScheme.surface,
-                      elevation: 24,
-                      shadowColor: context.colorScheme.shadow.withValues(
-                        alpha: .55,
-                      ),
+                      elevation: BrandColors.of(context).flat ? 0 : 24,
+                      shadowColor: BrandColors.of(context).flat
+                          ? Colors.transparent
+                          : context.colorScheme.shadow.withValues(alpha: .55),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                         side: BorderSide(

@@ -12,6 +12,7 @@ import '../../features/browse_center/presentation/extension/controller/extension
 import '../../features/offline/data/offline_nav_status.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
+import '../../utils/theme/brand.dart';
 import '../tsumiru_logo.dart';
 import 'desktop_sidebar.dart';
 import 'nav_badges.dart';
@@ -65,14 +66,14 @@ class BigScreenNavigationBar extends ConsumerWidget {
     );
 
     // NavigationRail cannot scroll itself; allow short windows to scroll destinations.
-    return LayoutBuilder(
+    final rail = LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: IntrinsicHeight(
             child: NavigationRail(
               useIndicator: true,
-              elevation: 5,
+              elevation: BrandColors.of(context).flat ? null : 5,
               extended: false,
               labelType: NavigationRailLabelType.all,
               leading: isPhone ? null : leadingIcon,
@@ -92,6 +93,16 @@ class BigScreenNavigationBar extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    if (!BrandColors.of(context).flat) return rail;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          right: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
+      ),
+      child: rail,
     );
   }
 }

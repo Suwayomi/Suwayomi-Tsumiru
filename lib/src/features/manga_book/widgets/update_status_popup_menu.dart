@@ -33,7 +33,8 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
     final failedCount = ref.watch(failedUpdateCountProvider).value ?? 0;
     return PopupMenuButton(
       icon: const Icon(FluentIcons.more_vertical_24_regular),
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
+      shape: context.theme.popupMenuTheme.shape ??
+          RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
       itemBuilder: (context) {
         final category = getCategory?.call();
         return [

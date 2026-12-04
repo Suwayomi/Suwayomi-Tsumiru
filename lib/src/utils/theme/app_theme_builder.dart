@@ -39,7 +39,9 @@ ThemeData buildAppTheme({
   required Brightness brightness,
   required Color customSeed,
   required bool amoled,
+  bool eink = false,
 }) {
+  if (eink) return _buildEinkTheme();
   final tokens = theme == AppTheme.custom ? null : tokensFor(theme, brightness);
   ColorScheme scheme = schemeFor(theme, brightness, customSeed);
 
@@ -246,6 +248,253 @@ ThemeData buildAppTheme({
               : brightPrimary,
         ),
       ),
+    ),
+  );
+}
+
+ThemeData _buildEinkTheme() {
+  const white = Color(0xFFFFFFFF);
+  const black = Color(0xFF000000);
+  const grey = Color(0xFFD0D0D0);
+  const darkGrey = Color(0xFF333333);
+  const border = BorderSide(color: black);
+  final scheme = schemeFromTokens(einkTokens, Brightness.light).copyWith(
+    primaryContainer: grey,
+    onPrimaryContainer: black,
+    secondaryContainer: grey,
+    onSecondaryContainer: black,
+    tertiaryContainer: grey,
+    onTertiaryContainer: black,
+    errorContainer: grey,
+    onErrorContainer: black,
+    surfaceContainerHighest: grey,
+    outline: black,
+    outlineVariant: black,
+    surfaceTint: Colors.transparent,
+  );
+  final brandColors = BrandColors(
+    gradient: const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [black, black],
+    ),
+    onGradient: white,
+    success: brandSuccessColor(Brightness.light),
+    neutral: true,
+    flat: true,
+    navSelectedFill: grey,
+  );
+
+  ButtonStyle filledLike() => ButtonStyle(
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? grey : scheme.primary,
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? darkGrey : scheme.onPrimary,
+    ),
+    shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+    elevation: const WidgetStatePropertyAll(0),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+  );
+
+  return ThemeData(
+    useMaterial3: true,
+    fontFamily: 'Inter',
+    colorScheme: scheme,
+    extensions: [brandColors],
+    scaffoldBackgroundColor: scheme.surface,
+    shadowColor: Colors.transparent,
+    appBarTheme: AppBarTheme(
+      centerTitle: false,
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: scheme.surface,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+      ),
+    ),
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (context) => Icon(
+        FluentIcons.arrow_left_24_regular,
+        semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
+      ),
+      closeButtonIconBuilder: (context) =>
+          const Icon(FluentIcons.dismiss_24_regular),
+    ),
+    tabBarTheme: const TabBarThemeData(tabAlignment: TabAlignment.center),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: scheme.surface,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      indicatorColor: grey,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected)
+              ? scheme.onSurface
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) {
+        final selected = s.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 12,
+          height: 1.33,
+          letterSpacing: 0.5,
+          overflow: TextOverflow.ellipsis,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+        );
+      }),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: scheme.surface,
+      indicatorColor: grey,
+      selectedIconTheme: IconThemeData(color: scheme.onSurface),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      selectedLabelTextStyle: TextStyle(
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelTextStyle: TextStyle(color: scheme.onSurfaceVariant),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.primary,
+      selectedColor: scheme.primary,
+      selectedTileColor: grey,
+    ),
+    cardTheme: CardThemeData(
+      color: scheme.surface,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: border,
+      ),
+    ),
+    dividerTheme: const DividerThemeData(color: black, thickness: 1, space: 1),
+    chipTheme: ChipThemeData(
+      backgroundColor: white,
+      selectedColor: grey,
+      side: WidgetStateBorderSide.resolveWith((_) => const BorderSide(color: black)),
+      labelStyle: const TextStyle(color: black),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return darkGrey;
+        return s.contains(WidgetState.selected) ? white : black;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return grey;
+        return s.contains(WidgetState.selected) ? black : white;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) ? darkGrey : black,
+      ),
+    ),
+    sliderTheme: const SliderThemeData(
+      activeTrackColor: black,
+      inactiveTrackColor: grey,
+      thumbColor: black,
+      overlayColor: grey,
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: black),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      elevation: 0,
+      focusElevation: 0,
+      hoverElevation: 0,
+      disabledElevation: 0,
+      highlightElevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(style: filledLike()),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: filledLike()),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: const WidgetStatePropertyAll(black),
+        side: const WidgetStatePropertyAll(border),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? darkGrey
+              : scheme.primary,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: white,
+      barrierColor: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: border,
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: white,
+      modalBarrierColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: border,
+      ),
+    ),
+    drawerTheme: const DrawerThemeData(
+      backgroundColor: white,
+      scrimColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(side: border),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: white,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: border,
+      ),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: const WidgetStatePropertyAll(white),
+        elevation: const WidgetStatePropertyAll(0),
+        shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+        side: WidgetStateBorderSide.resolveWith((_) => border),
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(12)),
+            side: border,
+          ),
+        ),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: border,
+      ),
+      contentTextStyle: const TextStyle(color: black),
+      actionTextColor: black,
+      disabledActionTextColor: darkGrey,
     ),
   );
 }

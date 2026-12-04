@@ -31,7 +31,8 @@ Future<void> showSourceMangaCoverMenu({
   await showMenu<void>(
     context: context,
     position: position,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    shape: Theme.of(context).popupMenuTheme.shape ??
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     items: [
       PopupMenuItem<void>(
         onTap: () => MangaRoute(mangaId: manga.id).push(context),

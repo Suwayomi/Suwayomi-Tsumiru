@@ -19,6 +19,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/theme/brand.dart';
+import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../../widgets/emoticons.dart';
@@ -281,7 +282,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               ),
             )
           : r == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: BusyCircularProgressIndicator())
           : AnimatedBuilder(
               animation: r,
               builder: (context, _) {
@@ -873,7 +874,7 @@ class _Row extends StatelessWidget {
               ),
               Expanded(
                 child: searching
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: BusyCircularProgressIndicator())
                     : entry.toMangaId == null
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1080,7 +1081,7 @@ class _ResultCard extends StatelessWidget {
       case BulkEntryPhase.searching:
         return const AspectRatio(
           aspectRatio: kMangaCoverAspectRatio,
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: BusyCircularProgressIndicator()),
         );
       case BulkEntryPhase.noMatch:
       case BulkEntryPhase.failed when entry.toMangaId == null:
@@ -1177,23 +1178,27 @@ class _MangaCard extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.75),
-                      ],
-                    ),
-                  ),
+                  decoration: BrandColors.of(context).flat
+                      ? const BoxDecoration(color: Colors.white)
+                      : BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.75),
+                            ],
+                          ),
+                        ),
                   padding: const EdgeInsets.all(6),
                   child: Text(
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: OnImage.text,
+                      color: BrandColors.of(context).flat
+                          ? Colors.black
+                          : OnImage.text,
                     ),
                   ),
                 ),

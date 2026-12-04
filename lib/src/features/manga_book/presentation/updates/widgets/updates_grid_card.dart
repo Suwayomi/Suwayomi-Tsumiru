@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../domain/chapter/chapter_model.dart';
@@ -236,6 +238,7 @@ Future<void> showGroupChapters({
   );
   return showMenu<void>(
     context: anchorContext,
+    popUpAnimationStyle: anchorContext.motionStyle,
     position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
     constraints: const BoxConstraints.tightFor(width: 320),
     color: anchorContext.colorScheme.surfaceContainer,
@@ -294,8 +297,7 @@ Future<void> showGroupChapters({
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: read
-                                  ? context.theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.38)
+                                  ? readDimColor(context)
                                   : context.theme.colorScheme.onSurface,
                             ),
                           ),

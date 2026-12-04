@@ -259,7 +259,12 @@ enum DBKeys {
   colorFilterValue(0),
   colorFilterBlendMode(ColorFilterBlendMode.defaultBlend),
   grayscale(false),
-  invertedColors(false);
+  invertedColors(false),
+  einkMode(false),
+  einkDevice(''),
+  einkSnapshot(null),
+  einkDetectionDone(false),
+  einkOffer(false);
 
   const DBKeys(this.initial);
 

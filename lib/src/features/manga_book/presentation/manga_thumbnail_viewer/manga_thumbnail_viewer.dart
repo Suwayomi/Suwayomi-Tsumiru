@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/server_image.dart';
 import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
@@ -47,25 +48,43 @@ class MangaThumbnailViewer extends ConsumerWidget {
           Positioned.fill(
             child: GestureDetector(
               onTap: () => context.pop(),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 3.0, sigmaY: 3.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: context.colorScheme.surface.withValues(alpha: 0.1),
-                  ),
-                  child: InteractiveViewer(
-                    maxScale: 4,
-                    child: Center(
-                      child: ServerImage(
-                        imageUrl: imageUrl,
-                        fallbackImageUrl: manga.thumbnailUrl,
-                        coverVersion: coverVersion,
-                        fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+              child: BrandColors.of(context).flat
+                  ? ColoredBox(
+                      color: context.colorScheme.surface,
+                      child: InteractiveViewer(
+                        maxScale: 4,
+                        child: Center(
+                          child: ServerImage(
+                            imageUrl: imageUrl,
+                            fallbackImageUrl: manga.thumbnailUrl,
+                            coverVersion: coverVersion,
+                            fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+                          ),
+                        ),
+                      )
+                    )
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 3.0, sigmaY: 3.0),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: context.colorScheme.surface.withValues(
+                            alpha: 0.1,
+                          ),
+                        ),
+                        child: InteractiveViewer(
+                          maxScale: 4,
+                          child: Center(
+                            child: ServerImage(
+                              imageUrl: imageUrl,
+                              fallbackImageUrl: manga.thumbnailUrl,
+                              coverVersion: coverVersion,
+                              fallbackCoverVersion:
+                                  manga.thumbnailUrlLastFetched,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
           Positioned(
@@ -108,10 +127,15 @@ class _ActionsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final flat = BrandColors.of(context).flat;
     return Container(
       decoration: ShapeDecoration(
-        shape: const StadiumBorder(),
-        color: colors.secondaryContainer.withValues(alpha: 0.95),
+        shape: StadiumBorder(
+          side: flat ? BorderSide(color: colors.onSurface) : BorderSide.none,
+        ),
+        color: flat
+            ? colors.secondaryContainer
+            : colors.secondaryContainer.withValues(alpha: 0.95),
       ),
       child: IconTheme.merge(
         data: IconThemeData(color: colors.onSecondaryContainer),

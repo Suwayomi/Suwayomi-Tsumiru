@@ -56,6 +56,7 @@ Future<void> showEditCoverPicker(
   }
   return showDialog<void>(
     context: context,
+    animationStyle: context.motionStyle,
     builder: (dialogContext) => Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(dialogContext).bottom,
@@ -223,6 +224,7 @@ class _EditCoverPicker extends HookConsumerWidget {
     }) async {
       final saved = await showDialog<bool>(
         context: context,
+        animationStyle: context.motionStyle,
         builder: (_) => _CoverPreviewDialog(
           mangaId: manga.id,
           imageUrl: imageUrl,
@@ -529,30 +531,7 @@ class _UrlCoverTile extends StatelessWidget {
               left: 0,
               right: 0,
               bottom: 0,
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(0, 1 / 3),
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, OnImage.scrim],
-                  ),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  dense: true,
-                  title: Text(
-                    cover.title,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                    style: const TextStyle(
-                      color: OnImage.text,
-                      fontSize: 12,
-                      height: 1.5,
-                      shadows: [Shadow(color: OnImage.shadow, blurRadius: 4)],
-                    ),
-                  ),
-                ),
-              ),
+              child: _titleBar(context),
             ),
             Positioned(
               top: 6,
@@ -594,6 +573,38 @@ class _UrlCoverTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _titleBar(BuildContext context) {
+    final flat = BrandColors.of(context).flat;
+    final tile = ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      dense: true,
+      title: Text(
+        cover.title,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+        style: TextStyle(
+          color: flat ? OnImage.shadow : OnImage.text,
+          fontSize: 12,
+          height: 1.5,
+          shadows: flat
+              ? null
+              : const [Shadow(color: OnImage.shadow, blurRadius: 4)],
+        ),
+      ),
+    );
+    if (flat) return Material(color: OnImage.text, child: tile);
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment(0, 1 / 3),
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, OnImage.scrim],
+        ),
+      ),
+      child: tile,
     );
   }
 }

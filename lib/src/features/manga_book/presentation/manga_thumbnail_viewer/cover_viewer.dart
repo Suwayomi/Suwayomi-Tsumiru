@@ -61,7 +61,11 @@ void openCoverViewer(BuildContext context, MangaDto manga) {
     );
     return;
   }
-  showDialog<void>(context: context, builder: (_) => _CoverDialog(manga: manga));
+  showDialog<void>(
+    context: context,
+    animationStyle: context.motionStyle,
+    builder: (_) => _CoverDialog(manga: manga),
+  );
 }
 
 bool _isShareSavePlatform() =>

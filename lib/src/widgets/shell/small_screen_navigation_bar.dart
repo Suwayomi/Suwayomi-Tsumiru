@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
+import '../../utils/theme/brand.dart';
 import 'nav_badges.dart';
 import 'nav_motion_icon.dart';
 
@@ -44,7 +45,7 @@ class SmallScreenNavigationBar extends ConsumerWidget {
     final extensionUpdates =
         ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
     final navList = NavigationBarData.getNavList(context);
-    return NavigationBar(
+    final bar = NavigationBar(
       selectedIndex: selectedIndex,
       onDestinationSelected: onDestinationSelected,
       destinations: [
@@ -57,6 +58,16 @@ class SmallScreenNavigationBar extends ConsumerWidget {
             extensionUpdates,
           ),
       ],
+    );
+    if (!BrandColors.of(context).flat) return bar;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
+      ),
+      child: bar,
     );
   }
 }

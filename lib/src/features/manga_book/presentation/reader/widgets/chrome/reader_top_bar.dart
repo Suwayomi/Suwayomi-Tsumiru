@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
+import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/server_image.dart';
@@ -55,7 +56,10 @@ class ReaderTopBar extends ConsumerWidget {
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
 
     return Material(
-      color: readerNavSurface(context.theme.colorScheme),
+      color: readerNavSurface(
+        context.theme.colorScheme,
+        flat: BrandColors.of(context).flat,
+      ),
       elevation: 0,
       child: Padding(
         padding:
@@ -92,6 +96,7 @@ class ReaderTopBar extends ConsumerWidget {
               fallbackIsBookmarked: chapter.user.isBookmarked,
             ),
             PopupMenuButton<String>(
+              popUpAnimationStyle: context.motionStyle,
               icon: const Icon(FluentIcons.more_vertical_24_regular),
               onSelected: (action) async {
                 switch (action) {

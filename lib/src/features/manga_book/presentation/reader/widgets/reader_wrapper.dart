@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_android_volume_keydown/flutter_android_volume_keydown.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -159,6 +160,7 @@ class ReaderWrapper extends HookConsumerWidget {
     this.spreadPageIndexes,
     this.effectiveReaderMode,
     this.handlesOwnChapterNavigation = false,
+    this.viewportJumpSignal,
   });
   final Widget child;
   final MangaDto manga;
@@ -188,6 +190,7 @@ class ReaderWrapper extends HookConsumerWidget {
 
   /// Multi-chapter hosts own boundary navigation; fall through to their callbacks instead of pushReplacement.
   final bool handlesOwnChapterNavigation;
+  final ValueListenable<int>? viewportJumpSignal;
 
   bool _shouldUseVerticalTransition(ReaderMode readerMode) {
     switch (readerMode) {
@@ -643,7 +646,7 @@ class ReaderWrapper extends HookConsumerWidget {
             .color(context);
     return Theme(
       data: context.theme.copyWith(
-        bottomSheetTheme: const BottomSheetThemeData(
+        bottomSheetTheme: context.theme.bottomSheetTheme.copyWith(
           backgroundColor: Colors.transparent,
           elevation: 0,
         ),
@@ -863,6 +866,7 @@ class ReaderWrapper extends HookConsumerWidget {
                 autoScrollSupported: onToggleAutoScroll != null,
                 reverseSeekBar: isRTLReaderMode(resolvedReaderMode),
                 onChanged: onChanged,
+                viewportJumpSignal: viewportJumpSignal,
                 onOpenSettings: () async {
                   await showReaderSettingsSheet(
                     context: context,

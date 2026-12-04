@@ -224,7 +224,8 @@ class DownloadProgressListTile extends HookConsumerWidget {
       context: context,
       position: menuAnchorForPoint(context, point),
       items: menuItems(),
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
+      shape: context.theme.popupMenuTheme.shape ??
+          RoundedRectangleBorder(borderRadius: KBorderRadius.r16.radius),
       popUpAnimationStyle: context.motionStyle,
     );
     if (desktop) {
@@ -415,9 +416,10 @@ class DownloadProgressListTile extends HookConsumerWidget {
                   tooltip: canDownload
                       ? null
                       : context.l10n.accountPermissionDenied,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: KBorderRadius.r16.radius,
-                  ),
+                  shape: context.theme.popupMenuTheme.shape ??
+                      RoundedRectangleBorder(
+                        borderRadius: KBorderRadius.r16.radius,
+                      ),
                   itemBuilder: (context) => menuItems(),
                   popUpAnimationStyle: context.motionStyle,
                 ),

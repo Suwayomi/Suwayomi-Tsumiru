@@ -109,6 +109,7 @@ class UpcomingScreen extends HookConsumerWidget {
       ),
       if (desktop) ...[
         PopupMenuButton<bool>(
+          popUpAnimationStyle: context.motionStyle,
           tooltip: context.l10n.upcomingCalendarOptions,
           icon: const Icon(FluentIcons.more_vertical_24_regular),
           itemBuilder: (context) => [
@@ -302,7 +303,7 @@ class UpcomingScreen extends HookConsumerWidget {
             ),
           ),
         controls,
-        if (past.isLoading) const LinearProgressIndicator(),
+        if (past.isLoading) const BusyLinearProgressIndicator(),
         if (past.hasError)
           InlineRetryRow(
             message: past.error.toString(),

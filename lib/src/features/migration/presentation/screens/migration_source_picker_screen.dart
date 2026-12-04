@@ -13,6 +13,8 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../constants/enum.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/motion/reduce_motion.dart';
+import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/search_field.dart';
@@ -86,7 +88,7 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
         name == id ? l10n.migrationSourceNotInstalled : name;
 
     return groupsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Center(child: BusyCircularProgressIndicator()),
       error: (e, _) => Center(child: Text('$e')),
       data: (all) {
         final q = query.trim().toLowerCase();
@@ -129,6 +131,7 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
                     Expanded(
                       child: DesktopToolbarBox(
                         child: PopupMenuButton<MigrationSourceSort>(
+                          popUpAnimationStyle: context.motionStyle,
                           tooltip: l10n.migrationSortMode,
                           initialValue: preferences.sort,
                           onSelected: setSort,
@@ -468,7 +471,7 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
               actions: actions,
             ),
       body: library.isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: BusyCircularProgressIndicator())
           : visible.isEmpty && q.isNotEmpty
               ? Center(child: Text(l10n.noSearchResults))
               : ListView.builder(

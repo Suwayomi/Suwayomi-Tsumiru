@@ -22,6 +22,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/cover_cache/cover_cache.dart';
 import '../../../../../../widgets/server_image.dart';
 import '../../../../../auth/data/auth_credentials_store.dart';
@@ -351,8 +352,11 @@ class _PageActionsSheet extends StatelessWidget {
     return Material(
       color: context.theme.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        side: BrandColors.of(context).flat
+            ? BorderSide(color: context.theme.colorScheme.outline)
+            : BorderSide.none,
       ),
       child: SafeArea(
         top: false,

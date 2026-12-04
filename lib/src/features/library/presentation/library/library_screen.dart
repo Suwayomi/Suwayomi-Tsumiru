@@ -34,6 +34,7 @@ import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/search_tips.dart';
+import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
 import '../../domain/category/category_model.dart';
@@ -109,23 +110,25 @@ Widget _groupedBody({
   required bool byCategory,
   required bool showCounts,
   required List<Widget> Function() tabViews,
-}) => Builder(
-  builder: (context) => Padding(
+}) => Consumer(
+  builder: (context, ref, _) => Padding(
     padding: context.usesDesktopShell ? EdgeInsets.zero : KEdgeInsets.h8.size,
     child: useTabs
         ? Builder(
             builder: (context) {
               final tabs = tabViews();
+              final swipeable = !ref.watch(eInkModeProvider).ifNull();
               if (!context.usesDesktopShell) {
                 // Tabs share the ambient controller here; scrollbars would attach to multiple positions.
                 return ScrollConfiguration(
                   behavior: ScrollConfiguration.of(
                     context,
                   ).copyWith(scrollbars: false),
-                  child: TouchTabPager(children: tabs),
+                  child: TouchTabPager(swipeable: swipeable, children: tabs),
                 );
               }
               return TouchTabPager(
+                swipeable: swipeable,
                 children: [for (final tab in tabs) _TabScrollHost(child: tab)],
               );
             },
@@ -235,7 +238,8 @@ void _openLibraryOrganizer(BuildContext context) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
+      shape: context.theme.bottomSheetTheme.shape ??
+          RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
       clipBehavior: Clip.hardEdge,
       builder: (_) => const LibraryMangaOrganizer(),
       sheetAnimationStyle: context.motionStyle,
@@ -272,10 +276,10 @@ Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
       if (!context.usesDesktopShell) return child;
       return Scaffold(
         endDrawerEnableOpenDragGesture: false,
-        endDrawer: const Drawer(
+        endDrawer: Drawer(
           width: kDrawerWidth,
-          shape: RoundedRectangleBorder(),
-          child: LibraryMangaOrganizer(),
+          shape: context.theme.drawerTheme.shape ?? const RoundedRectangleBorder(),
+          child: const LibraryMangaOrganizer(),
         ),
         body: Builder(
           builder: (context) => TopBarSlot(
@@ -353,8 +357,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final showSearch =
@@ -466,10 +472,11 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                             ],
                     ),
               endDrawerEnableOpenDragGesture: false,
-              endDrawer: const Drawer(
+              endDrawer: Drawer(
                 width: kDrawerWidth,
-                shape: RoundedRectangleBorder(),
-                child: LibraryMangaOrganizer(),
+                shape: context.theme.drawerTheme.shape ??
+                    const RoundedRectangleBorder(),
+                child: const LibraryMangaOrganizer(),
               ),
               body: Builder(
                 builder: (bodyContext) {
@@ -629,11 +636,15 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
             .watch(sectionHeadersShowAllCategoriesProvider)
             .ifNull(false);
         final useTabs = _useTabs(style, showAllCategories);
-        final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+        final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+        final showInlineHeaders =
+            !eInkTabs && _showInlineHeaders(style, showAllCategories);
         final showCounts = ref
             .watch(categoryNumberOfItemsProvider)
             .ifNull(false);
-        final showTabs = data!.length > 1 && _showTabBar(style, categoryTabsOn);
+        final showTabs =
+            data!.length > 1 &&
+            (eInkTabs || _showTabBar(style, categoryTabsOn));
         final desktop = context.usesDesktopShell;
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
@@ -653,10 +664,11 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
           child: Scaffold(
             key: scaffoldKey,
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {
@@ -856,8 +868,10 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final showSearch =
@@ -958,6 +972,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
+                                    popUpAnimationStyle:
+                                        context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),
@@ -984,10 +1000,11 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                           ],
                   ),
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {
@@ -1108,8 +1125,10 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
         .watch(sectionHeadersShowAllCategoriesProvider)
         .ifNull(false);
     final useTabs = _useTabs(style, showAllCategories);
-    final showTabBar = _showTabBar(style, categoryTabsOn);
-    final showInlineHeaders = _showInlineHeaders(style, showAllCategories);
+    final eInkTabs = useTabs && ref.watch(eInkModeProvider).ifNull();
+    final showTabBar = eInkTabs || _showTabBar(style, categoryTabsOn);
+    final showInlineHeaders =
+        !eInkTabs && _showInlineHeaders(style, showAllCategories);
     final showCounts = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     final desktop = context.usesDesktopShell;
     final topBar = showsMergedTopBar(context);
@@ -1151,10 +1170,11 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
               : kTabScrollDuration,
           child: Scaffold(
             endDrawerEnableOpenDragGesture: false,
-            endDrawer: const Drawer(
+            endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: RoundedRectangleBorder(),
-              child: LibraryMangaOrganizer(),
+              shape: context.theme.drawerTheme.shape ??
+                  const RoundedRectangleBorder(),
+              child: const LibraryMangaOrganizer(),
             ),
             body: Builder(
               builder: (bodyContext) {
@@ -1227,6 +1247,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
+                                    popUpAnimationStyle:
+                                        context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),

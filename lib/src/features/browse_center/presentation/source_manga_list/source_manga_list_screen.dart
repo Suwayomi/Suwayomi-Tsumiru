@@ -199,6 +199,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           const SourceMangaDisplayIconPopup(),
           if (data?.homeUrl.isNotBlank ?? false)
             PopupMenuButton<void>(
+              popUpAnimationStyle: context.motionStyle,
               icon: const Icon(
                 FluentIcons.more_vertical_24_regular,
               ),
@@ -666,7 +667,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
           endDrawer: filterList != null
             ? Drawer(
                 width: kDrawerWidth,
-                shape: const RoundedRectangleBorder(),
+                shape: context.theme.drawerTheme.shape ??
+                    const RoundedRectangleBorder(),
                 child: Builder(
                   builder: (context) => SourceMangaFilter(
                       filters: filterList.toList(),

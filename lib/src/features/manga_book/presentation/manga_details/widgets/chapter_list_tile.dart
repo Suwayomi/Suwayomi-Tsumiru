@@ -19,6 +19,7 @@ import '../../../../../constants/enum.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/web_route_link.dart';
 import '../../../../offline/presentation/offline_save_button.dart';
@@ -146,9 +147,7 @@ class ChapterListTile extends HookConsumerWidget {
     final scanlator = chapter.scanlator.isNotBlank
         ? chapter.scanlator!
         : context.l10n.unknownScanlator;
-    final readColor = context.theme.colorScheme.onSurface.withValues(
-      alpha: 0.38,
-    );
+    final readColor = readDimColor(context);
     final read = chapter.user.isRead.ifNull();
     final bookmarked = chapter.user.isBookmarked.ifNull();
     final downloaded = chapter.user.isDownloaded.ifNull();
@@ -290,7 +289,7 @@ class ChapterListTile extends HookConsumerWidget {
         ref.watch(mangaChapterDisplayModeProvider) ==
         ChapterDisplay.chapterNumber;
     final read = chapter.user.isRead.ifNull();
-    final readColor = cs.onSurface.withValues(alpha: 0.38);
+    final readColor = readDimColor(context);
     final bookmarked = chapter.user.isBookmarked.ifNull();
     final hovered = useState(false);
     final popping = useState(false);
@@ -587,8 +586,12 @@ class _ChapterSwipeRowState extends State<_ChapterSwipeRow>
     if (_offset == 0) return;
     final fired = _offset.abs() >= _threshold;
     final toLeft = _offset < 0;
-    _tween = Tween(begin: _offset, end: 0);
-    _snap.forward(from: 0);
+    if (context.reduceMotion) {
+      setState(() => _offset = 0);
+    } else {
+      _tween = Tween(begin: _offset, end: 0);
+      _snap.forward(from: 0);
+    }
     if (fired) {
       if (toLeft && _canLeft) {
         unawaited(widget.onSwipeLeft());

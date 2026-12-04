@@ -30,6 +30,7 @@ class BrandColors extends ThemeExtension<BrandColors> {
     required this.onGradient,
     required this.success,
     this.neutral = false,
+    this.flat = false,
     this.navSelectedFill,
   });
 
@@ -42,6 +43,8 @@ class BrandColors extends ThemeExtension<BrandColors> {
   /// Monochrome light removes hues from genre chips and cover backdrops.
   final bool neutral;
 
+  final bool flat;
+
   final Color? navSelectedFill;
 
   @override
@@ -50,12 +53,14 @@ class BrandColors extends ThemeExtension<BrandColors> {
     Color? onGradient,
     Color? success,
     bool? neutral,
+    bool? flat,
     Color? navSelectedFill,
   }) => BrandColors(
     gradient: gradient ?? this.gradient,
     onGradient: onGradient ?? this.onGradient,
     success: success ?? this.success,
     neutral: neutral ?? this.neutral,
+    flat: flat ?? this.flat,
     navSelectedFill: navSelectedFill ?? this.navSelectedFill,
   );
 
@@ -67,6 +72,7 @@ class BrandColors extends ThemeExtension<BrandColors> {
       onGradient: Color.lerp(onGradient, other.onGradient, t)!,
       success: Color.lerp(success, other.success, t)!,
       neutral: t < 0.5 ? neutral : other.neutral,
+      flat: t < 0.5 ? flat : other.flat,
       navSelectedFill: Color.lerp(navSelectedFill, other.navSelectedFill, t),
     );
   }
@@ -91,6 +97,14 @@ Color brandSuccessColor(Brightness brightness) => brightness == Brightness.dark
 Color brandStarColor(Brightness brightness) =>
     brightness == Brightness.dark ? Colors.amber : const Color(0xFFB7791F);
 
+/// Read rows differ by color, not transparency, on e-ink panels.
+Color readDimColor(BuildContext context) {
+  final cs = Theme.of(context).colorScheme;
+  return BrandColors.of(context).flat
+      ? const Color(0xFF737373)
+      : cs.onSurface.withValues(alpha: 0.38);
+}
+
 /// Colors over cover art remain independent of the app theme.
 abstract final class OnImage {
   static const text = Colors.white;
@@ -99,8 +113,11 @@ abstract final class OnImage {
 }
 
 /// Shared reader chrome surface; high opacity preserves contrast over white pages.
-Color readerNavSurface(ColorScheme cs) =>
-    cs.surface.withValues(alpha: cs.brightness == Brightness.dark ? 0.9 : 0.95);
+Color readerNavSurface(ColorScheme cs, {bool flat = false}) => flat
+    ? cs.surface
+    : cs.surface.withValues(
+        alpha: cs.brightness == Brightness.dark ? 0.9 : 0.95,
+      );
 
 /// Brighten dark-mode text actions only; light mode retains primary contrast.
 Color brandBrightAccent(ColorScheme cs) => cs.brightness == Brightness.light
@@ -176,12 +193,17 @@ class BrandButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final brand = BrandColors.of(context);
     final disabled = onPressed == null && !loading;
+    final flat = brand.flat;
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: disabled ? null : brand.gradient,
-        color: disabled ? cs.onSurface.withValues(alpha: 0.12) : null,
+        gradient: disabled || flat ? null : brand.gradient,
+        color: disabled
+            ? (flat
+                  ? const Color(0xFFD0D0D0)
+                  : cs.onSurface.withValues(alpha: 0.12))
+            : (flat ? cs.primary : null),
         borderRadius: BorderRadius.circular(14),
-        boxShadow: disabled ? null : brandGlow(cs),
+        boxShadow: disabled || flat ? null : brandGlow(cs),
       ),
       child: Material(
         color: Colors.transparent,
@@ -205,7 +227,9 @@ class BrandButton extends StatelessWidget {
                         icon: icon,
                         expand: expand,
                         content: disabled
-                            ? cs.onSurface.withValues(alpha: 0.38)
+                            ? (flat
+                                  ? const Color(0xFF333333)
+                                  : cs.onSurface.withValues(alpha: 0.38))
                             : null,
                       ),
               ),
@@ -330,8 +354,13 @@ class BrandFilledCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    final flat = BrandColors.of(context).flat;
     return DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+        border: flat ? Border.all(color: cs.outline) : null,
+      ),
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
@@ -458,11 +487,13 @@ class BrandFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final flat = BrandColors.of(context).flat;
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: BrandColors.of(context).gradient,
+        gradient: flat ? null : BrandColors.of(context).gradient,
+        color: flat ? cs.primary : null,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: brandGlow(cs),
+        boxShadow: flat ? null : brandGlow(cs),
       ),
       child: Material(
         color: Colors.transparent,

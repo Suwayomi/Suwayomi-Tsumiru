@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/app_theme.dart';
 import '../constants/gen/assets.gen.dart';
 import '../features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
+import '../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../utils/theme/theme_tokens.dart';
 
 /// Indigo Night uses original artwork; other themes tint shadows with their dark accent pair.
@@ -21,8 +22,11 @@ class TsumiruLogo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final theme = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
-    final isDark = scheme.brightness == Brightness.dark;
+    final eink = ref.watch(eInkModeProvider) == true;
+    final theme = eink
+        ? AppTheme.mono
+        : (ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight);
+    final isDark = eink ? false : scheme.brightness == Brightness.dark;
 
     if (theme == AppTheme.indigoNight) {
       return Image.asset(

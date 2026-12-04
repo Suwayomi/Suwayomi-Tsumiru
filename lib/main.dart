@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'src/constants/brand_icons.dart';
+import 'src/constants/db_keys.dart';
 import 'src/constants/enum.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
@@ -49,6 +50,7 @@ import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
+import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'src/features/settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import 'src/features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/hosted_base_uri.dart';
@@ -71,6 +73,7 @@ import 'src/utils/extensions/custom_extensions.dart';
 import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/platform/eink_device.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/soft_clear_image_cache.dart';
 import 'src/widgets/app_error_app.dart';
@@ -187,6 +190,33 @@ Future<void> _startApp() async {
   }
 
   try {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final detectionDone =
+          sharedPreferences.getBool(DBKeys.einkDetectionDone.name) == true;
+      final savedDevice = sharedPreferences.getString(DBKeys.einkDevice.name);
+      var runDetection =
+          !detectionDone || savedDevice == null || savedDevice.isEmpty;
+      Map<String, String>? info;
+      if (!runDetection) {
+        info = await einkDeviceInfo().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => null,
+        );
+        runDetection = info != null && einkDeviceString(info) != savedDevice;
+      }
+      if (runDetection) {
+        info ??= await einkDeviceInfo().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => null,
+        );
+        await applyEinkDetectionResult(sharedPreferences, info);
+      }
+    }
+  } catch (e, st) {
+    debugPrint('e-ink detection failed: $e\n$st');
+  }
+
+  try {
     await seedFirstRunPreferences(sharedPreferences);
   } catch (e, st) {
     debugPrint('onboarding migration failed: $e\n$st');
@@ -251,6 +281,12 @@ Future<void> _startApp() async {
     await migrateBadgePreferences(sharedPreferences);
   } catch (e, st) {
     debugPrint('badge preference migration failed: $e\n$st');
+  }
+
+  try {
+    await maybeDisableEinkModeForNewDevice(sharedPreferences);
+  } catch (e, st) {
+    debugPrint('e-ink device check failed: $e\n$st');
   }
 
   // Preload auth before image requests can cache tokenless 401s; sequential reads avoid repeated keychain prompts.

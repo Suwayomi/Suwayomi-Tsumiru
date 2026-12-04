@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/server_image.dart';
 import '../controller/upcoming_controller.dart';
 
@@ -530,6 +531,7 @@ class _MonthDay extends StatelessWidget {
     );
     showMenu<void>(
       context: context,
+      popUpAnimationStyle: context.motionStyle,
       position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
       constraints: const BoxConstraints.tightFor(width: 320),
       color: context.colorScheme.surfaceContainer,

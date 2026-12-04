@@ -17,6 +17,8 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'widgets/app_language/app_language_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
+import 'widgets/eink_mode/eink_mode_settings.dart';
+import 'widgets/eink_mode/eink_mode_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
@@ -29,6 +31,7 @@ class AppearanceScreen extends ConsumerWidget {
   Widget build(context, ref) {
     final themeMode = ref.watch(appThemeModeProvider);
     final theme = ref.watch(appThemeKeyProvider);
+    final einkMode = ref.watch(eInkModeProvider).ifNull();
     final showRecommendations = ref.watch(showRecommendationsProvider);
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
@@ -50,19 +53,25 @@ class AppearanceScreen extends ConsumerWidget {
                 SettingsGroupCard(
                   children: [
                     const SettingsHighlightTarget(
-                      id: 'appThemeMode',
-                      child: AppThemeModeTile(),
+                      id: 'einkMode',
+                      child: EinkModeTile(),
                     ),
-                    const SettingsHighlightTarget(
-                      id: 'theme',
-                      child: ThemeSelector(),
-                    ),
-                    if (theme == AppTheme.custom)
+                    if (!einkMode)
+                      const SettingsHighlightTarget(
+                        id: 'appThemeMode',
+                        child: AppThemeModeTile(),
+                      ),
+                    if (!einkMode)
+                      const SettingsHighlightTarget(
+                        id: 'theme',
+                        child: ThemeSelector(),
+                      ),
+                    if (!einkMode && theme == AppTheme.custom)
                       const SettingsHighlightTarget(
                         id: 'customColor',
                         child: CustomColorTile(),
                       ),
-                    if (themeMode != ThemeMode.light)
+                    if (!einkMode && themeMode != ThemeMode.light)
                       const SettingsHighlightTarget(
                         id: 'pureBlack',
                         child: IsTrueBlackTile(),
@@ -85,10 +94,11 @@ class AppearanceScreen extends ConsumerWidget {
                 SettingsGroupHeading(label: context.l10n.seriesPage),
                 SettingsGroupCard(
                   children: [
-                    const SettingsHighlightTarget(
-                      id: 'mangaThumbnailBackdrop',
-                      child: MangaThumbnailBackdropTile(),
-                    ),
+                    if (!einkMode)
+                      const SettingsHighlightTarget(
+                        id: 'mangaThumbnailBackdrop',
+                        child: MangaThumbnailBackdropTile(),
+                      ),
                     const SettingsHighlightTarget(
                       id: 'showRecommendations',
                       child: ShowRecommendationsTile(),

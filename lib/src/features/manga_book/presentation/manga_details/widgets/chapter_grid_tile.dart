@@ -43,6 +43,7 @@ class ChapterGridTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
+    final flat = BrandColors.of(context).flat;
     final isRead = chapter.user.isRead.ifNull();
     final inProgress =
         !isRead && chapter.user.lastPageRead.getValueOnNullOrNegative() != 0;
@@ -55,9 +56,11 @@ class ChapterGridTile extends StatelessWidget {
       textColor = cs.onSurface;
       border = Border.all(color: cs.primary);
     } else if (isRead) {
-      background = cs.onSurface.withValues(alpha: 0.02);
-      textColor = cs.outline;
-      border = Border.all(color: cs.outlineVariant);
+      background = flat ? cs.surface : cs.onSurface.withValues(alpha: 0.02);
+      textColor = flat ? readDimColor(context) : cs.outline;
+      border = Border.all(
+        color: flat ? cs.surfaceContainerHighest : cs.outlineVariant,
+      );
     } else {
       background = cs.surfaceContainer;
       textColor = cs.onSurface;
@@ -94,7 +97,9 @@ class ChapterGridTile extends StatelessWidget {
               child: Icon(
                 Icons.bookmark_rounded,
                 size: 13,
-                color: isRead ? cs.outline : cs.primary,
+                color: isRead
+                    ? (flat ? readDimColor(context) : cs.outline)
+                    : cs.primary,
               ),
             ),
           if (inProgress)
@@ -119,7 +124,8 @@ class ChapterGridTile extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: BrandColors.of(context).gradient,
+                  gradient: flat ? null : BrandColors.of(context).gradient,
+                  color: flat ? cs.primary : null,
                 ),
               ),
             ),
@@ -130,16 +136,19 @@ class ChapterGridTile extends StatelessWidget {
     if (inProgress && !isSelected) {
       tile = Container(
         decoration: BoxDecoration(
-          gradient: BrandColors.of(context).gradient,
+          gradient: flat ? null : BrandColors.of(context).gradient,
           borderRadius: BorderRadius.circular(13.5),
-          boxShadow: [
-            BoxShadow(
-              color: cs.primary.withValues(alpha: 0.3),
-              blurRadius: 10,
-              spreadRadius: -2,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: flat ? Border.all(color: cs.primary, width: 1.5) : null,
+          boxShadow: flat
+              ? null
+              : [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
         ),
         padding: const EdgeInsets.all(1.5),
         child: tile,

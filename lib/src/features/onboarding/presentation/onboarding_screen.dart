@@ -24,6 +24,8 @@ import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../../utils/theme/brand.dart';
+import '../../../widgets/custom_circular_progress_indicator.dart';
+import '../../../widgets/tsumiru_logo.dart';
 import '../../account/data/account_actions.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/data/server_account_capability.dart';
@@ -35,6 +37,7 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
+import '../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../settings/presentation/connection/custom_headers_section.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -89,20 +92,21 @@ class OnboardingScreen extends HookConsumerWidget {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.center,
-                  colors: [
-                    cs.primary.withValues(alpha: 0.20),
-                    context.theme.scaffoldBackgroundColor.withValues(alpha: 0),
-                  ],
+          if (!BrandColors.of(context).flat)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.center,
+                    colors: [
+                      cs.primary.withValues(alpha: 0.20),
+                      context.theme.scaffoldBackgroundColor.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -227,7 +231,7 @@ class _NavBar extends StatelessWidget {
                   const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: BusyCircularProgressIndicator(strokeWidth: 2),
                   ),
                   const SizedBox(width: 12),
                   Flexible(
@@ -388,6 +392,45 @@ class _OnboardingBody extends StatelessWidget {
 }
 
 
+class _EinkOnNotice extends ConsumerWidget {
+  const _EinkOnNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = context.theme.colorScheme;
+    final brand =
+        (ref.watch(eInkDeviceProvider) ?? '').split('/').first.trim().toLowerCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.einkModeOnTitle,
+          style: context.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.l10n.einkModeOnMessage,
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        if (brand == 'onyx') ...[
+          const SizedBox(height: 8),
+          Text(
+            context.l10n.einkModeOnBooxNote,
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => ref.read(eInkModeProvider.notifier).turnOff(),
+            child: Text(context.l10n.einkModeTurnOff),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ThemeStep extends ConsumerWidget {
   const _ThemeStep();
 
@@ -395,15 +438,20 @@ class _ThemeStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.theme.colorScheme;
     final mode = ref.watch(appThemeModeProvider) ?? ThemeMode.system;
+    final einkOn = ref.watch(eInkModeProvider) == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
         Center(
-          child: Image.asset(
-            _brandLogo(context).path,
-            height: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
-          ),
+          child: einkOn
+              ? TsumiruLogo(
+                  size: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
+                )
+              : Image.asset(
+                  _brandLogo(context).path,
+                  height: _compactLogo(MediaQuery.sizeOf(context)) ? 96 : 160,
+                ),
         ),
         const SizedBox(height: 24),
         Text(
@@ -418,52 +466,56 @@ class _ThemeStep extends ConsumerWidget {
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 28),
-        Text(context.l10n.appearance, style: context.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SegmentedButton<ThemeMode>(
-            segments: [
-              ButtonSegment(
-                value: ThemeMode.system,
-                icon: const Icon(FluentIcons.dark_theme_24_regular),
-                label: Text(context.l10n.themeModeSystem),
-              ),
-              ButtonSegment(
-                value: ThemeMode.light,
-                icon: const Icon(FluentIcons.weather_sunny_24_regular),
-                label: Text(context.l10n.themeModeLight),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                icon: const Icon(FluentIcons.weather_moon_24_regular),
-                label: Text(context.l10n.themeModeDark),
-              ),
-            ],
-            selected: {mode},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) =>
-                ref.read(appThemeModeProvider.notifier).update(selection.first),
-            style: ButtonStyle(
-              backgroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? cs.secondaryContainer
-                    : null,
-              ),
-              foregroundColor: WidgetStatePropertyAll(cs.onSurface),
-              side: WidgetStatePropertyAll(
-                BorderSide(color: cs.outlineVariant),
+        if (einkOn)
+          const _EinkOnNotice()
+        else ...[
+          Text(context.l10n.appearance, style: context.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SegmentedButton<ThemeMode>(
+              segments: [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: const Icon(FluentIcons.dark_theme_24_regular),
+                  label: Text(context.l10n.themeModeSystem),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: const Icon(FluentIcons.weather_sunny_24_regular),
+                  label: Text(context.l10n.themeModeLight),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: const Icon(FluentIcons.weather_moon_24_regular),
+                  label: Text(context.l10n.themeModeDark),
+                ),
+              ],
+              selected: {mode},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) =>
+                  ref.read(appThemeModeProvider.notifier).update(selection.first),
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? cs.secondaryContainer
+                      : null,
+                ),
+                foregroundColor: WidgetStatePropertyAll(cs.onSurface),
+                side: WidgetStatePropertyAll(
+                  BorderSide(color: cs.outlineVariant),
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-        ThemeSelector(
-          title: Text(
-            context.l10n.onboardingChooseTheme,
-            style: context.textTheme.titleMedium,
+          const SizedBox(height: 20),
+          ThemeSelector(
+            title: Text(
+              context.l10n.onboardingChooseTheme,
+              style: context.textTheme.titleMedium,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -1013,9 +1065,10 @@ class _ServerStep extends HookConsumerWidget {
           context: context,
           showDragHandle: true,
           isScrollControlled: true,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-          ),
+          shape: Theme.of(context).bottomSheetTheme.shape ??
+              const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              ),
           builder: (_) => _ServerPickerSheet(servers: found),
           sheetAnimationStyle: context.motionStyle,
         );
@@ -1145,7 +1198,7 @@ class _ServerStep extends HookConsumerWidget {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BusyCircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(FluentIcons.search_24_regular, size: 18),
               label: Text(
@@ -1169,9 +1222,11 @@ class _ServerStep extends HookConsumerWidget {
               ? SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(
+                  child: BusyCircularProgressIndicator(
                     strokeWidth: 2,
-                    color: cs.onPrimary,
+                    color: BrandColors.of(context).flat
+                        ? cs.onSurfaceVariant
+                        : cs.onPrimary,
                   ),
                 )
               : const Icon(FluentIcons.wifi_1_24_regular),
@@ -1320,9 +1375,11 @@ class _ServerStep extends HookConsumerWidget {
                 ? SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
+                    child: BusyCircularProgressIndicator(
                       strokeWidth: 2,
-                      color: cs.onPrimary,
+                      color: BrandColors.of(context).flat
+                          ? cs.onSurfaceVariant
+                          : cs.onPrimary,
                     ),
                   )
                 : const Icon(FluentIcons.arrow_enter_20_regular),

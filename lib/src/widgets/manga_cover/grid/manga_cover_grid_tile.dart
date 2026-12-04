@@ -307,11 +307,22 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             Positioned(
               top: 4,
               right: 4,
-              child: Icon(
-                FluentIcons.checkmark_circle_24_filled,
-                color: context.theme.colorScheme.primary,
-                shadows: const [Shadow(blurRadius: 4)],
-              ),
+              child: BrandColors.of(context).flat
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: context.theme.colorScheme.surface,
+                      ),
+                      child: Icon(
+                        FluentIcons.checkmark_circle_24_filled,
+                        color: context.theme.colorScheme.primary,
+                      ),
+                    )
+                  : Icon(
+                      FluentIcons.checkmark_circle_24_filled,
+                      color: context.theme.colorScheme.primary,
+                      shadows: const [Shadow(blurRadius: 4)],
+                    ),
             ),
           // Overlay only without an overlaid title; otherwise share the footer to avoid covering text.
           if (widget.onContinueReading != null &&
@@ -336,21 +347,25 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
-  Widget _overlayTitleBar(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-    dense: true,
-    title: Text(
-      _title,
-      overflow: TextOverflow.ellipsis,
-      maxLines: 2,
-      // Cover-art text stays white over a black scrim, independent of the theme.
-      style: const TextStyle(
-        color: OnImage.text,
-        fontSize: 12,
-        height: 1.5,
-        shadows: [Shadow(color: OnImage.shadow, blurRadius: 4)],
+  Widget _overlayTitleBar(BuildContext context) {
+    final flat = BrandColors.of(context).flat;
+    final tile = ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      dense: true,
+      title: Text(
+        _title,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+        // Over the cover: white on a scrim, or black on a white bar in flat mode.
+        style: TextStyle(
+          color: flat ? Colors.black : OnImage.text,
+          fontSize: 12,
+          height: 1.5,
+          shadows: flat
+              ? null
+              : const [Shadow(color: OnImage.shadow, blurRadius: 4)],
+        ),
       ),
-    ),
     trailing: widget.onContinueReading != null
         ? ContinueReadingButton(
             onPressed: widget.onContinueReading!,
@@ -358,7 +373,12 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             iconSize: 16,
           )
         : null,
-  );
+    );
+    if (!flat) return tile;
+    final outline = context.theme.colorScheme.outline;
+    final border = Border(top: BorderSide(color: outline));
+    return Material(color: Colors.white, shape: border, child: tile);
+  }
 
   Widget _cover(BuildContext context, {required bool freeform}) {
     final coverUrl = _coverUrl;
@@ -375,17 +395,18 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           : SizedBox(height: context.height * .3, child: fallback);
     }
 
+    final flat = BrandColors.of(context).flat;
     final Widget image = Container(
       foregroundDecoration: BoxDecoration(
         border: Border.all(width: 0, color: context.theme.canvasColor),
-        boxShadow: widget.showDarkOverlay
+        boxShadow: widget.showDarkOverlay && !flat
             ? [
                 BoxShadow(
                   color: context.theme.canvasColor.withValues(alpha: .5),
                 ),
               ]
             : null,
-        gradient: _overlayTitle
+        gradient: _overlayTitle && !flat
             ? const LinearGradient(
                 begin: Alignment(0, 1 / 3),
                 end: Alignment.bottomCenter,
@@ -480,7 +501,7 @@ class _TitleBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.theme.colorScheme;
-    final dimmedColor = scheme.onSurface.withValues(alpha: 0.38);
+    final dimmedColor = readDimColor(context);
     Widget titleWidget({bool flex = false}) {
       final uncapped = limitLines
           ? _text(title, 2, dimmed ? dimmedColor : null)
@@ -604,11 +625,15 @@ class _CoverReadProgressBar extends ConsumerWidget {
       unreadCount: manga.user.unreadCount.getValueOnNullOrNegative(),
     );
     if (fraction == null) return const SizedBox.shrink();
+    final cs = context.theme.colorScheme;
+    final flat = BrandColors.of(context).flat;
     return LinearProgressIndicator(
       value: fraction,
       minHeight: 3,
-      backgroundColor: Colors.black.withValues(alpha: 0.35),
-      valueColor: AlwaysStoppedAnimation(context.theme.colorScheme.primary),
+      backgroundColor: flat
+          ? cs.surfaceContainerHighest
+          : Colors.black.withValues(alpha: 0.35),
+      valueColor: AlwaysStoppedAnimation(cs.primary),
     );
   }
 }

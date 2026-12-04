@@ -191,6 +191,29 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/eink")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "deviceInfo" -> result.success(mapOf(
+                        "brand" to Build.BRAND,
+                        "manufacturer" to Build.MANUFACTURER,
+                        "model" to Build.MODEL,
+                        "device" to Build.DEVICE,
+                        "product" to Build.PRODUCT,
+                        "hardware" to Build.HARDWARE,
+                        "eink" to isKnownEinkDevice().toString(),
+                        "refresh" to if (EinkRefresh.isAvailable(this)) {
+                            einkRefreshSpec().kind.wireName
+                        } else {
+                            EinkRefreshKind.NONE.wireName
+                        }
+                    ))
+                    "fullRefresh" -> EinkRefresh.fullRefresh(this) { ok ->
+                        result.success(ok)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Copy a reader page image to the system clipboard (Komikku parity —
         // ClipData.newUri on a FileProvider content:// URI, no re-encode).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/clipboard")

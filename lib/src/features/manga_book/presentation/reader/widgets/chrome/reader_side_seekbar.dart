@@ -35,7 +35,10 @@ class ReaderSideSeekBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final navSurface = readerNavSurface(context.theme.colorScheme);
+    final navSurface = readerNavSurface(
+      context.theme.colorScheme,
+      flat: BrandColors.of(context).flat,
+    );
 
     return Column(
       children: [

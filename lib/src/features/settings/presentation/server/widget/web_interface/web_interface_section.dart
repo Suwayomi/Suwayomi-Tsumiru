@@ -6,6 +6,7 @@ import '../../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../widgets/input_popup/settings_prop_tile.dart';
@@ -245,7 +246,7 @@ class _WebInterfaceSectionState extends ConsumerState<WebInterfaceSection> {
       children: [
         const DesktopPageLeadingGap(16),
         if (canManage && settings.isLoading && !settings.hasValue)
-          const ListTile(title: LinearProgressIndicator()),
+          const ListTile(title: BusyLinearProgressIndicator()),
         if (canManage && settings.hasValue && data == null)
           ListTile(subtitle: Text(context.l10n.webInterfaceUnsupported)),
         if (!canManage)
