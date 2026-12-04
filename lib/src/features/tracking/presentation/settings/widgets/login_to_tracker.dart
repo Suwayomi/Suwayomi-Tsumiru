@@ -63,19 +63,14 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
       trackerName: tracker.name,
       showTitle: pane == null,
       onSubmit: (username, password) async {
-        Navigator.of(ctx).pop();
-        try {
-          await repo.loginCredentials(
-            trackerId: tracker.id,
-            username: username,
-            password: password,
-          );
-          if (context.mounted) {
-            ref.invalidate(trackersProvider);
-            toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
-          }
-        } catch (e) {
-          toast?.showError(e.toString());
+        await repo.loginCredentials(
+          trackerId: tracker.id,
+          username: username,
+          password: password,
+        );
+        if (context.mounted) {
+          ref.invalidate(trackersProvider);
+          toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
         }
       },
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:graphql/client.dart';
@@ -48,7 +49,10 @@ class AccountCodeDialog extends HookWidget {
           username: registration ? username.text.trim() : null,
           password: password.text,
         );
-        if (context.mounted) Navigator.pop(context);
+        if (context.mounted) {
+          TextInput.finishAutofillContext();
+          Navigator.pop(context);
+        }
       } catch (failure) {
         if (!context.mounted) return;
         final cause = failure is OperationMessageException
@@ -85,6 +89,7 @@ class AccountCodeDialog extends HookWidget {
                 obscureText: false,
                 autocorrect: false,
                 enableSuggestions: false,
+                autofillHints: null,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: registration
@@ -97,56 +102,72 @@ class AccountCodeDialog extends HookWidget {
                     : null,
               ),
               const Gap(8),
-              if (registration) ...[
-                TextFormField(
-                  controller: username,
-                  enabled: !busy.value,
-                  obscureText: false,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.userName,
-                    border: const OutlineInputBorder(),
+              AbsorbPointer(
+                absorbing: busy.value,
+                child: AutofillGroup(
+                  onDisposeAction: AutofillContextAction.cancel,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (registration) ...[
+                        TextFormField(
+                          controller: username,
+                          obscureText: false,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [
+                            AutofillHints.username,
+                            AutofillHints.newUsername,
+                          ],
+                          decoration: InputDecoration(
+                            labelText: context.l10n.userName,
+                            border: const OutlineInputBorder(),
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? context.l10n.errorUserName
+                              : null,
+                        ),
+                        const Gap(8),
+                      ],
+                      TextFormField(
+                        controller: password,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration: InputDecoration(
+                          labelText: context.l10n.accountNewPassword,
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (value) => value == null || value.isEmpty
+                            ? context.l10n.errorPassword
+                            : null,
+                      ),
+                      const Gap(8),
+                      TextFormField(
+                        controller: confirmation,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.newPassword],
+                        onFieldSubmitted: (_) => submit(),
+                        decoration: InputDecoration(
+                          labelText: context.l10n.accountConfirmPassword,
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (value) => value == null || value.isEmpty
+                            ? context.l10n.errorPassword
+                            : value != password.text
+                            ? context.l10n.accountPasswordsDoNotMatch
+                            : null,
+                      ),
+                    ],
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? context.l10n.errorUserName
-                      : null,
                 ),
-                const Gap(8),
-              ],
-              TextFormField(
-                controller: password,
-                enabled: !busy.value,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: context.l10n.accountNewPassword,
-                  border: const OutlineInputBorder(),
-                ),
-                validator: (value) => value == null || value.isEmpty
-                    ? context.l10n.errorPassword
-                    : null,
-              ),
-              const Gap(8),
-              TextFormField(
-                controller: confirmation,
-                enabled: !busy.value,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: context.l10n.accountConfirmPassword,
-                  border: const OutlineInputBorder(),
-                ),
-                validator: (value) => value == null || value.isEmpty
-                    ? context.l10n.errorPassword
-                    : value != password.text
-                    ? context.l10n.accountPasswordsDoNotMatch
-                    : null,
               ),
               const Gap(8),
               if (error.value != null)

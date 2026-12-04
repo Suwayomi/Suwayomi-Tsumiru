@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -808,7 +809,10 @@ class _ServerStep extends HookConsumerWidget {
         if (e is UiLoginTokenRejected) unsupportedAfterLogin.value = true;
         return false;
       }
-      if (context.mounted) onSignedIn();
+      if (context.mounted) {
+        TextInput.finishAutofillContext();
+        onSignedIn();
+      }
       return true;
     }
 
@@ -1177,6 +1181,7 @@ class _ServerStep extends HookConsumerWidget {
           enabled: !busy,
           keyboardType: TextInputType.url,
           autocorrect: false,
+          autofillHints: null,
           decoration: InputDecoration(
             labelText: context.l10n.serverUrl,
             hintText: 'http://192.168.0.10:4567',
@@ -1238,16 +1243,20 @@ class _ServerStep extends HookConsumerWidget {
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
         ),
         const SizedBox(height: 12),
-        ..._buildTestStatus(
-          context,
-          cs,
-          state.value,
-          resolvedUrl.value,
-          version.value,
-          errorDetail.value,
-          validServerBaseUrl(urlController.text.trim()) != null &&
-              shouldSuggestHttps(urlController.text.trim()),
-          unsupportedFromNotFound.value,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _buildTestStatus(
+            context,
+            cs,
+            state.value,
+            resolvedUrl.value,
+            version.value,
+            errorDetail.value,
+            validServerBaseUrl(urlController.text.trim()) != null &&
+                shouldSuggestHttps(urlController.text.trim()),
+            unsupportedFromNotFound.value,
+          ),
         ),
         if (state.value == _TestState.needsLogin ||
             state.value == _TestState.signingIn) ...[
@@ -1320,28 +1329,44 @@ class _ServerStep extends HookConsumerWidget {
               ),
             ),
           const SizedBox(height: 8),
-          TextField(
-            controller: userController,
-            enabled: !busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: context.l10n.userName,
-              border: const OutlineInputBorder(),
-              prefixIcon: const Icon(FluentIcons.person_24_regular),
+          AbsorbPointer(
+            key: const ValueKey('onboarding_auth_fields'),
+            absorbing: busy,
+            child: AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: userController,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.username],
+                    decoration: InputDecoration(
+                      labelText: context.l10n.userName,
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(FluentIcons.person_24_regular),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: passController,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: InputDecoration(
+                      labelText: context.l10n.password,
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(FluentIcons.lock_closed_24_regular),
+                    ),
+                    onSubmitted: (_) => signIn(),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: passController,
-            enabled: !busy,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: context.l10n.password,
-              border: const OutlineInputBorder(),
-              prefixIcon: const Icon(FluentIcons.lock_closed_24_regular),
-            ),
-            onSubmitted: (_) => signIn(),
           ),
           if (showAccountCodes)
             Wrap(

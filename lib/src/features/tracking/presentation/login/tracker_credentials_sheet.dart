@@ -4,7 +4,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -20,7 +23,7 @@ class TrackerCredentialsSheet extends StatefulWidget {
 
   final String trackerName;
   final bool showTitle;
-  final void Function(String username, String password) onSubmit;
+  final FutureOr<void> Function(String username, String password) onSubmit;
 
   @override
   State<TrackerCredentialsSheet> createState() =>
@@ -31,6 +34,8 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -49,52 +54,97 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
         top: 16,
         bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.showTitle)
-            Text(widget.trackerName, style: context.textTheme.titleLarge),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _usernameController,
-            decoration: InputDecoration(labelText: l10n.userName),
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.username],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _passwordController,
-            decoration: InputDecoration(
-              labelText: l10n.password,
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscurePassword
-                      ? FluentIcons.eye_off_24_regular
-                      : FluentIcons.eye_24_regular,
-                ),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
+      child: AbsorbPointer(
+        absorbing: _busy,
+        child: AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.showTitle)
+                Text(widget.trackerName, style: context.textTheme.titleLarge),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _usernameController,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(labelText: l10n.userName),
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.username],
               ),
-            ),
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.password],
-            onSubmitted: (_) => _submit(),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passwordController,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: l10n.password,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? FluentIcons.eye_off_24_regular
+                          : FluentIcons.eye_24_regular,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+                obscureText: _obscurePassword,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => _submit(),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(l10n.logIn),
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _submit, child: Text(l10n.logIn)),
-          const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   }
 
-  void _submit() {
-    if (_usernameController.text.trim().isEmpty ||
+  Future<void> _submit() async {
+    if (_busy ||
+        _usernameController.text.trim().isEmpty ||
         _passwordController.text.isEmpty) {
       return;
     }
-    widget.onSubmit(_usernameController.text.trim(), _passwordController.text);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(
+        _usernameController.text.trim(),
+        _passwordController.text,
+      );
+      if (!mounted) return;
+      TextInput.finishAutofillContext();
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.toString();
+      });
+    }
   }
 }

@@ -195,6 +195,7 @@ class _HeaderDialog extends HookConsumerWidget {
             controller: nameController,
             autocorrect: false,
             enableSuggestions: false,
+            autofillHints: null,
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
               labelText: context.l10n.customHeaderName,
@@ -207,6 +208,9 @@ class _HeaderDialog extends HookConsumerWidget {
           TextField(
             controller: valueController,
             obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.password],
             decoration: InputDecoration(
               labelText: context.l10n.customHeaderValue,
               hintText: '••••••••',

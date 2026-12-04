@@ -209,6 +209,7 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
       String value,
       SignInValues Function(String) update, {
       bool secret = false,
+      List<String>? autofillHints,
     }) => target(
       id,
       SettingsPropTile(
@@ -217,6 +218,7 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
         type: SettingsPropType.textField(
           value: value,
           canObscure: secret,
+          autofillHints: autofillHints,
           onChanged: canManage ? (value) => save(update(value)) : null,
         ),
       ),
@@ -272,6 +274,7 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                 accounts ? l.serverAdminUsername : l.serverAuthUsername,
                 before.username,
                 (value) => before.copyWith(username: value),
+                autofillHints: const [AutofillHints.username],
               ),
               textRow(
                 'serverAuthPassword',
@@ -279,6 +282,7 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                 before.password,
                 (value) => before.copyWith(password: value),
                 secret: true,
+                autofillHints: const [AutofillHints.password],
               ),
             ],
           ],

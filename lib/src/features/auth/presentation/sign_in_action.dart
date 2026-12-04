@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -27,6 +28,7 @@ Future<void> performSignIn(
   required String serverBaseUrl,
   required String username,
   required String password,
+  VoidCallback? onAuthenticated,
 }) {
   resetCredentialWriteFailure();
   return ref.read(backgroundDownloadControllerProvider).changeIdentity(() async {
@@ -66,6 +68,7 @@ Future<void> performSignIn(
           throw StateError('Could not verify anonymous access');
     }
     }
+    if (authType != AuthType.none) onAuthenticated?.call();
     if (authType != AuthType.uiLogin) await store.clearUiLoginTokens();
     if (authType != AuthType.simpleLogin) await store.clearSimpleLoginCookie();
     if (authType != AuthType.basic) await store.clearBasicCredentials();

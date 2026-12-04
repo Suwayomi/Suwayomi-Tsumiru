@@ -20,6 +20,7 @@ class TextFieldDialog extends HookWidget {
     this.onChanged,
     this.description,
     this.canObscure = false,
+    this.autofillHints,
   }) : assert(titleWidget != null || title != null);
 
   final String? title;
@@ -29,10 +30,12 @@ class TextFieldDialog extends HookWidget {
   final String? description;
   final AsyncValueSetter<String>? onChanged;
   final bool canObscure;
+  final List<String>? autofillHints;
   @override
   Widget build(BuildContext context) {
     final controller = useTextEditingController(text: value.ifBlank());
     final isObscured = useState(canObscure);
+    final hasAutofill = autofillHints != null && autofillHints!.isNotEmpty;
     log(description.ifBlank());
     return AlertDialog(
       title: titleWidget ?? Text(title!, overflow: TextOverflow.ellipsis),
@@ -50,6 +53,9 @@ class TextFieldDialog extends HookWidget {
           controller: controller,
           autofocus: true,
           obscureText: isObscured.value,
+          autocorrect: !(canObscure || hasAutofill),
+          enableSuggestions: !(canObscure || hasAutofill),
+          autofillHints: autofillHints,
           decoration: InputDecoration(
             hintText: hintText,
             border: const OutlineInputBorder(),

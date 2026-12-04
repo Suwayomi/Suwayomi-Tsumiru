@@ -83,6 +83,7 @@ class SocksProxySection extends ConsumerWidget {
                 child: SettingsPropTile(
                   title: context.l10n.socksUserName,
                   type: SettingsPropType.textField(
+                    autofillHints: const [AutofillHints.username],
                     hintText: context.l10n.enterProp(
                       context.l10n.socksUserName,
                     ),
@@ -100,6 +101,7 @@ class SocksProxySection extends ConsumerWidget {
                   title: context.l10n.socksPassword,
                   type: SettingsPropType.textField(
                     canObscure: true,
+                    autofillHints: const [AutofillHints.password],
                     hintText: context.l10n.enterProp(
                       context.l10n.socksPassword,
                     ),
