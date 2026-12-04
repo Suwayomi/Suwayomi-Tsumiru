@@ -25,11 +25,11 @@ void main() {
     setUp(probed.clear);
 
     Future<String> pick({
-      required String active,
+      required String fallback,
       required bool lanUp,
       List<ConnectivityResult> networks = const [ConnectivityResult.wifi],
     }) => pickBackgroundServerBase(
-      active: active,
+      fallback: fallback,
       lanUrl: _lan,
       externalUrl: _external,
       source: 'test',
@@ -43,28 +43,28 @@ void main() {
     test(
       'left home after the app last ran on the LAN: the external address',
       () async {
-        expect(await pick(active: _lan, lanUp: false), _external);
+        expect(await pick(fallback: _lan, lanUp: false), _external);
+        expect(lines.single, contains('lan=unreachable'));
         expect(
           lines.single,
-          contains('lan=unreachable'),
-        );
-        expect(
-          lines.single,
-          contains('selected=external differs-from-foreground'),
+          allOf(contains('selected=external'), isNot(contains('differs'))),
         );
       },
     );
 
     test('back home after the app last ran outside: the LAN address', () async {
-      expect(await pick(active: _external, lanUp: true), _lan);
+      expect(await pick(fallback: _external, lanUp: true), _lan);
       expect(probed, unorderedEquals([_lan, _external]));
-      expect(lines.single, contains('selected=lan differs-from-foreground'));
+      expect(
+        lines.single,
+        allOf(contains('selected=lan'), isNot(contains('differs'))),
+      );
     });
 
     test('mobile data alone: the external address without probing', () async {
       expect(
         await pick(
-          active: _lan,
+          fallback: _lan,
           lanUp: true,
           networks: const [ConnectivityResult.mobile],
         ),
@@ -73,10 +73,10 @@ void main() {
       expect(probed, isEmpty);
     });
 
-    test('without both addresses: the active one, without probing', () async {
+    test('without both addresses: the fallback, without probing', () async {
       expect(
         await pickBackgroundServerBase(
-          active: _lan,
+          fallback: _lan,
           lanUrl: _lan,
           externalUrl: null,
           source: 'test',

@@ -466,8 +466,8 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
             null => 'not-due',
             RefreshSuccess() => 'success',
             RefreshAuthFailure() => 'auth-failure',
-            RefreshTransientFailure(:final error) => 'transient cause=${error.runtimeType}: '
-                '${error.toString().split('\n').first}',
+            RefreshTransientFailure(:final error) =>
+              'transient cause=${describeDiagnosticError(error)}',
           }}',
         );
       },

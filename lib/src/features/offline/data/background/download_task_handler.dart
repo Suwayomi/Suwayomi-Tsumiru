@@ -187,7 +187,7 @@ class DownloadTaskHandler extends TaskHandler {
     _record = order.auth;
     _broker = _buildBroker();
     _serverBase = await pickBackgroundServerBase(
-      active: order.serverBase,
+      fallback: order.serverBase,
       lanUrl: order.lanUrl,
       externalUrl: order.externalUrl,
       source: 'download',
@@ -593,7 +593,7 @@ class DownloadTaskHandler extends TaskHandler {
     final order = _order;
     if (order == null || _paused || _stopping) return false;
     final next = await pickBackgroundServerBase(
-      active: order.serverBase,
+      fallback: order.serverBase,
       lanUrl: order.lanUrl,
       externalUrl: order.externalUrl,
       source: 'download-retry',

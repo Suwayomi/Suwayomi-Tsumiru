@@ -136,6 +136,9 @@ void main() {
         ),
         authTypeKeyProvider.overrideWithValue(mode),
         currentServerAddressProvider.overrideWithValue('http://192.0.2.10'),
+        serverIdentityAddressProvider.overrideWithValue(
+          'https://external.test:443',
+        ),
         unauthenticatedGraphQlClientProvider.overrideWithValue(
           GraphQLClient(link: server, cache: GraphQLCache()),
         ),
@@ -180,4 +183,15 @@ void main() {
     },
   );
 
+  test('opened through the LAN, the identity address is recorded', () async {
+    await setup(bound: true, transition: true);
+    await restoreAccountSession(container);
+    expect(opened, ['account-root']);
+    expect(
+      container
+          .read(sharedPreferencesProvider)
+          .getString(DBKeys.offlineLastServerAddress.name),
+      'https://external.test:443',
+    );
+  });
 }

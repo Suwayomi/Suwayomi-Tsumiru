@@ -178,7 +178,8 @@ class AccountSessionStorage implements AuthSessionTransition {
         .value
         ?.accountBinding;
     final uiLogin = _ref.read(authTypeKeyProvider) == AuthType.uiLogin;
-    final address = _ref.read(currentServerAddressProvider);
+    // Background work checks this record against the identity address.
+    final address = _ref.read(serverIdentityAddressProvider);
     final canOpen = !uiLogin || binding != null;
     final legacyOwner = preferences.getString(
       DBKeys.offlineCatalogServerId.name,

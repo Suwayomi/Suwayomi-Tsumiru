@@ -35,7 +35,8 @@ class NotificationEndpoint {
     this.externalUrl,
   });
 
-  /// Identity checks use the address verified by the foreground.
+  /// The identity address verified by the foreground (the external one when
+  /// set), which identity checks use; the network picks the transport.
   final String baseUrl;
   final int? port;
   final bool addPort;
@@ -49,7 +50,7 @@ class NotificationEndpoint {
     @visibleForTesting Future<bool> Function(String url)? isReachable,
   }) async {
     final selected = await pickBackgroundServerBase(
-      active: baseUrl,
+      fallback: baseUrl,
       lanUrl: lanUrl,
       externalUrl: externalUrl,
       source: source,
