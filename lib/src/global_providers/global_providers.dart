@@ -42,6 +42,7 @@ import '../utils/network/first_endpoint_selection.dart';
 import '../utils/network/graphql_errors.dart';
 import '../utils/network/releasable_websocket_link.dart';
 import '../utils/network/socket_reconnect_policy.dart';
+import '../utils/network/subscription_socket_pause.dart';
 import '../utils/network/timeout_http_client.dart';
 
 part 'global_providers.g.dart';
@@ -447,15 +448,19 @@ bool socketTokenIsLive(String? token, {DateTime? now}) {
 void _wsAuthLog(String event) =>
     recordDiagnostic('[${DateTime.now().toIso8601String()}] ws-auth: $event\n');
 
-/// Pauses ([ToggleConnectionState.disconnect]) or resumes the subscription
-/// socket while keeping its client and subscriptions; see
-/// `SubscriptionSocketIdle`.
-final subscriptionSocketToggleProvider =
-    Provider<StreamController<ToggleConnectionState>>((ref) {
-      final toggles = StreamController<ToggleConnectionState>.broadcast();
-      ref.onDispose(toggles.close);
-      return toggles;
-    });
+/// Pauses or resumes the subscription socket while keeping its client and
+/// subscriptions, across client rebuilds; see `SubscriptionSocketIdle`.
+final subscriptionSocketPauseProvider = Provider<SubscriptionSocketPause>((
+  ref,
+) {
+  final pause = SubscriptionSocketPause(
+    onHeld: () => recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] ws: held reason=paused\n',
+    ),
+  );
+  ref.onDispose(pause.dispose);
+  return pause;
+});
 
 @Riverpod(keepAlive: true)
 GraphQLClient graphQlSubscriptionClient(Ref ref) {
@@ -549,7 +554,9 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
 
   final reconnects = SocketReconnectPolicy();
   final payloadForConnect = initialPayload;
-  final wsLink = ReleasableWebSocketLink(
+  final socketPause = ref.read(subscriptionSocketPauseProvider);
+  late final ReleasableWebSocketLink wsLink;
+  wsLink = ReleasableWebSocketLink(
     wsUrl,
     subProtocol: GraphQLProtocol.graphqlTransportWs,
     onRefused: (_) => _wsAuthLog('request-refused reason=client-released'),
@@ -558,10 +565,16 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
       // it backs off instead of counting as a connection that lasted.
       onOpened: reconnects.opened,
       // Pauses and resumes the socket without rebuilding this client.
-      toggleConnection: ref.read(subscriptionSocketToggleProvider).stream,
+      toggleConnection: socketPause.toggles,
       // Built for every connection attempt, whatever the auth mode; a null
       // payload stays null, so connection_init is unchanged.
       initialPayload: () async {
+        // A paused socket does not reconnect, even from a pending retry.
+        await socketPause.whenResumed();
+        // Set by now: the first attempt starts inside the client's
+        // constructor.
+        final socket = wsLink.getSocketClient;
+        if (socket != null) socketPause.track(socket, socket.connectionState);
         final payload = payloadForConnect is Function
             ? await payloadForConnect()
             : payloadForConnect;
@@ -589,7 +602,10 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
   );
   // Close replaced sockets to avoid leaking connections; a subscription
   // reaching the released link afterwards must not reopen one.
-  ref.onDispose(() => unawaited(wsLink.release().catchError((_) {})));
+  ref.onDispose(() {
+    socketPause.detach();
+    unawaited(wsLink.release().catchError((_) {}));
+  });
   // A socket backing off without a network reconnects as soon as one is
   // back, instead of waiting out up to two minutes.
   try {
