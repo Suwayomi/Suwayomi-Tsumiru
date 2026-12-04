@@ -31,7 +31,7 @@ jobs:
           $release = 'build\windows\x64\runner\Release'
           $redist = vswhere -latest -find 'VC\Redist\MSVC\*\x64\*\*.dll'
           foreach ($build in @(@{ Name = 'old'; Version = '0.0.1' }, @{ Name = 'new'; Version = '0.0.2' })) {
-            flutter build windows --release "--build-name=$($build.Version)"
+            flutter build windows --release --dart-define=TSUMIRU_SELF_UPDATE=true "--build-name=$($build.Version)"
             if ($LASTEXITCODE -ne 0) { throw "flutter build failed for $($build.Version)" }
             Copy-Item $redist $release -Force
             Compress-Archive -Path "$release\*" -DestinationPath "$env:RUNNER_TEMP\$($build.Name).zip" -Force
@@ -374,10 +374,10 @@ jobs:
           }
 
           Assert-StageRefused 'tampered stage refused' {
-            $victim = Get-ChildItem $stageDir -Recurse -File |
-              Where-Object { $_.Name -ine 'tsumiru.exe' -and $_.Name -ine 'manifest.txt' -and $_.Length -gt 0 } |
+            $victim = Get-ChildItem (Join-Path $stageDir 'data') -Recurse -File |
+              Where-Object { $_.Length -gt 0 } |
               Select-Object -First 1
-            if (-not $victim) { throw 'no non-empty non-exe staged file found' }
+            if (-not $victim) { throw 'no non-empty staged data file found' }
             $bytes = [IO.File]::ReadAllBytes($victim.FullName)
             $bytes[0] = $bytes[0] -bxor 0xFF
             [IO.File]::WriteAllBytes($victim.FullName, $bytes)
@@ -433,3 +433,12 @@ jobs:
         with:
           name: update-check-results
           path: ${{ runner.temp }}/update-check-logs
+      - name: Upload self-update test builds
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: self-update-test-builds
+          path: |
+            ${{ runner.temp }}/old.zip
+            ${{ runner.temp }}/new.zip
+          retention-days: 3
