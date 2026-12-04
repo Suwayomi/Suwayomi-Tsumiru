@@ -9,6 +9,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:window_manager/window_manager.dart';
 
 import '../../../../../constants/app_distribution.dart';
 import '../../../../../constants/brand_icons.dart';
@@ -52,7 +54,9 @@ void appUpdateDialog({
   );
 }
 
-enum _SelfUpdateStage { download, downloading, install, failed }
+bool _windowsInstallRunning = false;
+
+enum _SelfUpdateStage { download, downloading, install, installing, failed }
 
 class _AppUpdateDialog extends ConsumerStatefulWidget {
   const _AppUpdateDialog({
@@ -83,7 +87,8 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   double? _progress;
   // Dynamic keeps the updater out of the Play AOT binary.
   dynamic _task;
-  File? _apk;
+  File? _file;
+  var _installing = false;
 
   @override
   void initState() {
@@ -110,14 +115,14 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
       return;
     }
     if (!gate || !mounted) return;
-    final apk = await verifiedPendingUpdate(
+    final file = await verifiedPendingUpdate(
       version: widget.appUpdate!.version.toString(),
       asset: asset!,
     );
-    if (!mounted || apk == null) return;
+    if (!mounted || file == null) return;
     if (_stage != _SelfUpdateStage.download || _task != null) return;
     setState(() {
-      _apk = apk;
+      _file = file;
       _stage = _SelfUpdateStage.install;
     });
   }
@@ -133,13 +138,13 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
     if (isGooglePlayBuild) return;
     final info = widget.appUpdate!;
     final asset = info.asset!;
-    final task = _task = ApkDownloadTask();
+    final task = _task = AppUpdateDownloadTask();
     setState(() {
       _stage = _SelfUpdateStage.downloading;
       _progress = null;
     });
     try {
-      final apk = await task.download(
+      final file = await task.download(
         url: Uri.parse(asset.downloadUrl),
         version: info.version.toString(),
         expectedSize: asset.size,
@@ -158,7 +163,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
       );
       if (!mounted) return;
       setState(() {
-        _apk = apk;
+        _file = file;
         _stage = _SelfUpdateStage.install;
       });
     } on AppUpdateCancelled {
@@ -172,41 +177,64 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
   }
 
   Future<void> _install() async {
-    if (isGooglePlayBuild) return;
-    final apk = _apk;
-    if (apk == null) return;
+    if (isGooglePlayBuild || _installing) return;
+    final file = _file;
+    if (file == null) return;
+    final isWindows = !kIsWeb && Platform.isWindows;
+    if (isWindows && _windowsInstallRunning) return;
+    _installing = true;
+    if (isWindows) _windowsInstallRunning = true;
+    var launched = false;
     try {
-      await requestAppInstall(apk.path);
+      if (isWindows) {
+        setState(() => _stage = _SelfUpdateStage.installing);
+        final install = windowsInstallDir();
+        final staging = await stageWindowsUpdate(
+          file,
+          install,
+          widget.appUpdate!.asset!.digest!,
+        );
+        if (staging == null) throw StateError('Staging failed');
+        await Process.start(
+          p.join(staging.path, 'tsumiru.exe'),
+          const ['--finish-update'],
+          mode: ProcessStartMode.detached,
+        );
+        await windowManager.close();
+        launched = true;
+        return;
+      }
+      await requestAppInstall(file.path);
     } catch (_) {
-      try {
-        final dir = await appUpdateDirIfExists();
-        if (dir != null) {
-          for (final name in ['update.apk', 'update.json']) {
-            try {
-              final f = File('${dir.path}/$name');
-              if (await f.exists()) await f.delete();
-            } catch (_) {}
-          }
-        }
-      } catch (_) {}
+      await deletePendingAppUpdate();
       if (mounted) setState(() => _stage = _SelfUpdateStage.failed);
+    } finally {
+      if (!launched) {
+        _installing = false;
+        if (isWindows) _windowsInstallRunning = false;
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final staged = _staged;
-    return AlertDialog(
+    final busy = staged &&
+        (_stage == _SelfUpdateStage.downloading ||
+            _stage == _SelfUpdateStage.installing);
+    final dialog = AlertDialog(
       title: Text(context.l10n.newUpdateAvailable),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(context.l10n.versionAvailable(widget.title, widget.newRelease)),
-          if (staged && _stage == _SelfUpdateStage.downloading)
+          if (busy)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: LinearProgressIndicator(value: _progress),
+              child: LinearProgressIndicator(
+                value: _stage == _SelfUpdateStage.installing ? null : _progress,
+              ),
             ),
           if (staged && _stage == _SelfUpdateStage.failed)
             Padding(
@@ -228,11 +256,12 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _stage == _SelfUpdateStage.installing
+              ? null
+              : () => Navigator.pop(context),
           child: Text(context.l10n.close),
         ),
-        if ((widget.url != null || !isGooglePlayBuild) &&
-            !(staged && _stage == _SelfUpdateStage.downloading))
+        if ((widget.url != null || !isGooglePlayBuild) && !busy)
           staged
               ? IconButton(
                   icon: const Icon(BrandIcons.github),
@@ -261,6 +290,10 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
         if (!isGooglePlayBuild && staged) _stagedAction(context),
       ],
     );
+    return PopScope(
+      canPop: _stage != _SelfUpdateStage.installing,
+      child: dialog,
+    );
   }
 
   Widget _stagedAction(BuildContext context) {
@@ -288,9 +321,10 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
           ),
         );
       case _SelfUpdateStage.install:
+      case _SelfUpdateStage.installing:
         return ElevatedButton(
           style: style,
-          onPressed: _install,
+          onPressed: _stage == _SelfUpdateStage.installing ? null : _install,
           child: Text(context.l10n.install),
         );
       case _SelfUpdateStage.failed:

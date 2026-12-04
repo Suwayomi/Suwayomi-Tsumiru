@@ -92,10 +92,17 @@ class AboutRepository {
           latestReleaseBuildNumber
               .compareTo(packageBuildNumber)
               .isGreaterThan(0)) {
+        AppUpdateAsset? asset;
+        if (!isGooglePlayBuild && !kIsWeb) {
+          if (Platform.isAndroid) {
+            asset = pickApkAsset(data?["assets"], abis);
+          } else if (Platform.isWindows) {
+            asset = pickWindowsAsset(data?["assets"]);
+          }
+        }
         return AppUpdateInfo(
           version: latestReleaseBuildNumber,
-          asset:
-              isGooglePlayBuild ? null : pickApkAsset(data?["assets"], abis),
+          asset: asset,
         );
       }
       return null;

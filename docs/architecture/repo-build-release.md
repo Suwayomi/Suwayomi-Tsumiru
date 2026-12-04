@@ -150,3 +150,5 @@ ORG_GRADLE_PROJECT_devBuild=1 flutter build apk --debug --dart-define=TSUMIRU_GO
 
 Omit the define for ordinary distribution behavior. Rebuild when switching modes;
 the value is fixed at compilation, including in background isolates.
+
+Windows portable releases use a second fail-closed define, `TSUMIRU_SELF_UPDATE` (`isSelfUpdateBuild`), which only `release-fork.yml` sets on the Windows build. The update flow is described in [other-features.md](other-features.md).

@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pub_semver/pub_semver.dart';
 
@@ -33,16 +36,42 @@ class AppUpdateInfo {
   String toString() => version.toString();
 }
 
-/// Closed unless the release channel confirms a sideload install.
-final inAppSelfUpdateProvider = FutureProvider<bool>((ref) async {
-  if (kIsWeb || !Platform.isAndroid || isGooglePlayBuild) return false;
+const _windowsUpdateDirName = '.tsumiru-update';
+
+Directory windowsInstallDir() =>
+    Directory(p.dirname(Platform.resolvedExecutable));
+
+Future<bool> _canWriteUpdateDir(Directory install) async {
   try {
-    return await _channel.invokeMethod<bool>('isAvailable') ?? false;
-  } on MissingPluginException {
-    return false;
-  } on PlatformException {
+    final dir = Directory(p.join(install.path, _windowsUpdateDirName));
+    await dir.create(recursive: true);
+    final probe = File(p.join(dir.path, '.write-probe-$pid'));
+    await probe.writeAsBytes(const [], flush: true);
+    await probe.delete();
+    return true;
+  } catch (_) {
     return false;
   }
+}
+
+final inAppSelfUpdateProvider = FutureProvider<bool>((ref) async {
+  if (kIsWeb || isGooglePlayBuild) return false;
+  if (Platform.isAndroid) {
+    try {
+      return await _channel.invokeMethod<bool>('isAvailable') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+  if (Platform.isWindows) {
+    if (!kReleaseMode || !isSelfUpdateBuild) return false;
+    final install = windowsInstallDir();
+    if (p.rootPrefix(install.path) == install.path) return false;
+    return _canWriteUpdateDir(install);
+  }
+  return false;
 });
 
 Future<List<String>> fetchSupportedAbis() async {
@@ -57,7 +86,7 @@ Future<List<String>> fetchSupportedAbis() async {
   }
 }
 
-const maxApkAssetBytes = 300 * 1024 * 1024;
+const maxUpdateAssetBytes = 300 * 1024 * 1024;
 
 final _digestPattern = RegExp(r'^sha256:[0-9a-fA-F]{64}$');
 
@@ -76,31 +105,38 @@ AppUpdateAsset? _assetFrom(Map<String, dynamic> json) {
 bool _isUsableAsset(AppUpdateAsset? asset) =>
     asset != null &&
     asset.size > 0 &&
-    asset.size <= maxApkAssetBytes &&
+    asset.size <= maxUpdateAssetBytes &&
     asset.digest != null;
 
-/// ABI match in order, else universal; skips assets with a bad size or digest.
-AppUpdateAsset? pickApkAsset(dynamic assetsJson, List<String> abis) {
-  if (assetsJson is! List) return null;
-  final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
-  bool matches(Map<String, dynamic> json, String suffix) {
-    final name = json['name'];
-    return name is String && name.endsWith(suffix);
-  }
-  for (final abi in abis) {
-    for (final json in assets) {
-      if (!matches(json, '-android-$abi.apk')) continue;
-      final asset = _assetFrom(json);
-      if (_isUsableAsset(asset)) return asset;
-    }
-  }
+AppUpdateAsset? _firstUsable(List<Map<String, dynamic>> assets, String suffix) {
   for (final json in assets) {
-    if (!matches(json, '-android-universal.apk')) continue;
+    final name = json['name'];
+    if (name is! String || !name.endsWith(suffix)) continue;
     final asset = _assetFrom(json);
     if (_isUsableAsset(asset)) return asset;
   }
   return null;
 }
+
+/// ABI match in order, else universal; skips assets with a bad size or digest.
+AppUpdateAsset? pickApkAsset(dynamic assetsJson, List<String> abis) {
+  if (assetsJson is! List) return null;
+  final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
+  for (final abi in abis) {
+    final asset = _firstUsable(assets, '-android-$abi.apk');
+    if (asset != null) return asset;
+  }
+  return _firstUsable(assets, '-android-universal.apk');
+}
+
+AppUpdateAsset? pickWindowsAsset(dynamic assetsJson) {
+  if (assetsJson is! List) return null;
+  final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
+  return _firstUsable(assets, '-windows-x64.zip');
+}
+
+String appUpdateFileName() =>
+    !kIsWeb && Platform.isWindows ? 'update.zip' : 'update.apk';
 
 Future<Directory> appUpdateDir() async {
   Directory base;
@@ -109,7 +145,7 @@ Future<Directory> appUpdateDir() async {
   } catch (_) {
     base = await getTemporaryDirectory();
   }
-  final dir = Directory('${base.path}/app_update');
+  final dir = Directory(p.join(base.path, 'app_update'));
   if (!await dir.exists()) await dir.create(recursive: true);
   return dir;
 }
@@ -121,7 +157,7 @@ Future<Directory?> appUpdateDirIfExists() async {
   } catch (_) {
     base = await getTemporaryDirectory();
   }
-  final dir = Directory('${base.path}/app_update');
+  final dir = Directory(p.join(base.path, 'app_update'));
   if (!await dir.exists()) return null;
   return dir;
 }
@@ -136,34 +172,53 @@ Future<File?> verifiedPendingUpdate({
   try {
     final d = dir ?? await appUpdateDirIfExists();
     if (d == null) return null;
-    final apk = File('${d.path}/update.apk');
-    final sidecar = File('${d.path}/update.json');
-    if (!await apk.exists() || !await sidecar.exists()) return null;
+    final file = File(p.join(d.path, appUpdateFileName()));
+    final sidecar = File(p.join(d.path, 'update.json'));
+    if (!await file.exists() || !await sidecar.exists()) return null;
     final meta =
         json.decode(await sidecar.readAsString()) as Map<String, dynamic>;
     if (meta['digest'] == asset.digest && meta['version'] == version) {
-      if (await apk.length() != asset.size) return null;
-      return apk;
+      if (await file.length() != asset.size) return null;
+      return file;
     }
   } catch (_) {}
   return null;
 }
 
-/// Drops a caught-up, partial or orphaned APK download.
-Future<void> pruneStaleAppUpdate(String installedVersion) async {
-  if (isGooglePlayBuild || kIsWeb || !Platform.isAndroid) return;
+Future<void> deletePendingAppUpdate() async {
   try {
     final dir = await appUpdateDirIfExists();
     if (dir == null) return;
-    final part = File('${dir.path}/update.apk.part');
-    final sidecar = File('${dir.path}/update.json');
-    final apk = File('${dir.path}/update.apk');
+    final fileName = appUpdateFileName();
+    for (final name in [fileName, '$fileName.part', 'update.json']) {
+      try {
+        final f = File(p.join(dir.path, name));
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+/// Drops caught-up, partial, or orphaned update files.
+Future<void> pruneStaleAppUpdate(String installedVersion) async {
+  if (isGooglePlayBuild ||
+      kIsWeb ||
+      (!Platform.isAndroid && !Platform.isWindows)) {
+    return;
+  }
+  try {
+    final dir = await appUpdateDirIfExists();
+    if (dir == null) return;
+    final name = appUpdateFileName();
+    final part = File(p.join(dir.path, '$name.part'));
+    final sidecar = File(p.join(dir.path, 'update.json'));
+    final assetFile = File(p.join(dir.path, name));
     try {
       if (await part.exists()) await part.delete();
     } catch (_) {}
     if (!await sidecar.exists()) {
       try {
-        if (await apk.exists()) await apk.delete();
+        if (await assetFile.exists()) await assetFile.delete();
       } catch (_) {}
       return;
     }
@@ -172,7 +227,7 @@ Future<void> pruneStaleAppUpdate(String installedVersion) async {
           json.decode(await sidecar.readAsString()) as Map<String, dynamic>;
       final downloaded = meta['version'];
       if (downloaded is! String) {
-        if (await apk.exists()) await apk.delete();
+        if (await assetFile.exists()) await assetFile.delete();
         return;
       }
       if (Version.parse(installedVersion)
@@ -182,10 +237,135 @@ Future<void> pruneStaleAppUpdate(String installedVersion) async {
       }
     } catch (_) {
       try {
-        if (await apk.exists()) await apk.delete();
+        if (await assetFile.exists()) await assetFile.delete();
       } catch (_) {}
     }
   } catch (_) {}
+}
+
+const _maxUnpackedUpdateBytes = 1024 * 1024 * 1024;
+
+String _digestHex(String digest) =>
+    digest.substring('sha256:'.length).toLowerCase();
+
+Future<String> _sha256File(File file) async =>
+    (await sha256.bind(file.openRead()).first).toString();
+
+Future<String?> _extractWindowsUpdate(
+  String zipPath,
+  String updateRoot,
+  String expectedDigest,
+) async {
+  final incomingDir = Directory(p.join(updateRoot, 'incoming'));
+  final stageDir = Directory(p.join(updateRoot, 'new'));
+  InputFileStream? input;
+  var ok = false;
+  try {
+    final zipFile = File(zipPath);
+    if (!await zipFile.exists()) return null;
+    if (await _sha256File(zipFile) != _digestHex(expectedDigest)) return null;
+
+    if (await incomingDir.exists()) {
+      await incomingDir.delete(recursive: true);
+    }
+    await incomingDir.create(recursive: true);
+    input = InputFileStream(zipPath);
+    final archive = ZipDecoder().decodeStream(input, verify: true);
+    var totalBytes = 0;
+    for (final entry in archive) {
+      if (entry.size < 0) return null;
+      totalBytes += entry.size;
+      if (totalBytes > _maxUnpackedUpdateBytes) return null;
+    }
+    final incomingRoot = p.normalize(incomingDir.path);
+    final written = <String>[];
+    final seen = <String>{};
+    for (final entry in archive) {
+      final raw = entry.name;
+      if (entry.isSymbolicLink || raw.contains(':') || raw.contains('\x00')) {
+        return null;
+      }
+      final target = p.normalize(
+        p.join(incomingRoot, raw.replaceAll('\\', '/')),
+      );
+      if (target == incomingRoot && entry.isDirectory) continue;
+      if (!p.isWithin(incomingRoot, target)) return null;
+      if (entry.isDirectory) {
+        await Directory(target).create(recursive: true);
+      } else {
+        final rel = p.relative(target, from: incomingRoot);
+        final relWin = rel.replaceAll('/', '\\');
+        final relLower = relWin.toLowerCase();
+        if (relLower == 'manifest.txt' ||
+            relLower == _windowsUpdateDirName ||
+            relLower.startsWith('$_windowsUpdateDirName\\') ||
+            !seen.add(relLower)) {
+          return null;
+        }
+        await Directory(p.dirname(target)).create(recursive: true);
+        final out = OutputFileStream(target);
+        try {
+          entry.writeContent(out);
+        } finally {
+          await out.close();
+        }
+        written.add(relWin);
+      }
+    }
+    final manifest = StringBuffer();
+    for (final relWin in written) {
+      final file = File(
+        p.join(incomingRoot, relWin.replaceAll('\\', p.separator)),
+      );
+      final raf = await file.open(mode: FileMode.append);
+      try {
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+      final size = await file.length();
+      final digest = await _sha256File(file);
+      manifest.writeln('$digest $size $relWin');
+    }
+    manifest.writeln('end ${written.length}');
+    await File(p.join(incomingRoot, 'manifest.txt')).writeAsString(
+      manifest.toString(),
+      encoding: utf8,
+      flush: true,
+    );
+    if (await stageDir.exists()) {
+      await stageDir.delete(recursive: true);
+    }
+    await incomingDir.rename(stageDir.path);
+    ok = true;
+    return stageDir.path;
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await input?.close();
+    } catch (_) {}
+    if (!ok) {
+      try {
+        if (await incomingDir.exists()) {
+          await incomingDir.delete(recursive: true);
+        }
+      } catch (_) {}
+    }
+  }
+}
+
+Future<Directory?> stageWindowsUpdate(
+  File zip,
+  Directory install,
+  String expectedDigest,
+) async {
+  final zipPath = zip.path;
+  final updateRoot = p.join(install.path, _windowsUpdateDirName);
+  final staged = await Isolate.run(
+    () => _extractWindowsUpdate(zipPath, updateRoot, expectedDigest),
+  );
+  return staged == null ? null : Directory(staged);
 }
 
 class AppUpdateCancelled implements Exception {
@@ -200,11 +380,12 @@ class _DigestSink implements Sink<Digest> {
   void close() {}
 }
 
-class ApkDownloadTask {
+class AppUpdateDownloadTask {
   final http.Client _client;
   bool _cancelled = false;
 
-  ApkDownloadTask({http.Client? client}) : _client = client ?? http.Client();
+  AppUpdateDownloadTask({http.Client? client})
+      : _client = client ?? http.Client();
 
   void cancel() {
     _cancelled = true;
@@ -228,7 +409,7 @@ class ApkDownloadTask {
     if (url.scheme != 'https') {
       throw StateError('Update URL must be https: $url');
     }
-    if (expectedSize <= 0 || expectedSize > maxApkAssetBytes) {
+    if (expectedSize <= 0 || expectedSize > maxUpdateAssetBytes) {
       throw StateError('Refusing asset of $expectedSize bytes');
     }
     try {
@@ -258,7 +439,8 @@ class ApkDownloadTask {
         await body.stream.drain<void>();
         throw StateError('Download failed: HTTP ${body.statusCode}');
       }
-      final part = File('${dir.path}/update.apk.part');
+      final fileName = appUpdateFileName();
+      final part = File(p.join(dir.path, '$fileName.part'));
       var ok = false;
       try {
         final output = part.openWrite();
@@ -288,20 +470,17 @@ class ApkDownloadTask {
           throw StateError('Size mismatch: got $received, want $expectedSize');
         }
         final actual = digests.value.toString();
-        final want = expectedDigest.startsWith('sha256:')
-            ? expectedDigest.substring('sha256:'.length)
-            : expectedDigest;
-        if (actual.toLowerCase() != want.toLowerCase()) {
+        if (actual != _digestHex(expectedDigest)) {
           throw StateError('Digest mismatch');
         }
-        final sidecar = File('${dir.path}/update.json');
+        final sidecar = File(p.join(dir.path, 'update.json'));
         if (await sidecar.exists()) await sidecar.delete();
-        final apk = await part.rename('${dir.path}/update.apk');
+        final file = await part.rename(p.join(dir.path, fileName));
         await sidecar.writeAsString(
           json.encode({'version': version, 'digest': expectedDigest}),
         );
         ok = true;
-        return apk;
+        return file;
       } finally {
         if (!ok) {
           try {

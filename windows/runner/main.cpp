@@ -3,10 +3,27 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "update_finisher.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  int finisher_exit = 0;
+  if (MaybeRunUpdateFinisher(&finisher_exit)) {
+    return finisher_exit;
+  }
+  if (!AcquireInstanceOrExit()) {
+    return 1;
+  }
+  switch (MaybeRecoverInterruptedUpdate()) {
+    case RecoveryResult::kNone:
+      break;
+    case RecoveryResult::kRelaunched:
+      return 0;
+    case RecoveryResult::kFailed:
+      return 3;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

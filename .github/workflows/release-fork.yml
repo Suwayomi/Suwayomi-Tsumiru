@@ -205,9 +205,13 @@ jobs:
 
       - name: Build ${{ matrix.target }}
         # Linux is built by fastforge in the AppImage step below (and by the Flatpak workflow).
-        # iOS needs --no-codesign, handled in its own step below.
-        if: matrix.target != 'android' && matrix.target != 'linux' && matrix.target != 'ios'
+        # iOS needs --no-codesign and Windows passes TSUMIRU_SELF_UPDATE, handled below.
+        if: matrix.target != 'android' && matrix.target != 'linux' && matrix.target != 'ios' && matrix.target != 'windows'
         run: flutter build ${{ matrix.target }} --release
+
+      - name: Build windows
+        if: matrix.target == 'windows'
+        run: flutter build windows --release --dart-define=TSUMIRU_SELF_UPDATE=true
 
       - name: Build iOS (unsigned)
         if: matrix.target == 'ios'
