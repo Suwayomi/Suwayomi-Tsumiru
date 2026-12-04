@@ -854,20 +854,26 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await ensureServiceRunning();
   }
 
-  Future<void> _replay({bool Function()? isCurrent}) => withOwnership(() async {
-    if (isCurrent?.call() == false) return;
-    await replayCompletionLog(
-      db: _db,
-      store: _store,
-      log: _log,
-      onTimeout: () => _recordTimeout(blockRetry: false),
-      catalogServerId: _ref
-          .read(sharedPreferencesProvider)
-          .getString(
-            offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
-          ),
-    );
-  });
+  /// [afterRun] limits the disk check to the run's own chapters: the logged
+  /// ones, and the ones still queued or downloading.
+  Future<void> _replay({bool Function()? isCurrent, bool afterRun = false}) =>
+      withOwnership(() async {
+        if (isCurrent?.call() == false) return;
+        await replayCompletionLog(
+          db: _db,
+          store: _store,
+          log: _log,
+          runChapters: afterRun
+              ? {for (final chapter in await _pendingChapters()) chapter.id}
+              : null,
+          onTimeout: () => _recordTimeout(blockRetry: false),
+          catalogServerId: _ref
+              .read(sharedPreferencesProvider)
+              .getString(
+                offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
+              ),
+        );
+      });
 
 
   bool _eventCurrent(Map data) {
@@ -1275,7 +1281,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   Future<void> _onServiceStopped({bool Function()? isCurrent}) async {
     if (isCurrent?.call() == false) return;
-    await _replay(isCurrent: isCurrent); // final log replay → drift
+    // Final log replay into drift.
+    await _replay(isCurrent: isCurrent, afterRun: true);
     if (isCurrent?.call() == false) return;
     final sessionCurrent = _ref
         .read(authCredentialsStoreProvider.notifier)

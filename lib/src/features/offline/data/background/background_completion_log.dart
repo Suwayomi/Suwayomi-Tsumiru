@@ -205,12 +205,18 @@ Future<void> applyBackgroundTerminalState({
 }
 
 /// Recovers files against catalog state before replaying worker records.
+///
+/// With [runChapters], after a run the app followed, the disk pass covers only
+/// the chapters the log names and those: checking every downloaded chapter
+/// takes seconds, and holds the next run back meanwhile. A timeout in the log,
+/// or a replay without [runChapters], still checks every chapter.
 Future<void> replayCompletionLog({
   required OfflineDatabase db,
   required OfflinePageStore store,
   required BackgroundCompletionLog log,
   String? catalogServerId,
   Future<void> Function()? onTimeout,
+  Set<int>? runChapters,
 }) async {
   final entries = await log.parse();
 
@@ -222,7 +228,24 @@ Future<void> replayCompletionLog({
     catalogServerId: catalogServerId,
   );
 
-  await recoverChaptersOnDisk(db: db, store: store);
+  final scoped =
+      runChapters != null && !entries.any((entry) => entry is TimeoutEntry);
+  await recoverChaptersOnDisk(
+    db: db,
+    store: store,
+    onlyChapters: scoped
+        ? {
+            ...runChapters,
+            for (final entry in entries)
+              ?switch (entry) {
+                ChapterEntry(:final chapterId) => chapterId,
+                DeletedEntry(:final chapterId) => chapterId,
+                AdoptChapterEntry(:final chapterId) => chapterId,
+                _ => null,
+              },
+          }
+        : null,
+  );
 
   await _applyTerminalEntries(db: db, entries: entries);
 

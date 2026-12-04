@@ -13,7 +13,6 @@ import '../offline_download_providers.dart';
 import '../offline_repository.dart';
 import '../offline_settings_providers.dart';
 import '../offline_storage_identity.dart';
-import '../offline_types.dart';
 import 'background_schedule.dart';
 import 'catchup_work_spec.dart';
 
@@ -44,8 +43,14 @@ Future<bool> writeCatchupWorkSpec(CatchupRead read) =>
         final nets = read(safetyNetConfigProvider);
         final specs = <CatchupMangaSpec>[];
         var usedBytes = 0;
+        // One query for the chapters the spec describes: loading every
+        // chapter of every manga took seconds, under the download lock.
+        final tracked = <int, List<OfflineChapter>>{};
+        for (final c in await db.chaptersWithWorkerState()) {
+          (tracked[c.mangaId] ??= []).add(c);
+        }
         for (final m in await db.libraryManga()) {
-          final all = await db.chaptersForManga(m.id);
+          final all = tracked[m.id] ?? const <OfflineChapter>[];
           for (final c in all) {
             if (c.deviceState == OfflineDeviceState.downloaded) {
               usedBytes += c.bytes;
