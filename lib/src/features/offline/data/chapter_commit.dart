@@ -102,11 +102,14 @@ Future<ChapterCommitResult> commitStagedChapterHoldingLock({
 
 /// Recovers from filesystem entries, bounded by downloaded content rather than library size.
 /// Deleted rows are removed; complete directories are adopted; partial staging resumes later.
+/// [onlyChapters] limits the pass to those chapters.
 Future<void> recoverChaptersOnDisk({
   required OfflineDatabase db,
   required OfflinePageStore store,
+  Set<int>? onlyChapters,
 }) async {
   for (final dir in await store.chaptersOnDisk()) {
+    if (onlyChapters != null && !onlyChapters.contains(dir.chapterId)) continue;
     try {
       await ChapterFileLock.run(dir.chapterId, () async {
         final row = await db.chapterById(dir.chapterId);
