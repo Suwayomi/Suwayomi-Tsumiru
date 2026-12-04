@@ -222,4 +222,60 @@ void main() {
       expect(drawnZoomed(1), isFalse);
     },
   );
+
+  testWidgets(
+    'reversing a swipe from a zoomed page edge pans the page instead of turning it',
+    (tester) async {
+      final pages = _localPages(3);
+      final mapping = buildSpreadMapping(
+        pageCount: pages.length,
+        doublePages: false,
+        splitWide: false,
+        splitInvert: false,
+        isWide: (_) => false,
+      );
+      final controller = PagedReaderController();
+      final seen = <int>[];
+      await _pumpViewport(
+        tester,
+        controller: controller,
+        mapping: mapping,
+        pages: pages,
+        initialDisplayIndex: 1,
+        onRawPageChanged: seen.add,
+        callbacks: _callbacks(),
+      );
+      seen.clear();
+
+      final viewport = find.byType(PagedReaderViewport);
+      final center = tester.getCenter(viewport);
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+
+      final toEdge = await tester.startGesture(center);
+      await toEdge.moveBy(const Offset(2000, 0));
+      await toEdge.up();
+      await tester.pumpAndSettle();
+
+      final previousPage = find.byType(DoublePageView).at(0);
+      final currentPage = find.byType(DoublePageView).at(1);
+      final leftEdgeX = tester.getTopLeft(currentPage).dx;
+      expect(tester.getTopRight(previousPage).dx, lessThanOrEqualTo(0));
+
+      final gesture = await tester.startGesture(center);
+      await gesture.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(tester.getTopRight(previousPage).dx, greaterThan(0));
+
+      await gesture.moveBy(const Offset(-350, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(seen, isEmpty);
+      expect(tester.getTopLeft(currentPage).dx, lessThan(leftEdgeX));
+    },
+  );
 }
