@@ -140,6 +140,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       ),
       [scrollOffsetController],
     );
+    final viewportJumpSignal = useValueNotifier(0);
 
     final loadedChapters = useState<List<_LoadedChapter>>([
       (pages: chapterPages, chapter: chapter, chapterId: chapter.id),
@@ -1286,6 +1287,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         } else {
           pos.jumpTo(target);
         }
+        viewportJumpSignal.value++;
         return true;
       } catch (_) {
         return false;
@@ -1772,6 +1774,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       onNext: () => handlePageNavigation(isNext: true),
       onViewportScrollForward: () => handleViewportScroll(forward: true),
       onViewportScrollBackward: () => handleViewportScroll(forward: false),
+      viewportJumpSignal: viewportJumpSignal,
       // Use the shared jump path to keep page index, prefetch, and scroll-adjust guards in sync.
       onJumpToFirst: () => jumpToChapterRelative(0),
       onJumpToLast: () => jumpToChapterRelative(

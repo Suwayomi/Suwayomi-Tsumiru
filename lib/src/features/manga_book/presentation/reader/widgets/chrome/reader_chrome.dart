@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
@@ -58,6 +59,7 @@ class ReaderChrome extends HookConsumerWidget {
     required this.onChanged,
     required this.onOpenSettings,
     required this.onOpenReaderMode,
+    this.viewportJumpSignal,
   });
 
   final MangaDto manga;
@@ -93,6 +95,7 @@ class ReaderChrome extends HookConsumerWidget {
   final ValueChanged<int> onChanged;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenReaderMode;
+  final ValueListenable<int>? viewportJumpSignal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,7 +203,10 @@ class ReaderChrome extends HookConsumerWidget {
             const Positioned.fill(child: ReaderColorOverlays()),
 
             Positioned.fill(
-              child: ReaderFlashOverlay(currentIndex: currentIndex),
+              child: ReaderFlashOverlay(
+                currentIndex: currentIndex,
+                viewportJumpSignal: viewportJumpSignal,
+              ),
             ),
 
             if (showPageNumber && pageCount > 0)

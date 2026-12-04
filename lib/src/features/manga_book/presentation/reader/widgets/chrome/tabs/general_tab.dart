@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../../utils/platform/eink_device.dart';
 import '../../../../../../../widgets/compact_switch.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
@@ -35,6 +36,8 @@ class GeneralTab extends ConsumerWidget {
         .ifNull(false);
     final keepScreenOn = ref.watch(keepScreenOnProvider).ifNull(false);
     final autoWebtoon = ref.watch(autoWebtoonModeProvider).ifNull(true);
+    final hasNativeRefresh =
+        ref.watch(einkNativeRefreshProvider).value ?? false;
 
     // I7: own scroll view; never the sheet's controller.
     return ListView(
@@ -120,7 +123,7 @@ class GeneralTab extends ConsumerWidget {
           value: settings.flashOnPageChange,
           onChanged: model.setFlashOnPageChange,
         ),
-        if (settings.flashOnPageChange) ...[
+        if (settings.flashOnPageChange && !hasNativeRefresh)
           IntSliderTile(
             title: context.l10n.flashDuration,
             valueLabel: context.l10n.flashDurationMs(
@@ -131,6 +134,7 @@ class GeneralTab extends ConsumerWidget {
             max: 15,
             onChanged: model.setFlashDuration,
           ),
+        if (settings.flashOnPageChange)
           IntSliderTile(
             title: context.l10n.flashEvery,
             valueLabel: context.l10n.flashEveryPages(
@@ -141,6 +145,7 @@ class GeneralTab extends ConsumerWidget {
             max: 10,
             onChanged: model.setFlashPageInterval,
           ),
+        if (settings.flashOnPageChange && !hasNativeRefresh) ...[
           _SectionLabel(context.l10n.flashWith),
           _ChipRow(
             children: [

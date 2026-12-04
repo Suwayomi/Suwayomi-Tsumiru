@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/eink_device.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -56,6 +57,8 @@ class ReaderSettingsScreen extends ConsumerWidget {
         .ifNull(false);
     final fullscreen = ref.watch(readerFullscreenProvider).ifNull(true);
     final flash = ref.watch(flashOnPageChangeProvider).ifNull(false);
+    final hasNativeRefresh =
+        ref.watch(einkNativeRefreshProvider).value ?? false;
     final splitPaged = ref.watch(dualPageSplitPagedProvider).ifNull(false);
     final rotateWide = ref.watch(rotateWidePagesProvider).ifNull(false);
     final disableZoomIn = ref.watch(disableZoomInProvider).ifNull(false);
@@ -236,7 +239,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                             .update,
                       ),
                     ),
-                    if (flash) ...[
+                    if (flash && !hasNativeRefresh)
                       SettingsHighlightTarget(
                         id: 'flashDuration',
                         child: _IntSliderTile(
@@ -253,6 +256,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                               .update,
                         ),
                       ),
+                    if (flash)
                       SettingsHighlightTarget(
                         id: 'flashEvery',
                         child: _IntSliderTile(
@@ -268,6 +272,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                               .update,
                         ),
                       ),
+                    if (flash && !hasNativeRefresh)
                       SettingsHighlightTarget(
                         id: 'flashWith',
                         child: _EnumChips<FlashColor>(
@@ -280,7 +285,6 @@ class ReaderSettingsScreen extends ConsumerWidget {
                           onSelected: setEnum(flashColorKeyProvider.notifier),
                         ),
                       ),
-                    ],
                   ],
                 ),
 

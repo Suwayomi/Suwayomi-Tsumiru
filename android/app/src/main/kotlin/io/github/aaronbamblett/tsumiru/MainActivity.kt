@@ -201,8 +201,16 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                         "device" to Build.DEVICE,
                         "product" to Build.PRODUCT,
                         "hardware" to Build.HARDWARE,
-                        "eink" to isKnownEinkDevice().toString()
+                        "eink" to isKnownEinkDevice().toString(),
+                        "refresh" to if (EinkRefresh.isAvailable(this)) {
+                            einkRefreshSpec().kind.wireName
+                        } else {
+                            EinkRefreshKind.NONE.wireName
+                        }
                     ))
+                    "fullRefresh" -> EinkRefresh.fullRefresh(this) { ok ->
+                        result.success(ok)
+                    }
                     else -> result.notImplemented()
                 }
             }
