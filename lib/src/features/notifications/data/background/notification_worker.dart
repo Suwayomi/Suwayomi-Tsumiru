@@ -281,6 +281,7 @@ Future<bool> runNewChapters(
           mangaId: n.mangaId,
           chapterNumber: n.chapterNumber,
           fetchedAt: n.fetchedAt,
+          hiddenByScanlatorFilter: n.hiddenByScanlatorFilter,
         ),
     ],
     watermark: watermark,
@@ -302,6 +303,7 @@ Future<bool> runNewChapters(
   };
   final alreadyNotified = <int>[];
   final outOfCategoryScope = <int>[];
+  final hiddenByScanlator = <int>[];
   final zeroFetchedAt = <int>[];
   for (final n in all) {
     if (n.fetchedAt == 0) zeroFetchedAt.add(n.id);
@@ -310,15 +312,19 @@ Future<bool> runNewChapters(
       alreadyNotified.add(n.id);
     } else if (allowedMangaIds != null && !allowedMangaIds.contains(n.mangaId)) {
       outOfCategoryScope.add(n.id);
+    } else if (n.hiddenByScanlatorFilter) {
+      hiddenByScanlator.add(n.id);
     }
   }
   if (alreadyNotified.isNotEmpty ||
       outOfCategoryScope.isNotEmpty ||
+      hiddenByScanlator.isNotEmpty ||
       zeroFetchedAt.isNotEmpty) {
     recordDiagnostic(
       '[${DateTime.now().toIso8601String()}] offline-notify: excluded '
       'alreadyNotified=[${alreadyNotified.join(',')}] '
       'outOfCategoryScope=[${outOfCategoryScope.join(',')}] '
+      'hiddenByScanlator=[${hiddenByScanlator.join(',')}] '
       'zeroFetchedAt=[${zeroFetchedAt.join(',')}]\n',
     );
   }
@@ -370,6 +376,7 @@ Future<NewChapterWatermark?> _seedWatermark(
           mangaId: n.mangaId,
           chapterNumber: n.chapterNumber,
           fetchedAt: n.fetchedAt,
+          hiddenByScanlatorFilter: n.hiddenByScanlatorFilter,
         ),
     ],
   );
@@ -459,6 +466,7 @@ Future<bool> _runDownloadResolution(
             mangaId: n.mangaId,
             chapterNumber: n.chapterNumber,
             fetchedAt: n.fetchedAt,
+            hiddenByScanlatorFilter: false,
           ),
       ],
       watermark: ledger.cursor,

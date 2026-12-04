@@ -12,6 +12,7 @@ typedef NotifiableChapter = ({
   int mangaId,
   double chapterNumber,
   int fetchedAt,
+  bool hiddenByScanlatorFilter,
 });
 
 /// High-water fetch time plus recent chapter timestamps; overlap catches late commits below the high-water mark.
@@ -76,9 +77,13 @@ NewChapterDetectionResult detectNewChapters({
     for (final c in candidates)
       if (!watermark.recent.containsKey(c.id)) c,
   ];
-  final notifiable = [
+  final inScope = [
     for (final c in fresh)
       if (allowedMangaIds == null || allowedMangaIds.contains(c.mangaId)) c,
+  ];
+  final notifiable = [
+    for (final c in inScope)
+      if (!c.hiddenByScanlatorFilter) c,
   ];
 
   final byManga = <int, List<NotifiableChapter>>{};
@@ -103,7 +108,7 @@ NewChapterDetectionResult detectNewChapters({
   final recent = <int, int>{
     for (final e in watermark.recent.entries)
       if (e.value >= cutoff) e.key: e.value,
-    for (final c in notifiable)
+    for (final c in inScope)
       if (c.fetchedAt >= cutoff) c.id: c.fetchedAt,
   };
 
