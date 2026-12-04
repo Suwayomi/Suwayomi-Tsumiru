@@ -2432,6 +2432,24 @@
   "openOnServer": "Open in web UI",
   "or": "or",
   "page": "Page: {number}",
+  "pageNumber": "Page {current}",
+  "@pageNumber": {
+    "description": "Current page label when total page count is unknown",
+    "placeholders": {
+      "current": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "goToPage": "Go to page",
+  "@goToPage": {
+    "description": "Title of the dialog to jump to a specific page"
+  },
+  "go": "Go",
+  "@go": {
+    "description": "Confirm button label for jumping to a page"
+  },
   "pageOfTotal": "Page {current} of {total}",
   "@pageOfTotal": {
     "description": "Tooltip on the current chapter's progress line",

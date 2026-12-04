@@ -5,7 +5,9 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +18,7 @@ import '../../../../../constants/enum.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
@@ -23,7 +26,166 @@ import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart'
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
+import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
+
+int libraryPageCapacity(
+  BuildContext context,
+  WidgetRef ref,
+  BoxConstraints constraints, {
+  double verticalPadding = 0.0,
+}) {
+  final displayMode = ref.watch(libraryDisplayModeProvider);
+  final limitTitleLines = ref.watch(limitTitleLinesProvider).ifNull(true);
+  final listScale =
+      ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial as double;
+  final gridWidth =
+      ref.watch(gridMinWidthProvider) ??
+      DBKeys.gridMangaCoverMinWidth.initial as double;
+  final isLandscape =
+      MediaQuery.orientationOf(context) == Orientation.landscape;
+  final fixedCols =
+      (isLandscape
+          ? ref.watch(libraryLandscapeColumnsProvider)
+          : ref.watch(libraryPortraitColumnsProvider)) ??
+      0;
+  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  final rowScale = listScale * textScale;
+  final minRowScale = listScale * math.max(1.0, textScale);
+  return switch (displayMode) {
+    DisplayMode.list || null => einkListCapacity(
+      limitTitleLines ? 96.0 * rowScale : kCompactTileExtent * minRowScale,
+      constraints,
+      verticalPadding: verticalPadding,
+    ),
+    DisplayMode.descriptiveList => einkListCapacity(
+      kDescriptiveTileExtent * minRowScale,
+      constraints,
+      verticalPadding: verticalPadding,
+    ),
+    DisplayMode.comfortableGrid => einkGridCapacity(
+      mangaCoverUniformGridDelegate(gridWidth, fixedCols, titleBelow: true),
+      constraints,
+      verticalPadding: verticalPadding,
+    ),
+    DisplayMode.grid || DisplayMode.coverOnly => einkGridCapacity(
+      mangaCoverUniformGridDelegate(gridWidth, fixedCols),
+      constraints,
+      verticalPadding: verticalPadding,
+    ),
+  };
+}
+
+EinkPageBreaks librarySectionedPageBreaks<T>(
+  BuildContext context,
+  WidgetRef ref,
+  BoxConstraints constraints,
+  List<T> items, {
+  required Object? Function(T item) sectionKey,
+  required double headerHeight,
+  bool Function(T item)? isEmptyPlaceholder,
+}) {
+  final displayMode = ref.watch(libraryDisplayModeProvider);
+  final limitTitleLines = ref.watch(limitTitleLinesProvider).ifNull(true);
+  final listScale =
+      ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial as double;
+  final gridWidth =
+      ref.watch(gridMinWidthProvider) ??
+      DBKeys.gridMangaCoverMinWidth.initial as double;
+  final isLandscape =
+      MediaQuery.orientationOf(context) == Orientation.landscape;
+  final fixedCols =
+      (isLandscape
+          ? ref.watch(libraryLandscapeColumnsProvider)
+          : ref.watch(libraryPortraitColumnsProvider)) ??
+      0;
+  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  final rowScale = listScale * textScale;
+  final minRowScale = listScale * math.max(1.0, textScale);
+  final emptyPlaceholderHeight = 140.0 * math.max(1.0, textScale);
+
+  int cols = 1;
+  double rowHeight;
+  double rowGap = 0.0;
+  switch (displayMode) {
+    case DisplayMode.list || null:
+      rowHeight = limitTitleLines
+          ? 96.0 * rowScale
+          : kCompactTileExtent * minRowScale;
+    case DisplayMode.descriptiveList:
+      rowHeight = kDescriptiveTileExtent * minRowScale;
+    case DisplayMode.comfortableGrid:
+      final layout = einkGridLayout(
+        mangaCoverUniformGridDelegate(gridWidth, fixedCols, titleBelow: true),
+        constraints,
+      );
+      cols = layout?.crossAxisCount ?? 1;
+      rowHeight = layout?.childMainAxisExtent ?? 200.0;
+      rowGap = layout == null
+          ? 0.0
+          : math.max(0.0, layout.mainAxisStride - layout.childMainAxisExtent);
+    case DisplayMode.grid || DisplayMode.coverOnly:
+      final layout = einkGridLayout(
+        mangaCoverUniformGridDelegate(gridWidth, fixedCols),
+        constraints,
+      );
+      cols = layout?.crossAxisCount ?? 1;
+      rowHeight = layout?.childMainAxisExtent ?? 180.0;
+      rowGap = layout == null
+          ? 0.0
+          : math.max(0.0, layout.mainAxisStride - layout.childMainAxisExtent);
+  }
+
+  return einkSectionedPageBreaks<T>(
+    items: items,
+    maxHeight: constraints.maxHeight,
+    crossAxisCount: cols,
+    rowHeight: rowHeight,
+    rowGap: rowGap,
+    sectionKey: sectionKey,
+    headerHeightOf: (_, _, startsRun) => startsRun ? headerHeight : 0.0,
+    rowHeightOf: isEmptyPlaceholder == null
+        ? null
+        : (item) => isEmptyPlaceholder(item)
+            ? math.max(rowHeight, emptyPlaceholderHeight)
+            : rowHeight,
+  );
+}
+
+const _listEq = ListEquality<String>();
+const _stringFilterMapEq = MapEquality<String, bool?>();
+const _intFilterMapEq = MapEquality<int, bool?>();
+
+Object libraryPagingResetKey(WidgetRef ref, {int? categoryId}) => Object.hashAll([
+  categoryId,
+  categoryId == null
+      ? null
+      : ref.watch(effectiveCategoryLibraryOptionsProvider(categoryId)),
+  ref.watch(libraryQueryDebouncedProvider),
+  ref.watch(libraryMangaFilterUnreadProvider),
+  ref.watch(libraryMangaFilterDownloadedProvider),
+  ref.watch(libraryMangaFilterCompletedProvider),
+  ref.watch(libraryMangaFilterStartedProvider),
+  ref.watch(libraryMangaFilterBookmarkedProvider),
+  ref.watch(libraryMangaFilterOfflineProvider),
+  ref.watch(libraryMangaFilterLewdProvider),
+  ref.watch(libraryMangaFilterMinRatingProvider),
+  ref.watch(libraryFilterCategoriesProvider),
+  _listEq.hash(ref.watch(libraryFilterCategoriesIncludeProvider) ?? const []),
+  _listEq.hash(ref.watch(libraryFilterCategoriesExcludeProvider) ?? const []),
+  ref.watch(libraryFilterTagsProvider),
+  _listEq.hash(ref.watch(libraryFilterTagsIncludeProvider) ?? const []),
+  _listEq.hash(ref.watch(libraryFilterTagsExcludeProvider) ?? const []),
+  if (categoryId == null) ...[
+    ref.watch(libraryDuplicateChaptersProvider),
+    _stringFilterMapEq.hash(ref.watch(libraryEntryFiltersProvider('status'))),
+    _stringFilterMapEq.hash(ref.watch(libraryEntryFiltersProvider('source'))),
+    _intFilterMapEq.hash(ref.watch(libraryTrackerFiltersProvider)),
+  ],
+  ref.watch(libraryMangaSortProvider),
+  ref.watch(libraryMangaSortDirectionProvider),
+  ref.watch(librarySortRandomSeedProvider),
+]);
 
 class LibraryMangaGridView extends StatelessWidget {
   const LibraryMangaGridView({
