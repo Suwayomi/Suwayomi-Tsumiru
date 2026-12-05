@@ -22,11 +22,21 @@ void main() {
     writes = [];
     PerfTimeline.resetForTest();
     setDiagnosticSink(writes.add);
+    setDetailedDiagnostics(true);
   });
 
   tearDown(() {
     setDiagnosticSink(null);
+    setDetailedDiagnostics(false);
     PerfTimeline.resetForTest();
+  });
+
+  test('writes nothing without the detailed debug log', () {
+    setDetailedDiagnostics(false);
+    PerfTimeline.start();
+    PerfTimeline.record('library-data', {'count': 360});
+    PerfTimeline.flush();
+    expect(writes, isEmpty);
   });
 
   test('records nothing before the launch clock starts', () {

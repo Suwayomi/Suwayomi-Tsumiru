@@ -81,7 +81,7 @@ class PerfTimeline {
     if (_buffer.isEmpty) return;
     final lines = _buffer.join();
     _buffer.clear();
-    recordDiagnostic(lines);
+    recordDetail(lines);
   }
 
   /// Counts one GraphQL operation; its own line is kept only when [verbose].
@@ -114,7 +114,7 @@ class PerfTimeline {
     final line = formatLine(event, fields);
     // After the window, milestones are rare and go straight to the log.
     if (!inVerboseWindow) {
-      recordDiagnostic(line);
+      recordDetail(line);
       return;
     }
     _buffer.add(line);
