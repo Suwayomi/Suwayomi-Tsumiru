@@ -15,9 +15,11 @@ import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 
 import '../../../../helpers/offline_test_db.dart';
 
-Fragment$MangaDto _manga(int id, {String title = 'Server title'}) =>
+Fragment$MangaDto _manga(int id, {String title = 'Server title', String? age}) =>
     Fragment$MangaDto(
       id: id,
+      age: age,
+      chaptersAge: age,
       title: title,
       chapters: Fragment$MangaDto$chapters(totalCount: 0),
       genre: const [],
@@ -49,6 +51,19 @@ void main() {
   // Marks the row so a later write is visible.
   Future<void> touch(int id) =>
       db.upsertMangaMetadata(id: id, title: 'local', updatedAt: DateTime(2026));
+
+  test('ages the server computes per request do not count as a change',
+      () async {
+    final sync = OfflineSync(db);
+    await sync.syncManga(_manga(1, age: '1000'), fetchedAtGen: 0);
+    await touch(1);
+
+    expect(
+      await sync.syncManga(_manga(1, age: '61000'), fetchedAtGen: 0),
+      isFalse,
+    );
+    expect(await titleOf(1), 'local');
+  });
 
   test('the same aggregate at the same generation is not written again',
       () async {
