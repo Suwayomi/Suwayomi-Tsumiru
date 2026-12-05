@@ -49,10 +49,11 @@ Future<void> applyHostedSignInMode(
   ProviderContainer container,
   HostedProbeResult probeResult,
 ) async {
-  if (probeResult != HostedProbeResult.hostedOpen &&
-      probeResult != HostedProbeResult.hostedBasic) {
-    return;
-  }
+  final isOpenOrBasic =
+      probeResult == HostedProbeResult.hostedOpen ||
+      probeResult == HostedProbeResult.hostedBasic;
+  final isUiLogin = probeResult == HostedProbeResult.hostedUiLogin;
+  if (!isOpenOrBasic && !isUiLogin) return;
   final credentials = await container.read(authCredentialsStoreProvider.future);
   final basic = await container.read(credentialsProvider.future);
   final prefs = container.read(sharedPreferencesProvider);
@@ -60,12 +61,14 @@ Future<void> applyHostedSignInMode(
       basic != null || prefs.containsKey(DBKeys.basicCredentials.name);
   final hasSimpleCookie = credentials.simpleLoginCookie != null;
   final authType = container.read(authTypeKeyProvider) ?? AuthType.none;
-  final hasAuthMode = authType != AuthType.none;
-  if (!hasBasic && !hasSimpleCookie && !hasAuthMode) return;
+  final resetAuthMode = isOpenOrBasic
+      ? authType != AuthType.none
+      : authType == AuthType.basic || authType == AuthType.simpleLogin;
+  if (!hasBasic && !hasSimpleCookie && !resetAuthMode) return;
   final store = container.read(authCredentialsStoreProvider.notifier);
   if (hasBasic) await store.clearBasicCredentials();
   if (hasSimpleCookie) await store.clearSimpleLoginCookie();
-  if (hasAuthMode) {
+  if (resetAuthMode) {
     container.read(authTypeKeyProvider.notifier).update(AuthType.none);
     container.read(needsReauthProvider.notifier).set(false);
     container.read(authRecoveryTargetProvider.notifier).set(null);
@@ -122,9 +125,10 @@ class AuthModeReconciler {
       return;
     }
     final hosted = ref.read(hostedWebProvider);
+    final hostedProbe = ref.read(hostedWebProbeResultProvider);
     if (hosted &&
-        ref.read(hostedWebProbeResultProvider) ==
-            HostedProbeResult.hostedOpen &&
+        (hostedProbe == HostedProbeResult.hostedOpen ||
+            hostedProbe == HostedProbeResult.hostedBasic) &&
         ref.read(hostedSessionReloadProvider)()) {
       return;
     }

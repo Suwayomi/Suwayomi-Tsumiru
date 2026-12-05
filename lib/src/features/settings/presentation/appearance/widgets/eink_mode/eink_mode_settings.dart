@@ -184,9 +184,8 @@ Future<void> turnOnEinkModeInPrefs(SharedPreferences prefs, String device) async
 
 Future<void> applyEinkDetectionResult(
   SharedPreferences prefs,
-  Map<String, String>? info, {
-  bool hosted = false,
-}) async {
+  Map<String, String>? info,
+) async {
   if (info == null) return;
   final alreadyDone = prefs.getBool(DBKeys.einkDetectionDone.name) == true;
   await prefs.setBool(DBKeys.einkDetectionDone.name, true);
@@ -211,8 +210,7 @@ Future<void> applyEinkDetectionResult(
     return;
   }
   await prefs.setString(DBKeys.einkDevice.name, device);
-  if (!hosted &&
-      prefs.getBool(DBKeys.onboardingComplete.name) != true &&
+  if (prefs.getBool(DBKeys.onboardingComplete.name) != true &&
       !serverConfiguredForOnboarding(prefs.getString(DBKeys.serverUrl.name))) {
     await turnOnEinkModeInPrefs(prefs, device);
   } else {

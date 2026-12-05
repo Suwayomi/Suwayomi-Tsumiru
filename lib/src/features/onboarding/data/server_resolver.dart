@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../constants/enum.dart';
 import '../../../utils/network/endpoint_selection.dart'
     show kAboutProbeQuery, readAboutServer;
+import '../../../utils/network/gateway_status.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 
@@ -700,11 +701,20 @@ Future<bool> webAuthRequired(
   return probe.required;
 }
 
+bool _hasDownloadStatus(Map<String, dynamic> decoded) {
+  final data = decoded['data'];
+  final status = data is Map ? data['downloadStatus'] : null;
+  return status is Map && status['__typename'] == 'DownloadStatus';
+}
+
 HostedProbeResult _classifyHostedProbe({
   required int statusCode,
   required String body,
   String? wwwAuthenticate,
 }) {
+  if (isGatewayStatus(statusCode)) {
+    return HostedProbeResult.unknown;
+  }
   if (statusCode == 200) {
     final decoded = _tryDecode(body);
     if (decoded == null) return HostedProbeResult.notHosted;
@@ -723,9 +733,7 @@ HostedProbeResult _classifyHostedProbe({
         return HostedProbeResult.notHosted;
       }
     }
-    final data = decoded['data'];
-    final status = data is Map ? data['downloadStatus'] : null;
-    if (status is Map && status['__typename'] == 'DownloadStatus') {
+    if (_hasDownloadStatus(decoded)) {
       return HostedProbeResult.hostedOpen;
     }
     return HostedProbeResult.notHosted;
@@ -869,10 +877,7 @@ Future<bool> authProbeAuthorized(
     if (decoded == null) return false;
     final errors = decoded['errors'];
     if (errors != null && (errors is! List || errors.isNotEmpty)) return false;
-    final data = decoded['data'];
-    if (data is! Map) return false;
-    final status = data['downloadStatus'];
-    return status is Map && status['__typename'] == 'DownloadStatus';
+    return _hasDownloadStatus(decoded);
   } catch (_) {
     return false;
   }

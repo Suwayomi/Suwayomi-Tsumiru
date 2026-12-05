@@ -236,11 +236,7 @@ Future<void> _startApp() async {
           const Duration(seconds: 2),
           onTimeout: () => null,
         );
-        await applyEinkDetectionResult(
-          sharedPreferences,
-          info,
-          hosted: hostedWeb,
-        );
+        await applyEinkDetectionResult(sharedPreferences, info);
       }
     }
   } catch (e, st) {
@@ -329,13 +325,6 @@ Future<void> _startApp() async {
     debugPrint('auth preload failed, falling back to empty state: $e\n$st');
   }
 
-  // Start proactive auth refresh before any image request can use an expired token.
-  try {
-    container.read(authCoordinatorProvider.notifier);
-  } catch (e, st) {
-    debugPrint('auth coordinator preload failed: $e\n$st');
-  }
-
   if (hostedWeb) {
     try {
       await repairHostedServerAddress(container);
@@ -349,6 +338,13 @@ Future<void> _startApp() async {
         debugPrint('hosted sign-in sync failed: $e\n$st');
       }
     }
+  }
+
+  // Start proactive auth refresh before any image request can use an expired token.
+  try {
+    container.read(authCoordinatorProvider.notifier);
+  } catch (e, st) {
+    debugPrint('auth coordinator preload failed: $e\n$st');
   }
 
   try {
@@ -380,12 +376,13 @@ Future<void> _startApp() async {
     unawaited(
       backgroundHostedProbe.then((result) async {
         hostedProbeResult = result;
+        final target = activeContainer;
         try {
-          activeContainer
+          target
               .read(hostedWebProbeResultProvider.notifier)
               .update(result);
           if (hostedWeb) {
-            await applyHostedSignInMode(activeContainer, result);
+            await applyHostedSignInMode(target, result);
           }
         } catch (e, st) {
           debugPrint('hosted background probe sync failed: $e\n$st');
@@ -442,6 +439,16 @@ Future<void> _startApp() async {
       nextStartup.start();
       startup = nextStartup;
       activeContainer = next;
+      next
+          .read(hostedWebProbeResultProvider.notifier)
+          .update(hostedProbeResult);
+      if (hostedWeb && hostedProbeResult != HostedProbeResult.unknown) {
+        try {
+          await applyHostedSignInMode(next, hostedProbeResult);
+        } catch (e, st) {
+          debugPrint('hosted sign-in sync failed: $e\n$st');
+        }
+      }
       return next;
     } catch (_) {
       nextStartup?.dispose();

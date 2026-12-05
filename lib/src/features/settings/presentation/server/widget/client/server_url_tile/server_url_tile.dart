@@ -147,6 +147,21 @@ class ServerExternalUrl extends _$ServerExternalUrl
       lease.close();
     }
   }
+
+  Future<void> replaceForHostedServer(String target) async {
+    final lease = ref.keepAlive();
+    try {
+      await ref.read(backgroundDownloadControllerProvider).changeIdentity(
+        () async {
+          await clearCredentialsForServerChange(ref);
+          super.update(target);
+          await ref.read(serverUrlProvider.notifier).setActive(target);
+        },
+      );
+    } finally {
+      lease.close();
+    }
+  }
 }
 
 /// LAN address for the same server; changing it preserves the shared credentials.
@@ -365,6 +380,26 @@ bool _isDifferentHost(String? a, String? b) {
   return ua.scheme != ub.scheme || ua.host != ub.host || ua.port != ub.port;
 }
 
+bool _isDifferentServerBase(String? a, String? b) {
+  if (a == null || b == null || a == b) return false;
+  final ua = Uri.tryParse(a.trim());
+  final ub = Uri.tryParse(b.trim());
+  if (ua == null ||
+      ub == null ||
+      !ua.hasScheme ||
+      !ub.hasScheme ||
+      ua.host.isEmpty ||
+      ub.host.isEmpty) {
+    return true;
+  }
+  final pa = ua.path.replaceFirst(RegExp(r'/+$'), '');
+  final pb = ub.path.replaceFirst(RegExp(r'/+$'), '');
+  return ua.scheme.toLowerCase() != ub.scheme.toLowerCase() ||
+      ua.host.toLowerCase() != ub.host.toLowerCase() ||
+      ua.port != ub.port ||
+      pa != pb;
+}
+
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.
 Future<void> clearCredentialsForServerChange(Ref ref) async {
   await ref.read(signedOutProvider.notifier).set(true);
@@ -392,19 +427,18 @@ Future<void> repairHostedServerAddress(
       !portToggleOn) {
     return;
   }
-  final differentExternal = _isDifferentHost(currentExternal, target);
+  final differentExternal = _isDifferentServerBase(currentExternal, target);
   final staleActiveLan =
-      !differentExternal && currentLan != null && currentUrl == currentLan;
-  final differentHost =
+      !differentExternal &&
+      currentLan != null &&
+      !_isDifferentServerBase(currentUrl, currentLan);
+  final differentServer =
       differentExternal ||
-      (_isDifferentHost(currentUrl, target) && !staleActiveLan);
-  if (differentHost) {
-    if (currentExternal != target) {
-      await container.read(serverExternalUrlProvider.notifier).update(target);
-    }
-    if (container.read(serverUrlProvider) != target) {
-      await container.read(serverUrlProvider.notifier).update(target);
-    }
+      (_isDifferentServerBase(currentUrl, target) && !staleActiveLan);
+  if (differentServer) {
+    await container
+        .read(serverExternalUrlProvider.notifier)
+        .replaceForHostedServer(target);
   } else {
     if (currentExternal != target) {
       container
