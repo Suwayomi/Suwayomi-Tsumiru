@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -38,6 +39,8 @@ import '../utils/graphql/legacy_user_fields_link.dart';
 import '../utils/logger/logger_link.dart';
 import '../utils/mixin/shared_preferences_client_mixin.dart';
 import '../utils/network/graphql_errors.dart';
+import '../utils/network/releasable_websocket_link.dart';
+import '../utils/network/socket_reconnect_policy.dart';
 import '../utils/network/timeout_http_client.dart';
 
 part 'global_providers.g.dart';
@@ -491,8 +494,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
             null => 'not-due',
             RefreshSuccess() => 'success',
             RefreshAuthFailure() => 'auth-failure',
-            RefreshTransientFailure(:final error) =>
-              'transient cause=${describeDiagnosticError(error)}',
+            RefreshTransientFailure(:final error) => 'transient cause=${describeDiagnosticError(error)}',
           }}',
         );
       },
@@ -536,16 +538,67 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     );
   }
 
-  final wsLink = WebSocketLink(
+  final reconnects = SocketReconnectPolicy();
+  final payloadForConnect = initialPayload;
+  final wsLink = ReleasableWebSocketLink(
     wsUrl,
     subProtocol: GraphQLProtocol.graphqlTransportWs,
-    config: SocketClientConfig(
-      initialPayload: initialPayload,
+    onRefused: (_) => _wsAuthLog('request-refused reason=client-released'),
+    config: OpenAwareSocketClientConfig(
+      // An attempt that hangs and then fails never opened its socket, so
+      // it backs off instead of counting as a connection that lasted.
+      onOpened: reconnects.opened,
+      // Built for every connection attempt, whatever the auth mode; a null
+      // payload stays null, so connection_init is unchanged.
+      initialPayload: () async {
+        final payload = payloadForConnect is Function
+            ? await payloadForConnect()
+            : payloadForConnect;
+        reconnects.attempted();
+        return payload;
+      },
       headers: handshakeHeaders,
+      // graphql-transport-ws pings after this much silence; it must stay
+      // below the server's idle timeout or the server closes idle sockets.
+      inactivityTimeout: kSocketKeepAlive,
+      onConnectionLost: (code, reason) async {
+        // After a network drop the server can still hold the old session,
+        // whose subscription ids this client would resend; it then refuses
+        // them with 4409 until that session times out. A rebuilt client
+        // subscribes with fresh ids.
+        if (code == 4409) {
+          _wsAuthLog('reconnect reason=duplicate-subscription');
+          Future(() {
+            if (ref.mounted) ref.invalidateSelf();
+          });
+        }
+        return reconnects.nextDelay();
+      },
     ),
   );
-  // Close replaced sockets to avoid leaking connections.
-  ref.onDispose(() => unawaited(wsLink.dispose().catchError((_) {})));
+  // Close replaced sockets to avoid leaking connections; a subscription
+  // reaching the released link afterwards must not reopen one.
+  ref.onDispose(() => unawaited(wsLink.release().catchError((_) {})));
+  // A socket backing off without a network reconnects as soon as one is
+  // back, instead of waiting out up to two minutes.
+  try {
+    final networkBack = Connectivity().onConnectivityChanged.listen(
+      (result) {
+        if (!reconnects.waitingOutBackoff ||
+            !result.any((r) => r != ConnectivityResult.none)) {
+          return;
+        }
+        _wsAuthLog('reconnect reason=network-back');
+        Future(() {
+          if (ref.mounted) ref.invalidateSelf();
+        });
+      },
+      // Connectivity plugins or D-Bus may be unavailable.
+      onError: (_) {},
+      cancelOnError: false,
+    );
+    ref.onDispose(networkBack.cancel);
+  } catch (_) {}
 
   final loggerLink = LoggerLink().concat(
     LegacyUserFieldsLink(
