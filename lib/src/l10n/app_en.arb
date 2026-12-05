@@ -4383,6 +4383,14 @@
     }
   },
   "webInterfaceInstalled": "Web interface update installed.",
+  "webInterfaceSwitched": "Now serving {name}.",
+  "@webInterfaceSwitched": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "webInterfaceUpdateFailed": "The server could not install the web interface update. Check the server logs and try again.",
   "webInterfaceError": "Web interface: {error}",
   "@webInterfaceError": {
