@@ -403,10 +403,14 @@ class CatchupStateStore {
         config.verifiedAddress == address;
   }
 
-  Future<void> writeSpec(CatchupWorkSpec spec) async {
-    if (!await _prefs.setString(_specKey, jsonEncode(spec.toJson()))) {
+  /// False when the stored spec is already identical and nothing was written.
+  Future<bool> writeSpec(CatchupWorkSpec spec) async {
+    final raw = jsonEncode(spec.toJson());
+    if (_prefs.getString(_specKey) == raw) return false;
+    if (!await _prefs.setString(_specKey, raw)) {
       throw StateError('Failed to save background download spec');
     }
+    return true;
   }
 
   CatchupWorkSpec? readSpec() {

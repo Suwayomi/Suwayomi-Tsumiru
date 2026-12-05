@@ -655,8 +655,18 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> _writeQueueSnapshot() async {
     if (_publishQueueOverride != null) return _publishQueueOverride();
     if (!_isAndroid() || !_ref.read(offlineEnabledProvider)) return;
-    await writeCatchupWorkSpec(_ref.read);
+    final watch = Stopwatch()..start();
+    var spec = 'skipped';
+    await writeCatchupWorkSpec(
+      _ref.read,
+      onWrite: (changed) => spec = changed ? 'written' : 'unchanged',
+    );
+    final specMs = watch.elapsedMilliseconds;
     await _ref.read(notificationsControllerProvider).sync();
+    recordDetail(
+      '[${DateTime.now().toIso8601String()}] offline-publish: spec=$spec '
+      'specMs=$specMs syncMs=${watch.elapsedMilliseconds - specMs}\n',
+    );
   }
 
   Future<T> withOwnership<T>(Future<T> Function() action) =>
