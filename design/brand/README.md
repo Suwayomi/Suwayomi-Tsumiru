@@ -6,8 +6,9 @@ The approved SVGs are the source of truth:
 |---|---|
 | `tsumiru-mark.svg` | Transparent cream mark for dark surfaces, splash, logo layers and the Android notification icon. |
 | `tsumiru-mark-on-light.svg` | Transparent ink mark for light surfaces and logo layers. |
-| `tsumiru-icon.svg` | Round icon for desktop, Flatpak and the organisation avatar. |
-| `tsumiru-icon-fullbleed.svg` | Full-bleed icon for iOS, web and Android legacy; gradient background and mark for Android adaptive icons. |
+| `tsumiru-icon.svg` | Rounded squircle icon for macOS and Windows. |
+| `tsumiru-icon-linux.svg` | Book icon for Linux Flatpak and AppImage. |
+| `tsumiru-icon-fullbleed.svg` | Full-bleed icon for iOS, web, the organisation avatar and Android legacy; gradient background and mark for Android adaptive icons. |
 
 The PNGs in this folder are generated; edit the SVGs instead.
 
