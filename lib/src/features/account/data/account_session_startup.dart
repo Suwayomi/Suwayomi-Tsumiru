@@ -52,6 +52,7 @@ class AccountSessionStartup {
   bool _started = false;
   bool _disposed = false;
   bool _initialized = false;
+  bool _launchStepsFailed = false;
   bool _rerun = false;
   bool _restoreUnboundRequested = false;
   bool _fullPassRequested = false;
@@ -133,8 +134,27 @@ class AccountSessionStartup {
         if (restored) unawaited(_request());
       }),
     );
-    _lifecycle = AppLifecycleListener(onPause: _snapshot, onHide: _snapshot);
+    _lifecycle = AppLifecycleListener(
+      onPause: _snapshot,
+      onHide: _snapshot,
+      onResume: _retryFailedLaunch,
+    );
     return _request(restoreUnbound: false);
+  }
+
+  /// Launch steps that failed run again when the app comes back, instead of
+  /// waiting for a network or permission change to request another pass.
+  void _retryFailedLaunch() {
+    if (!_current ||
+        !_launchStepsFailed ||
+        _initialized ||
+        _flight != null ||
+        _deferredSteps != null) {
+      return;
+    }
+    _launchStepsFailed = false;
+    _logPass('launch-steps retry reason=resume');
+    unawaited(_request());
   }
 
   /// [verifyOnly] re-verifies the server without the launch steps once the
@@ -212,7 +232,12 @@ class AccountSessionStartup {
             }
           }
           if (!_initialized) {
-            await _initialize(catalogId);
+            try {
+              await _initialize(catalogId);
+            } catch (_) {
+              _launchStepsFailed = true;
+              rethrow;
+            }
           } else {
             await pushPendingProgress(container);
             if (!_current) return;
@@ -342,6 +367,7 @@ class AccountSessionStartup {
           // the next pass runs the steps again.
           if (_current) {
             _logPass('$nextReason failed cause=${error.runtimeType}');
+            if (!_initialized) _launchStepsFailed = true;
           }
           return;
         } finally {
@@ -442,6 +468,22 @@ class AccountSessionStartup {
     }
     await reconcileAllAtLaunch(container);
     if (!_current || !await resolvedDownloadPermissionAllowed(container.read)) {
+      return;
+    }
+    // Downloads that started meanwhile, such as ones these steps queued, make
+    // the catch-up wait for the run to end. It waits on its own then: holding
+    // this pass that long would hold back every later one, such as the
+    // re-verification after an address switch.
+    if (isAndroidNative &&
+        await container
+            .read(backgroundDownloadControllerProvider)
+            .serviceRunning) {
+      if (!_current) return;
+      unawaited(
+        runKeepRuleCatchUp(container).catchError((Object error) {
+          if (_current) _logPass('catch-up failed cause=${error.runtimeType}');
+        }),
+      );
       return;
     }
     await runKeepRuleCatchUp(container);

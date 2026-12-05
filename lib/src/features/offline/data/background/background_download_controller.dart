@@ -861,6 +861,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   }
 
   Future<void>? _stopReplay;
+  int _replayStarts = 0;
 
   /// Replays the log once the running service stops by itself: a run that
   /// ends by draining or parking replays nothing, so errors it logged would
@@ -876,13 +877,18 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   }
 
   Future<void> _replayAfterStop(bool Function() live) async {
+    final replaysBefore = _replayStarts;
     try {
       final release = await holdWhenServiceIdle(
         reason: 'resume-replay',
         keepWaiting: live,
       );
       try {
-        if (live()) await _replay(isCurrent: live);
+        // Replays only run while no service does: one that started since
+        // then is the run's own final replay, which already read the log.
+        if (live() && _replayStarts == replaysBefore) {
+          await _replay(isCurrent: live);
+        }
       } finally {
         release();
       }
@@ -1029,6 +1035,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> _replay({bool Function()? isCurrent, bool afterRun = false}) =>
       withOwnership(() async {
         if (isCurrent?.call() == false) return;
+        _replayStarts++;
         await replayCompletionLog(
           db: _db,
           store: _store,

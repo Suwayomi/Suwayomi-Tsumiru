@@ -538,6 +538,26 @@ void main() {
       expect(pauseSent(), isFalse);
     });
 
+    test('a replay after the stop is not run twice', () async {
+      await startRunning();
+      await controller.replayOnResume();
+
+      // The run's own final replay reads the log first.
+      service.running = false;
+      await controller.replayAtLaunch();
+      await log().appendChapter(
+        chapterId: 5,
+        status: 'failed',
+        pages: 0,
+        bytes: 0,
+        reason: 'later',
+      );
+
+      // Past the idle poll: the waiting replay saw that one and stood down.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(await log().parse(), isNotEmpty);
+    });
+
     test('logged completions show without the lock', () async {
       await startRunning();
       await stageChapter();
