@@ -11,6 +11,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/app_utils.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../utils/platform/web_auth_mode.dart';
 import '../../../widgets/popup_widgets/pop_button.dart';
 import '../../about/data/hosted_web_update.dart';
 import '../../settings/presentation/connection/prompt_sign_in.dart';
@@ -24,7 +25,11 @@ Future<void> confirmAndSignOutAccount(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(context.l10n.accountSignOut),
-      content: Text(context.l10n.accountSignOutConfirmation),
+      content: Text(
+        ref.read(isWebProvider)
+            ? context.l10n.accountSignOutConfirmationWeb
+            : context.l10n.accountSignOutConfirmation,
+      ),
       actions: [
         const PopButton(),
         TextButton(

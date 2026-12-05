@@ -4057,6 +4057,7 @@
   "accountRoleUnknown": "Unknown role",
   "accountSignOut": "Sign out",
   "accountSignOutConfirmation": "Sign out of this account? Your downloaded chapters will stay on this device.",
+  "accountSignOutConfirmationWeb": "Sign out of this account?",
   "accountPermissionInstallExtensions": "Install extensions",
   "accountPermissionInstallExternalExtensions": "Install extension files",
   "accountPermissionUninstallExtensions": "Uninstall extensions",
