@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.aaronbamblett.tsumiru</id>
   <name>Tsumiru</name>
-  <summary>Read your manga and webtoons</summary>
+  <summary>Read manga and comics</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MPL-2.0</project_license>
   <developer id="io.github.aaronbamblett">
@@ -10,18 +10,23 @@
   </developer>
   <description>
     <p>
-      Tsumiru reads manga, manhwa and webtoons from your own Suwayomi server.
-      Your library, sources and downloads live on the server, so every device
-      shows the same library and reading progress.
+      Enjoy your manga, manhwa and webtoons anywhere, even without an internet
+      connection. Pick up right where you left off, keep your next chapters
+      ready offline, and personalize your shelf with themes and custom covers.
     </p>
-    <p>Highlights:</p>
     <ul>
-      <li>Download chapters to your device and read with no connection</li>
-      <li>A continuous reader for long webtoon strips, with pinch-to-zoom</li>
-      <li>Library categories, sorting and filters</li>
-      <li>Reading progress tracking with AniList and MyAnimeList</li>
-      <li>Also available on Android, iOS, Windows, macOS and the web</li>
+      <li>Discover and search for new series right inside the app</li>
+      <li>Download chapters to read offline, or save your next unread chapters automatically</li>
+      <li>Smooth scrolling for long webtoons with pinch-to-zoom, alongside traditional page views</li>
+      <li>Organize your shelf with categories, filters, sorting and an upcoming release calendar</li>
+      <li>Keep reading private with Incognito mode and hidden categories</li>
+      <li>Choose from 13 light and dark color themes and set custom series covers</li>
+      <li>Track your reading progress with AniList and MyAnimeList</li>
     </ul>
+    <p>
+      Tsumiru requires a Suwayomi server, free software you run on a computer or
+      home server to host your library.
+    </p>
   </description>
   <keywords>
     <keyword>manga</keyword>
