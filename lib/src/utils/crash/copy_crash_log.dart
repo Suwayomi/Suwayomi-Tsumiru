@@ -7,6 +7,11 @@
 import 'crash_log.dart';
 import 'redact_tokens.dart';
 
+/// The clipboard gets only the newest part of the log: Android passes clip
+/// text through a binder transaction, which fails past about 1 MB. Pull the
+/// whole file over adb when more history is needed.
+const int clipboardCrashLogBytes = 256 * 1024;
+
 String crashLogHeader({
   required String appVersion,
   required String buildNumber,
@@ -20,6 +25,6 @@ String crashLogHeader({
 
 /// Redacts copyable logs, prepends header verbatim, and returns null when no readable log exists.
 String? crashLogForClipboard(String? path, {String? header}) {
-  final raw = readCrashLog(path);
+  final raw = readCrashLog(path, maxBytes: clipboardCrashLogBytes);
   return raw == null ? null : '${header ?? ''}${redactTokens(raw)}';
 }

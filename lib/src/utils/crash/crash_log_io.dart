@@ -4,13 +4,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
 // Trim past maxBytes to keepBytes on a line boundary; normal writes only append.
-const int _maxBytes = 256 * 1024;
-const int _keepBytes = 128 * 1024;
+// A few MB keeps hours of diagnostics; a trim rewrites the file about once per MB.
+const int _maxBytes = 4 * 1024 * 1024;
+const int _keepBytes = 3 * 1024 * 1024;
 
 /// Prepare a path for synchronous error handlers; null on failure, never blocks startup.
 Future<String?> initCrashLog() async {
@@ -27,11 +29,12 @@ Future<String?> initCrashLog() async {
 }
 
 /// No-op on missing path or write failure; crash reporting must never throw.
+// No fsync: an appended line is in the kernel cache and survives an app crash.
 void writeCrashLog(String? path, String content) {
   if (path == null) return;
   try {
     final file = File(path);
-    file.writeAsStringSync(content, mode: FileMode.append, flush: true);
+    file.writeAsStringSync(content, mode: FileMode.append);
     _trimIfOversized(file);
   } catch (_) {}
 }
@@ -48,14 +51,30 @@ void _trimIfOversized(File file) {
   } catch (_) {}
 }
 
-/// Read the crash log; null when missing or empty.
-String? readCrashLog(String? path) {
+/// Read the crash log; null when missing or empty. With [maxBytes], only the
+/// newest whole lines that fit are returned.
+String? readCrashLog(String? path, {int? maxBytes}) {
   if (path == null) return null;
   try {
     final file = File(path);
     if (!file.existsSync()) return null;
-    final content = file.readAsStringSync();
-    return content.isEmpty ? null : content;
+    final length = file.lengthSync();
+    if (maxBytes == null || length <= maxBytes) {
+      final content = file.readAsStringSync();
+      return content.isEmpty ? null : content;
+    }
+    final raf = file.openSync();
+    try {
+      raf.setPositionSync(length - maxBytes);
+      final bytes = raf.readSync(maxBytes);
+      // Drop the partial first line so the tail starts on an entry.
+      final nl = bytes.indexOf(0x0A);
+      final start = nl != -1 && nl + 1 < bytes.length ? nl + 1 : 0;
+      final content = utf8.decode(bytes.sublist(start), allowMalformed: true);
+      return content.isEmpty ? null : content;
+    } finally {
+      raf.closeSync();
+    }
   } catch (_) {
     return null;
   }
