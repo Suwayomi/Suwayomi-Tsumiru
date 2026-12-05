@@ -159,7 +159,7 @@ class HostedLoginScreen extends HookConsumerWidget {
                                       ref,
                                       AccountCodeMode.registration,
                                     ),
-                              child: Text(context.l10n.accountRegistrationTitle),
+                              child: Text(context.l10n.accountUseInviteCode),
                             ),
                             TextButton(
                               onPressed: busy.value

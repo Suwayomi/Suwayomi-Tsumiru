@@ -270,7 +270,7 @@ class LoginCredentialsPopup extends HookConsumerWidget {
                     onPressed: testing.value
                         ? null
                         : () => openCodeDialog(AccountCodeMode.registration),
-                    child: Text(context.l10n.accountRegistrationTitle),
+                    child: Text(context.l10n.accountUseInviteCode),
                   ),
                   TextButton(
                     onPressed: testing.value

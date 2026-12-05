@@ -4029,6 +4029,7 @@
   },
   "notificationDownloadsPausedBudget": "Android's background download limit was reached. Open Tsumiru to try again.",
   "accountRegistrationTitle": "Create account",
+  "accountUseInviteCode": "Use invite code",
   "accountRecoveryTitle": "Reset password",
   "accountRegistrationCode": "Registration code",
   "accountRecoveryCode": "Recovery code",
