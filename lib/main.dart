@@ -23,6 +23,7 @@ import 'src/constants/db_keys.dart';
 import 'src/constants/enum.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
+import 'src/features/about/data/hosted_web_update.dart';
 import 'src/features/about/presentation/about/controllers/about_controller.dart';
 import 'src/features/account/data/account_bootstrap.dart';
 import 'src/features/account/data/account_session_startup.dart';
@@ -48,6 +49,7 @@ import 'src/features/offline/data/offline_repository.dart';
 import 'src/features/offline/data/offline_runtime_storage.dart';
 import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
+import 'src/features/onboarding/data/server_resolver.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -134,7 +136,25 @@ Future<void> _startApp() async {
   SystemChrome.setPreferredOrientations(DeviceOrientation.values);
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
-  final container = _createSessionContainer(packageInfo, sharedPreferences);
+  var hostedWeb = false;
+  if (kIsWeb) {
+    final pageBase = webInitialServerUrl();
+    if (sharedPreferences.getBool(kHostedWebKey) == true) {
+      hostedWeb = true;
+      unawaited(probeHostedWeb(sharedPreferences, baseUrl: pageBase));
+    } else {
+      hostedWeb = (await probeHostedWeb(
+        sharedPreferences,
+        baseUrl: pageBase,
+      )).isHosted;
+    }
+  }
+
+  final container = _createSessionContainer(
+    packageInfo,
+    sharedPreferences,
+    hostedWeb: hostedWeb,
+  );
 
   final secure = container.read(secureStorageProvider);
 
@@ -342,6 +362,7 @@ Future<void> _startApp() async {
     final next = _createSessionContainer(
       packageInfo,
       sharedPreferences,
+      hostedWeb: hostedWeb,
       coverCache: previous.read(coverCacheManagerProvider),
     );
     OfflineStorage? transferred;
@@ -440,6 +461,7 @@ Future<void> _startApp() async {
 ProviderContainer _createSessionContainer(
   PackageInfo packageInfo,
   SharedPreferences preferences, {
+  required bool hostedWeb,
   CacheManager? coverCache,
 }) => ProviderContainer(
   observers: [ProviderFailureLogger()],
@@ -449,6 +471,7 @@ ProviderContainer _createSessionContainer(
   overrides: [
     packageInfoProvider.overrideWithValue(packageInfo),
     sharedPreferencesProvider.overrideWithValue(preferences),
+    hostedWebProvider.overrideWithValue(hostedWeb),
     if (coverCache != null)
       coverCacheManagerProvider.overrideWithValue(coverCache),
     authSessionTransitionProvider.overrideWith(
