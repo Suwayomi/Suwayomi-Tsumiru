@@ -23,9 +23,7 @@ final hostedWebProbeResultProvider =
 bool isTsumiruTag(String? tag) =>
     tag != null && RegExp(r'^v\d+\.\d+\.\d+').hasMatch(tag);
 
-bool installedTsumiruDiffers(String? tag, String running, {String? flavor}) {
+bool installedTsumiruDiffers(String? tag, String version, {String? flavor}) {
   if (flavor != null && flavor != 'TSUMIRU') return false;
-  if (!isTsumiruTag(tag) || running.isEmpty) return false;
-  final current = running.startsWith('v') ? running : 'v$running';
-  return tag != current;
+  return isTsumiruTag(tag) && tag != 'v$version';
 }

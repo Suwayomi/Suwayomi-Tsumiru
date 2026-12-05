@@ -142,15 +142,11 @@ class LastSeenWebUIVersion extends _$LastSeenWebUIVersion
 }
 
 class WebBuildReloadRequired extends Notifier<bool> {
-  String? _initialRevision;
-
   @override
   bool build() => false;
   Future<void> check() async {
     if (!ref.read(hostedWebProvider)) return;
     final revision = await readServedRevision();
-    if (revision == null || revision.isEmpty) return;
-    _initialRevision ??= revision;
     String? flavor;
     try {
       flavor = (await ref.read(webInterfaceRepositoryProvider).settings())
@@ -159,7 +155,7 @@ class WebBuildReloadRequired extends Notifier<bool> {
     } catch (_) {}
     if (installedTsumiruDiffers(
       revision,
-      _initialRevision!,
+      ref.read(packageInfoProvider).version,
       flavor: flavor,
     )) {
       state = true;
