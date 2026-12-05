@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../../../../utils/crash/diagnostics.dart';
 import '../../../notifications/data/background/notification_background_entry.dart';
 import '../../../notifications/data/notification_state_store.dart';
 import '../account_storage_paths.dart';
@@ -64,7 +66,9 @@ Future<void> reconcileBackgroundSchedule() =>
           spec.manga.isNotEmpty;
       final notices = config?.anyEnabled ?? false;
       if (!queue && !catchup && !notices) {
-        await Workmanager().cancelByUniqueName(kNewChapterPeriodicName);
+        await _applyOnce('cancel', () async {
+          await Workmanager().cancelByUniqueName(kNewChapterPeriodicName);
+        });
         return;
       }
       final downloadDemand = queue || catchup;
@@ -73,16 +77,24 @@ Future<void> reconcileBackgroundSchedule() =>
       final networkType = wifiOnly
           ? NetworkType.unmetered
           : NetworkType.connected;
-      await Workmanager().registerPeriodicTask(
-        kNewChapterPeriodicName,
-        kNewChapterCheckTask,
-        frequency: Duration(hours: (config?.intervalHours ?? 6).clamp(1, 6)),
-        constraints: Constraints(
-          networkType: networkType,
-          requiresCharging: !downloadDemand && (config?.chargingOnly ?? false),
-          requiresBatteryNotLow: true,
-        ),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      final hours = (config?.intervalHours ?? 6).clamp(1, 6);
+      final requiresCharging =
+          !downloadDemand && (config?.chargingOnly ?? false);
+      await _applyOnce(
+        'periodic:${networkType.name}:${hours}h:charging=$requiresCharging',
+        () async {
+          await Workmanager().registerPeriodicTask(
+            kNewChapterPeriodicName,
+            kNewChapterCheckTask,
+            frequency: Duration(hours: hours),
+            constraints: Constraints(
+              networkType: networkType,
+              requiresCharging: requiresCharging,
+              requiresBatteryNotLow: true,
+            ),
+            existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+          );
+        },
       );
       // Pending server fetches get a one-off follow-up; re-arm only while retryable obligations remain.
       if (downloadDemand &&
@@ -96,6 +108,26 @@ Future<void> reconcileBackgroundSchedule() =>
         );
       }
     });
+
+// The periodic task as last applied by any isolate, kept in preferences
+// (reloaded under the schedule lock above). Each isolate applies once before
+// trusting it, so a cleared WorkManager database is repaired on next launch.
+const _appliedScheduleKey = 'bg_schedule_applied';
+var _appliedInThisIsolate = false;
+
+Future<void> _applyOnce(String decision, Future<void> Function() apply) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (_appliedInThisIsolate &&
+      prefs.getString(_appliedScheduleKey) == decision) {
+    return;
+  }
+  await apply();
+  _appliedInThisIsolate = true;
+  await prefs.setString(_appliedScheduleKey, decision);
+  recordDiagnostic(
+    '[${DateTime.now().toIso8601String()}] bg-schedule: applied $decision\n',
+  );
+}
 
 // Give server fetching time to finish before the next device-pull attempt.
 const _followUpDelay = Duration(minutes: 15);
