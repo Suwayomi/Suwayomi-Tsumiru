@@ -21,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/enum.dart';
-import 'package:tsumiru/src/features/about/data/about_repository.dart';
+import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
 import 'package:tsumiru/src/features/about/presentation/about/controllers/about_controller.dart';
 import 'package:tsumiru/src/features/account/domain/account_binding.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
@@ -151,19 +151,7 @@ Future<GoRouter> _pumpRouter(
     ProviderScope(
       overrides: [
         toastProvider.overrideWithValue(null),
-        graphQlClientProvider.overrideWithValue(
-          GraphQLClient(
-            link: Link.function((_, [_]) => const Stream.empty()),
-            cache: GraphQLCache(),
-          ),
-        ),
-        aboutRepositoryProvider.overrideWith(
-          (ref) => AboutRepository(
-            client: ref.watch(graphQlClientProvider),
-            packageInfo: ref.watch(packageInfoProvider),
-            isServerHosted: () async => true,
-          ),
-        ),
+        hostedWebProvider.overrideWithValue(true),
         sharedPreferencesProvider.overrideWithValue(prefs),
         packageInfoProvider.overrideWithValue(
           PackageInfo(

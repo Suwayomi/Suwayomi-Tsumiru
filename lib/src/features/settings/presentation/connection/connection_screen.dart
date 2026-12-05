@@ -21,6 +21,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/network/cleartext_address.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../about/data/hosted_web_update.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_session_status.dart';
@@ -47,6 +48,7 @@ class ConnectionScreen extends HookConsumerWidget {
     final usesLan = lanUrl != null && activeUrl == lanUrl;
     final showLanAddress = useState(lanUrl != null);
     final authType = ref.watch(authTypeKeyProvider) ?? DBKeys.authType.initial;
+    final hosted = ref.watch(hostedWebProvider);
     final showAccount = ref.watch(showAccountEntryProvider);
     final hasCredentials = ref.watch(hasStoredCredentialsProvider);
     final busy = useState(false);
@@ -60,12 +62,13 @@ class ConnectionScreen extends HookConsumerWidget {
         ].any((url) => url != null && sendsCredentialsInClear(url));
     // Fold the legacy port toggle into the URL before URL-only callers read it.
     useEffect(() {
+      if (hosted) return null;
       // Defer to after the frame: provider writes must not happen during build.
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await ref.read(serverExternalUrlProvider.notifier).migrateLegacyPort();
       });
       return null;
-    }, const []);
+    }, [hosted]);
 
     Future<void> refresh() async {
       if (busy.value || !hasCredentials) return;
@@ -109,73 +112,78 @@ class ConnectionScreen extends HookConsumerWidget {
                 children: [
                   // Keep recovery available after dismissal so offline mode can be re-enabled.
                   const OfflineServerMismatchBanner(showAfterDismissal: true),
-                  SettingsGroupHeading(label: context.l10n.server, first: true),
-                  SettingsGroupCard(
-                    children: [
-                      const SettingsHighlightTarget(
-                        id: 'serverUrl',
-                        child: ServerUrlTile(),
-                      ),
-                      if (showLanAddress.value || lanUrl != null)
+                  if (!hosted) ...[
+                    SettingsGroupHeading(
+                      label: context.l10n.server,
+                      first: true,
+                    ),
+                    SettingsGroupCard(
+                      children: [
                         const SettingsHighlightTarget(
-                          id: 'serverLanUrl',
-                          child: ServerLanUrlTile(),
-                        )
-                      else
-                        ListTile(
-                          title: Text(context.l10n.addLocalNetworkAddress),
-                          onTap: () => showLanAddress.value = true,
+                          id: 'serverUrl',
+                          child: ServerUrlTile(),
                         ),
-                      if (lanUrl != null)
-                        ListTile(
-                          title: Text(context.l10n.serverActiveUrl),
-                          trailing: Chip(
-                            label: Text(
-                              usesLan
-                                  ? context.l10n.serverUsingLanUrl
-                                  : context.l10n.serverUsingExternalUrl,
+                        if (showLanAddress.value || lanUrl != null)
+                          const SettingsHighlightTarget(
+                            id: 'serverLanUrl',
+                            child: ServerLanUrlTile(),
+                          )
+                        else
+                          ListTile(
+                            title: Text(context.l10n.addLocalNetworkAddress),
+                            onTap: () => showLanAddress.value = true,
+                          ),
+                        if (lanUrl != null)
+                          ListTile(
+                            title: Text(context.l10n.serverActiveUrl),
+                            trailing: Chip(
+                              label: Text(
+                                usesLan
+                                    ? context.l10n.serverUsingLanUrl
+                                    : context.l10n.serverUsingExternalUrl,
+                              ),
                             ),
                           ),
-                        ),
-                      if (cleartext)
-                        ListTile(
-                          leading: Icon(
-                            FluentIcons.lock_open_24_regular,
-                            color: context.theme.colorScheme.error,
-                          ),
-                          subtitle: Text(
-                            context.l10n.cleartextAddressWarning,
-                            style: TextStyle(
+                        if (cleartext)
+                          ListTile(
+                            leading: Icon(
+                              FluentIcons.lock_open_24_regular,
                               color: context.theme.colorScheme.error,
                             ),
+                            subtitle: Text(
+                              context.l10n.cleartextAddressWarning,
+                              style: TextStyle(
+                                color: context.theme.colorScheme.error,
+                              ),
+                            ),
                           ),
-                        ),
-                      if (!kIsWeb)
-                        SettingsHighlightTarget(
-                          id: 'openInWeb',
-                          child: ListTile(
-                            title: Text(context.l10n.webUI),
-                            onTap: () {
-                              final url = Endpoints.baseApi(
-                                baseUrl: ref.read(serverUrlProvider),
-                                port: ref.read(serverPortProvider),
-                                addPort: ref
-                                    .read(serverPortToggleProvider)
-                                    .ifNull(),
-                                appendApiToUrl: false,
-                              );
-                              if (url.isNotBlank) {
-                                launchUrlInWeb(
-                                  context,
-                                  url,
-                                  ref.read(toastProvider),
+                        if (!kIsWeb)
+                          SettingsHighlightTarget(
+                            id: 'openInWeb',
+                            child: ListTile(
+                              title: Text(context.l10n.webUI),
+                              onTap: () {
+                                final url = Endpoints.baseApi(
+                                  baseUrl: ref.read(serverUrlProvider),
+                                  port: ref.read(serverPortProvider),
+                                  addPort: ref
+                                      .read(serverPortToggleProvider)
+                                      .ifNull(),
+                                  appendApiToUrl: false,
                                 );
-                              }
-                            },
+                                if (url.isNotBlank) {
+                                  launchUrlInWeb(
+                                    context,
+                                    url,
+                                    ref.read(toastProvider),
+                                  );
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                   if (showAccount)
                     const ConnectionAccountSection()
                   else

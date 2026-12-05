@@ -25,6 +25,7 @@ import '../../../../utils/platform/web_auth_mode.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../about/data/hosted_web_update.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/data/server_account_capability.dart';
@@ -33,6 +34,7 @@ import '../../../account/presentation/account_code_dialog.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/presentation/auth_failure_text.dart';
 import '../../../offline/data/background/background_download_controller_shim.dart';
+import '../../../onboarding/data/server_resolver.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../server/widget/client/server_port_tile/server_port_tile.dart';
@@ -114,7 +116,9 @@ class ConnectionAuthWebHint extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isWeb = ref.watch(isWebProvider);
-    if (!isWeb || ref.watch(webSameOriginProvider)) {
+    if (!isWeb ||
+        ref.watch(hostedWebProvider) ||
+        ref.watch(webSameOriginProvider)) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -138,12 +142,20 @@ class InlineAuthSection extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final authType = ref.watch(authTypeKeyProvider) ?? AuthType.none;
+    final hosted = ref.watch(hostedWebProvider);
+    final probeResult = ref.watch(hostedWebProbeResultProvider);
+    final storedAuthType = ref.watch(authTypeKeyProvider) ?? AuthType.none;
+    final authType = hosted
+        ? (probeResult == HostedProbeResult.hostedUiLogin ||
+                  storedAuthType == AuthType.uiLogin
+              ? AuthType.uiLogin
+              : AuthType.none)
+        : storedAuthType;
     final needsReauth = ref.watch(needsReauthProvider);
     final storedUsername = ref.watch(authUsernameProvider);
 
     final signedIn =
-        authType != AuthType.none &&
+        storedAuthType != AuthType.none &&
         ref.watch(hasStoredCredentialsProvider) &&
         !needsReauth;
     final probeBaseUrl = Endpoints.baseApi(
@@ -159,8 +171,9 @@ class InlineAuthSection extends HookConsumerWidget {
     );
     final showAccountCodes =
         authType == AuthType.uiLogin &&
-        ref.watch(settledAccountAccessProvider).capability !=
-            AccountCapability.unsupported &&
+        (storedAuthType != AuthType.uiLogin ||
+            ref.watch(settledAccountAccessProvider).capability !=
+                AccountCapability.unsupported) &&
         serverAccountCapability != AccountCapability.unsupported;
 
     final username = useTextEditingController(text: storedUsername ?? '');
@@ -299,6 +312,7 @@ class InlineAuthSection extends HookConsumerWidget {
     final showSignedIn = signedIn && !busy.value;
 
     if (accountMode && showSignedIn) return const SizedBox.shrink();
+    if (hosted && authType == AuthType.none) return const SizedBox.shrink();
 
     Padding pad(Widget child) =>
         Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), child: child);
@@ -307,9 +321,11 @@ class InlineAuthSection extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!accountMode) ...[
-          SettingsGroupHeading(label: context.l10n.authentication),
-          const SettingsGroupCard(children: [ConnectionAuthTypeTile()]),
-          const ConnectionAuthWebHint(),
+          SettingsGroupHeading(label: context.l10n.authentication, first: hosted),
+          if (!hosted) ...[
+            const SettingsGroupCard(children: [ConnectionAuthTypeTile()]),
+            const ConnectionAuthWebHint(),
+          ],
         ],
         if (authType != AuthType.none) ...[
           if (showSignedIn) ...[

@@ -115,6 +115,7 @@ class NavigationShellScreen extends HookConsumerWidget {
       });
       return null;
     }, const []);
+    final messenger = serverHosted ? ScaffoldMessenger.maybeOf(context) : null;
     useEffect(() {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;
@@ -133,14 +134,13 @@ class NavigationShellScreen extends HookConsumerWidget {
 
       // Widget subscriptions pause when About or Settings covers this shell.
       final container = ProviderScope.containerOf(context, listen: false);
-      final messenger = ScaffoldMessenger.of(context);
       ScaffoldFeatureController<MaterialBanner, MaterialBannerClosedReason>?
       banner;
       bool active = true;
       final reloadSubscription = container.listen(
         webBuildReloadRequiredProvider,
         (previous, required) {
-          if (!required || banner != null) return;
+          if (!required || banner != null || messenger == null) return;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (active && context.mounted && banner == null) {
               banner = messenger.showMaterialBanner(
@@ -162,9 +162,9 @@ class NavigationShellScreen extends HookConsumerWidget {
         active = false;
         removeListeners();
         reloadSubscription.close();
-        if (messenger.mounted) banner?.close();
+        if (messenger != null && messenger.mounted) banner?.close();
       };
-    }, [serverHosted]);
+    }, [serverHosted, messenger]);
     useEffect(() {
       Future.microtask(() {
         if (context.mounted) {
