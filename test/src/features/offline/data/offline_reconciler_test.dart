@@ -265,4 +265,62 @@ void main() {
 
     expect((await previewer(server: false).preview(1)).effective, isFalse);
   });
+
+  test(
+    'a preview of rows read in a batch decides as one that reads them',
+    () async {
+      await db.upsertMangaMetadata(
+        id: 1,
+        title: 'M',
+        updatedAt: DateTime(2026),
+      );
+      await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+      await seedChapter(1, 1, dev: OfflineDeviceState.downloaded);
+      await seedChapter(2, 2, read: true);
+
+      Future<void> expectSame(String reason) async {
+        final read = await previewer().preview(1);
+        final manga = (await db.libraryManga()).single;
+        final chapters = await db.chaptersForMangas([1]);
+        final loaded = previewer().previewLoaded(manga, chapters[1]!);
+        expect(
+          (loaded.effective, loaded.pending),
+          (read.effective, read.pending),
+          reason: reason,
+        );
+      }
+
+      await expectSame('settled');
+      await seedChapter(3, 3);
+      await expectSame('a wanted chapter to queue');
+      await db.setChapterDeviceState(3, OfflineDeviceState.queued);
+      await expectSame('a queued chapter');
+    },
+  );
+
+  test(
+    'chapters read for several series keep their series and order',
+    () async {
+      await seedChapter(2, 1);
+      await seedChapter(1, 0);
+      await db.upsertChapterMetadata(
+        id: 9,
+        mangaId: 2,
+        name: 'other',
+        chapterIndex: 0,
+        isRead: false,
+        lastPageRead: 0,
+        isBookmarked: false,
+        serverIsDownloaded: true,
+        pageCount: 1,
+        updatedAt: DateTime(2026),
+      );
+
+      final byManga = await db.chaptersForMangas([1, 2, 3]);
+
+      expect([for (final c in byManga[1]!) c.id], [1, 2]);
+      expect([for (final c in byManga[2]!) c.id], [9]);
+      expect(byManga[3], isEmpty);
+    },
+  );
 }

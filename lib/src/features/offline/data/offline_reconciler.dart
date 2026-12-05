@@ -165,14 +165,27 @@ class OfflineReconciler {
     );
   }
 
+  /// [preview] of a series already read: a pass over the whole library reads
+  /// series and chapters in batches rather than two queries per series.
+  /// [chapters] are ordered by chapter index, as
+  /// [OfflineDatabase.chaptersForManga] returns them.
+  ReconcilePreview previewLoaded(
+    OfflineManga manga,
+    List<OfflineChapter> chapters,
+  ) {
+    final plan = _planLoaded(manga, chapters);
+    return ReconcilePreview(effective: plan.effective, pending: plan.pending);
+  }
+
   Future<_Plan?> _plan(int mangaId) async {
     final manga = await (db.select(
       db.offlineMangas,
     )..where((t) => t.id.equals(mangaId))).getSingleOrNull();
     if (manga == null) return null;
+    return _planLoaded(manga, await db.chaptersForManga(mangaId));
+  }
 
-    final chapters = await db.chaptersForManga(mangaId);
-
+  _Plan _planLoaded(OfflineManga manga, List<OfflineChapter> chapters) {
     final orphanedIds = {
       for (final c in chapters)
         if (c.deviceState == OfflineDeviceState.orphaned) c.id,
