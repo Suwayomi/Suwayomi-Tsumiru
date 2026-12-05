@@ -263,7 +263,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   BackgroundCompletionLog get _log =>
       BackgroundCompletionLog(File('${_paths.baseDir}/.bg_completion.log'));
 
-
   Future<void> _recoverIdentityTransition() async {
     final state = CatchupStateStore(_ref.read(sharedPreferencesProvider));
     if (!_suppressRestarts && state.identityChanging) {
@@ -361,7 +360,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (cb != null) _gateway.removeCallback(cb);
     unawaited(_connSub?.cancel());
   }
-
 
   /// Merges pending work or starts the worker; honors Wi-Fi-only.
   /// [force] bypasses park backoff for user actions or proof the server answered.
@@ -609,7 +607,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     return [...queued, ...downloading];
   }
 
-
   /// Call after writing queued state to drift; the queue is read from drift, not [chapterIds].
   Future<void> onEnqueued(List<int> chapterIds) =>
       requestStart(userInitiated: true);
@@ -829,7 +826,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_isAndroid()) return;
@@ -854,13 +850,49 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _allowRecovery();
     _retrySooner();
     // Replaying would pause a running service: show what it logged instead,
-    // and leave the full replay to after it stops.
+    // and replay in full once it stops.
     if (await _gateway.isRunningService) {
       await applyLoggedCompletions();
+      _replayWhenServiceStops();
       return;
     }
     await _replay();
     await ensureServiceRunning();
+  }
+
+  Future<void>? _stopReplay;
+
+  /// Replays the log once the running service stops by itself: a run that
+  /// ends by draining or parking replays nothing, so errors it logged would
+  /// wait for a later resume. New runs wait for the replay, and releasing it
+  /// hands off to the next one.
+  void _replayWhenServiceStops() {
+    if (_stopReplay != null || _disposed) return;
+    final current = _ref
+        .read(authCredentialsStoreProvider.notifier)
+        .captureSession();
+    bool live() => !_disposed && current();
+    _stopReplay = _replayAfterStop(live).whenComplete(() => _stopReplay = null);
+  }
+
+  Future<void> _replayAfterStop(bool Function() live) async {
+    try {
+      final release = await holdWhenServiceIdle(
+        reason: 'resume-replay',
+        keepWaiting: live,
+      );
+      try {
+        if (live()) await _replay(isCurrent: live);
+      } finally {
+        release();
+      }
+    } catch (error, stack) {
+      logger.e(
+        'Offline: replay after the download service stopped failed',
+        error: error,
+        stackTrace: stack,
+      );
+    }
   }
 
   /// Whether a download service is running now.
@@ -959,14 +991,17 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (_heldCompletions.isEmpty) return;
     final held = List.of(_heldCompletions);
     _heldCompletions.clear();
-    for (final data in held) {
-      try {
-        await _runMutation(() async {
+    // Queued together before any of them runs: a locked action that starts
+    // meanwhile waits for all of them instead of writing between two.
+    final applied = [
+      for (final data in held)
+        _runMutation(() async {
           if (!_eventCurrent(data)) return;
           await _applyChapterDone(data);
-        });
-      } catch (_) {}
-    }
+        }),
+    ];
+    // Failures are logged by the mutation queue.
+    await Future.wait(applied).then((_) {}, onError: (Object _) {});
   }
 
   Future<void> replayAtLaunchAndMaybeStart() async {
@@ -1009,7 +1044,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
               ),
         );
       });
-
 
   bool _eventCurrent(Map data) {
     final controls = CatchupStateStore(_ref.read(sharedPreferencesProvider));
@@ -1279,8 +1313,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           message == null || message.isEmpty ? body : '$body\n$message',
         );
       }
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> _notifyPaused(_PauseReason reason) =>
@@ -1446,7 +1479,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (!sessionCurrent() || !_identityAllowed || _suppressRestarts) return;
     await ensureServiceRunning();
   }
-
 
   Future<String?> _writeWorkOrder() async {
     final ownership = BackgroundDownloadLock(
@@ -1618,7 +1650,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         await _gateway.remove(kWorkOrderKey);
       });
 
-
   // Treat empty/none connectivity as metered so Wi-Fi-only never starts offline.
   Future<bool> _isMetered() async {
     final result = await _connectivity();
@@ -1675,8 +1706,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       await ensureServiceRunning();
     }());
   }
-
-
 
   TokenBroker mainSideBroker({
     required Future<RefreshAttempt> Function(String refreshToken) refreshFn,

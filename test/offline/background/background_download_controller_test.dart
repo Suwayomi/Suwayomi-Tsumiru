@@ -513,6 +513,31 @@ void main() {
       expect(service.messages, isEmpty);
     });
 
+    test('a resume replays the log once the service stops', () async {
+      await startRunning();
+      await log().appendChapter(
+        chapterId: 5,
+        status: 'failed',
+        pages: 0,
+        bytes: 0,
+        reason: 'test',
+      );
+
+      await controller.replayOnResume();
+      expect(pauseSent(), isFalse);
+      expect(await log().parse(), isNotEmpty);
+
+      // The run ends by itself: the full replay it skipped happens now.
+      service.running = false;
+      final deadline = DateTime.now().add(const Duration(seconds: 8));
+      while ((await log().parse()).isNotEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(await log().parse(), isEmpty);
+      expect(pauseSent(), isFalse);
+    });
+
     test('logged completions show without the lock', () async {
       await startRunning();
       await stageChapter();

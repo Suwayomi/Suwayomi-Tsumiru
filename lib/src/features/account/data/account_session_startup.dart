@@ -237,6 +237,12 @@ class AccountSessionStartup {
   }
 
   Future<void> _initialize(String catalogId) async {
+    // Launch steps already wait for the download service to stop: this pass
+    // joins them, and they run the resume steps after.
+    if (_deferredSteps != null) {
+      _deferredAgain = true;
+      return;
+    }
     if (isAndroidNative) {
       try {
         await container.read(notificationsControllerProvider).sync();
@@ -277,12 +283,15 @@ class AccountSessionStartup {
     await recoverBulkMigrationsAtLaunch(container);
     if (!_current) return;
     if (deferLocked) {
-      _initialized = true;
-      _endpointChanged = false;
+      // The session is initialized only once these steps succeed: if one
+      // fails, the next pass runs them again, catch-up included.
       _runWhenServiceIdle('launch-steps', () async {
         await runtime.track(background.replayAtLaunch);
         if (!_current) return;
         await _lockedLaunchSteps(catalogId);
+        if (!_current) return;
+        _initialized = true;
+        _endpointChanged = false;
       }, then: background.maybeStartAfterReplay);
       return;
     }
@@ -329,9 +338,12 @@ class AccountSessionStartup {
           if (!_current) return;
           await next();
         } catch (error) {
+          // As on the direct path, a failed step starts nothing after it;
+          // the next pass runs the steps again.
           if (_current) {
             _logPass('$nextReason failed cause=${error.runtimeType}');
           }
+          return;
         } finally {
           release();
         }

@@ -53,20 +53,16 @@ Future<bool> runNewChapterCheck() async {
   }
 
   final catchupStore = await CatchupStateStore.open();
-  // The app is launching and has not verified the server yet. A run that
-  // started earlier goes on; this one asks WorkManager to retry shortly.
-  if (catchupStore.launchHold) {
-    recordDiagnostic(
-      '[${DateTime.now().toIso8601String()}] offline-worker: '
-      'check-skipped reason=launch-hold\n',
-    );
-    return false;
-  }
+  // A launch has not verified the server yet, or the app closed before it
+  // could: offline downloads wait for a launch that does. New-chapter and
+  // update notifications still run.
+  final launchHold = catchupStore.launchHold;
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] offline-worker: check-started '
     'newChapters=${config.newChaptersEnabled} catchup=${catchupStore.enabled} '
     'appUpdates=${config.appUpdatesEnabled} '
-    'extUpdates=${config.extensionUpdatesEnabled}\n',
+    'extUpdates=${config.extensionUpdatesEnabled}'
+    '${launchHold ? ' downloads=held reason=launch-hold' : ''}\n',
   );
 
   final l10n = lookupAppLocalizations(_deviceLocale());
@@ -121,7 +117,8 @@ Future<bool> runNewChapterCheck() async {
   if (notificationPolicy && config.newChaptersEnabled) {
     ok = await runNewChapters(store, config, client, notifier, l10n);
   }
-  if (catchupStore.enabled &&
+  if (!launchHold &&
+      catchupStore.enabled &&
       !catchupStore.paused &&
       config.catalogServerId != null &&
       !catchupStore.downloadPermissionPaused(config.catalogServerId!) &&
@@ -129,7 +126,8 @@ Future<bool> runNewChapterCheck() async {
       (!(catchupStore.readSpec()?.wifiOnly ?? true) || unmetered)) {
     ok = await _runDownloadResolution(catchupStore, config, client) && ok;
   }
-  if (!catchupStore.paused &&
+  if (!launchHold &&
+      !catchupStore.paused &&
       config.catalogServerId != null &&
       !catchupStore.downloadPermissionPaused(config.catalogServerId!) &&
       ((catchupStore.enabled && catchupStore.downloadEnabled) ||
