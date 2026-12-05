@@ -4,11 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/network/server_image_cache_url.dart';
 import '../../../widgets/cover_cache/cover_cache.dart';
@@ -29,8 +34,40 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
 
   final _inFlight = <String>{};
 
+  // Keys found in, or written to, the cover cache by this process: library
+  // reloads skip a cache lookup per series.
+  final _cached = <String>{};
+
+  // Fingerprint of the last library whose covers were all found cached, with
+  // when. A cold start with the same library skips the lookups while recent;
+  // a weekly full pass still catches covers the cache dropped.
+  static const _signatureKey = 'offline_cover_warm_signature';
+  static const _signatureMaxAge = Duration(days: 7);
+
   @override
   void build() {}
+
+  /// After the cover cache is emptied: the next warm checks every cover.
+  void forgetWarmedCovers() {
+    _cached.clear();
+    ref.read(sharedPreferencesProvider).remove(_signatureKey);
+  }
+
+  static String _signature(Iterable<String> keys) =>
+      sha1.convert(utf8.encode((keys.toList()..sort()).join('\n'))).toString();
+
+  bool _recentlyWarmed(String signature) {
+    final stored = ref.read(sharedPreferencesProvider).getString(_signatureKey);
+    final separator = stored?.lastIndexOf(':') ?? -1;
+    if (stored == null || separator < 0) return false;
+    if (stored.substring(0, separator) != signature) return false;
+    final at = int.tryParse(stored.substring(separator + 1));
+    if (at == null) return false;
+    final age = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(at),
+    );
+    return !age.isNegative && age < _signatureMaxAge;
+  }
 
   Future<void> warmLibraryCovers(List<MangaDto> mangas) async {
     if (kIsWeb) return;
@@ -47,6 +84,8 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
 
     final authType = ref.read(authTypeKeyProvider);
     final credentials = ref.read(authCredentialsStoreProvider).value;
+    final watch = Stopwatch()..start();
+    final keys = <String>{};
     final pending = <({String url, String cacheKey, bool external})>[];
     for (final manga in mangas) {
       final thumb = manga.displayCoverUrl;
@@ -81,9 +120,17 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
         coverVersion: manga.coverVersion,
       );
       final cacheKey = external ? url : serverCacheKey;
-      if (_inFlight.contains(cacheKey)) continue;
+      keys.add(cacheKey);
+      if (_inFlight.contains(cacheKey) || _cached.contains(cacheKey)) continue;
       pending.add((url: url, cacheKey: cacheKey, external: external));
     }
+    final signature = _signature(keys);
+    if (pending.isNotEmpty && _recentlyWarmed(signature)) {
+      _cached.addAll(keys);
+      pending.clear();
+    }
+    final checked = pending.length;
+    var fetched = 0;
 
     Future<void> warmOne(
       ({String url, String cacheKey, bool external}) request,
@@ -92,6 +139,7 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
       if (!current() || !_inFlight.add(cacheKey)) return;
       try {
         final cached = await manager.getFileFromCache(cacheKey);
+        if (cached != null) _cached.add(cacheKey);
         if (!current() || cached != null) return;
         // External covers carry no server credentials; the null auth type
         // below keeps every header branch empty and the token unset.
@@ -131,6 +179,8 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
           key: cacheKey,
           authHeaders: headers,
         );
+        _cached.add(cacheKey);
+        fetched++;
       } catch (_) {
       } finally {
         _inFlight.remove(cacheKey);
@@ -142,5 +192,21 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
       final batch = pending.skip(i).take(_concurrency);
       await Future.wait(batch.map(warmOne));
     }
+    if (!current()) return;
+    // Only a library whose covers are all cached may skip the next check.
+    if (checked > 0 && keys.every(_cached.contains)) {
+      unawaited(
+        ref
+            .read(sharedPreferencesProvider)
+            .setString(
+              _signatureKey,
+              '$signature:${DateTime.now().millisecondsSinceEpoch}',
+            ),
+      );
+    }
+    recordDetail(
+      '[${DateTime.now().toIso8601String()}] cover-warm: covers=${keys.length} '
+      'checked=$checked fetched=$fetched ms=${watch.elapsedMilliseconds}\n',
+    );
   }
 }
