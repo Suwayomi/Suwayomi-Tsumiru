@@ -123,6 +123,7 @@ abstract class MigrationBulkRunData with _$MigrationBulkRunData {
     required MigrationOption options,
     @Default(false) bool hideUnmatched,
     @Default(false) bool hideWithoutUpdates,
+    @Default(false) bool deepSearch,
     String? extraSearchQuery,
   }) = _MigrationBulkRunData;
 }

@@ -2603,6 +2603,8 @@
   "migrationHideUnmatched": "Hide entries with no match",
   "migrationHideWithoutUpdates": "Hide entries without new chapters",
   "migrationHideWithoutUpdatesSubtitle": "Hide series where the new source has no more chapters.",
+  "migrationDeepSearch": "Advanced search mode",
+  "migrationDeepSearchSubtitle": "Breaks down the title into keywords for a wider search",
   "migrationPickSourceTitle": "Migrate off a source",
   "migrationFilterObsolete": "Show obsolete only",
   "migrationSortMode": "Sort mode",

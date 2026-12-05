@@ -158,6 +158,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           options: data.options,
           sources: sources.value ?? const [],
           extraSearchQuery: data.extraSearchQuery,
+          deepSearch: data.deepSearch,
           onSourceRemoved: (id) => reconcileMangaContainer(container, id),
         );
       } catch (_) {
@@ -479,6 +480,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       showDragHandle: true,
       builder: (_) => MigrationConfigSheet(
         isSingleEntry: r.entries.length == 1,
+        showSearchOptions: false,
         initialConfig: MigrationRunConfig(
           migrateChapters: r.options.migrateChapters,
           migrateCategories: r.options.migrateCategories,

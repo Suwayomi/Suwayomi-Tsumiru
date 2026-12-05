@@ -22,6 +22,7 @@ class MigrationRunConfig {
     required this.deleteOldDownloads,
     required this.hideUnmatched,
     required this.hideWithoutUpdates,
+    required this.deepSearch,
   });
 
   final bool migrateChapters;
@@ -33,6 +34,7 @@ class MigrationRunConfig {
   final bool deleteOldDownloads;
   final bool hideUnmatched;
   final bool hideWithoutUpdates;
+  final bool deepSearch;
   static const defaults = MigrationRunConfig(
     migrateChapters: true,
     migrateCategories: true,
@@ -43,6 +45,7 @@ class MigrationRunConfig {
     deleteOldDownloads: false,
     hideUnmatched: false,
     hideWithoutUpdates: false,
+    deepSearch: false,
   );
 
   MigrationOption toOption({required bool deleteSource}) => MigrationOption(
@@ -66,6 +69,7 @@ class MigrationRunConfig {
     bool? deleteOldDownloads,
     bool? hideUnmatched,
     bool? hideWithoutUpdates,
+    bool? deepSearch,
   }) => MigrationRunConfig(
     migrateChapters: migrateChapters ?? this.migrateChapters,
     migrateCategories: migrateCategories ?? this.migrateCategories,
@@ -77,6 +81,7 @@ class MigrationRunConfig {
     deleteOldDownloads: deleteOldDownloads ?? this.deleteOldDownloads,
     hideUnmatched: hideUnmatched ?? this.hideUnmatched,
     hideWithoutUpdates: hideWithoutUpdates ?? this.hideWithoutUpdates,
+    deepSearch: deepSearch ?? this.deepSearch,
   );
 }
 
@@ -85,10 +90,12 @@ class MigrationConfigSheet extends HookWidget {
     super.key,
     required this.isSingleEntry,
     required this.onStart,
+    this.showSearchOptions = true,
     this.initialConfig = MigrationRunConfig.defaults,
   });
 
   final bool isSingleEntry;
+  final bool showSearchOptions;
   final MigrationRunConfig initialConfig;
   final void Function(MigrationRunConfig config, String? extraSearchQuery)
   onStart;
@@ -108,6 +115,7 @@ class MigrationConfigSheet extends HookWidget {
               config: config.value,
               onChanged: (value) => config.value = value,
               extraSearch: extraSearch,
+              showSearchOptions: showSearchOptions,
             ),
           ),
           const Divider(height: 1),
@@ -159,11 +167,13 @@ class MigrationConfigOptions extends StatelessWidget {
     required this.config,
     required this.onChanged,
     required this.extraSearch,
+    this.showSearchOptions = true,
   });
 
   final MigrationRunConfig config;
   final ValueChanged<MigrationRunConfig> onChanged;
   final TextEditingController extraSearch;
+  final bool showSearchOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +244,7 @@ class MigrationConfigOptions extends StatelessWidget {
             onChanged: (v) =>
                 onChanged(config.copyWith(deleteOldDownloads: v)),
           ),
-          Padding(
+          if (showSearchOptions) Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: TextField(
               controller: extraSearch,
@@ -256,6 +266,13 @@ class MigrationConfigOptions extends StatelessWidget {
             value: config.hideWithoutUpdates,
             onChanged: (v) => onChanged(config.copyWith(hideWithoutUpdates: v)),
           ),
+          if (showSearchOptions)
+            CompactSwitchListTile(
+              title: Text(l10n.migrationDeepSearch),
+              subtitle: Text(l10n.migrationDeepSearchSubtitle),
+              value: config.deepSearch,
+              onChanged: (v) => onChanged(config.copyWith(deepSearch: v)),
+            ),
         ],
       ),
     );

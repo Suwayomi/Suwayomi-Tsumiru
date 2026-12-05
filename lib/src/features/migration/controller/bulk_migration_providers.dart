@@ -392,6 +392,7 @@ BulkMigrationRunner buildBulkMigrationRunner({
   required MigrationOption options,
   List<SourceDto> sources = const [],
   String? extraSearchQuery,
+  bool deepSearch = false,
   Future<void> Function(int fromMangaId)? onSourceRemoved,
 }) {
   final current = _captureSession(container);
@@ -413,6 +414,7 @@ BulkMigrationRunner buildBulkMigrationRunner({
     rateLimiter: rateLimiter,
     sourceNames: sourceNames,
     engine: SmartSearchEngine(extraSearchParams: extraSearchQuery),
+    deepSearch: deepSearch,
     search: (sourceId, query) async {
       final results = await repo
           .searchMangaInSource(sourceId, query)

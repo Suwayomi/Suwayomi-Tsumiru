@@ -36,6 +36,62 @@ class SmartSearchResult {
   bool get hasMatch => mangaId != null;
 }
 
+final _deepSearchPunctuation = RegExp(r'[^\p{L}\p{M}\p{N}\- ]', unicode: true);
+final _consecutiveSpacesRegex = RegExp(r' +');
+final _chapterRefCyrillicRegexp = RegExp(r'((- часть|- глава) \d*)');
+final _letterOrDigitRegex = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+String _removeTextInBrackets(String text, bool readForward) {
+  final openingChars = readForward ? '([<{' : ')]}>';
+  final closingChars = readForward ? ')]}>' : '([<{';
+  var depth = 0;
+  final kept = <int>[];
+  final runes = readForward ? text.runes : text.runes.toList().reversed;
+  for (final rune in runes) {
+    final char = String.fromCharCode(rune);
+    if (openingChars.contains(char)) {
+      depth++;
+    } else if (closingChars.contains(char)) {
+      if (depth > 0) depth--;
+    } else if (depth == 0) {
+      kept.add(rune);
+    }
+  }
+  return String.fromCharCodes(readForward ? kept : kept.reversed);
+}
+
+String _cleanDeepSearchTitle(String title) {
+  final preTitle = title.toLowerCase();
+  var cleanedTitle = _removeTextInBrackets(preTitle, true);
+  if (cleanedTitle.trim().length <= 5) {
+    cleanedTitle = _removeTextInBrackets(preTitle, false);
+  }
+  cleanedTitle = cleanedTitle.replaceAll(_chapterRefCyrillicRegexp, ' ').trim();
+  cleanedTitle = cleanedTitle.replaceAll(_deepSearchPunctuation, ' ');
+  cleanedTitle = cleanedTitle
+      .trim()
+      .replaceAll(' - ', ' ')
+      .replaceAll(_consecutiveSpacesRegex, ' ')
+      .trim()
+      .replaceAll(RegExp(r'^[\s-]+|[\s-]+$'), '');
+  if (!_letterOrDigitRegex.hasMatch(cleanedTitle)) return '';
+  return cleanedTitle;
+}
+
+List<String> _getDeepSearchQueries(String cleanedTitle) {
+  final splitCleanedTitle = cleanedTitle.split(' ');
+  final splitSortedByLargest = [...splitCleanedTitle]
+    ..sort((a, b) => b.length.compareTo(a.length));
+  final searchQueries = [
+    [cleanedTitle],
+    splitSortedByLargest.take(2),
+    splitSortedByLargest.take(1),
+    splitCleanedTitle.take(2),
+    splitCleanedTitle.take(1),
+  ];
+  return searchQueries.map((q) => q.join(' ').trim()).toSet().toList();
+}
+
 class SmartSearchEngine {
   const SmartSearchEngine({
     this.eligibleThreshold = 0.4,
@@ -46,19 +102,16 @@ class SmartSearchEngine {
   final double eligibleThreshold;
   final String? extraSearchParams;
 
-  /// Returns the best eligible match excluding [excludeId]; a lone candidate still gets its real score.
-  Future<SmartSearchResult> regularSearch({
-    required String title,
-    required Future<List<SearchCandidate>> Function(String query) search,
-    int? excludeId,
-  }) async {
+  String _queryWithExtra(String query) {
     final extra = extraSearchParams?.trim();
-    final builtQuery =
-        (extra != null && extra.isNotEmpty) ? '$title $extra' : title;
-    final candidates = await search(sanitizeQuery(builtQuery));
-    if (candidates.isEmpty) return const SmartSearchResult();
+    return (extra != null && extra.isNotEmpty) ? '$query $extra' : query;
+  }
 
-    final singleCandidate = candidates.length == 1;
+  (SearchCandidate?, double) _bestCandidate(
+    String title,
+    List<SearchCandidate> candidates,
+    int? excludeId,
+  ) {
     SearchCandidate? best;
     var bestScore = -1.0;
     for (final c in candidates) {
@@ -70,6 +123,20 @@ class SmartSearchEngine {
         best = c;
       }
     }
+    return (best, bestScore);
+  }
+
+  /// Returns the best eligible match excluding [excludeId]; a lone candidate still gets its real score.
+  Future<SmartSearchResult> regularSearch({
+    required String title,
+    required Future<List<SearchCandidate>> Function(String query) search,
+    int? excludeId,
+  }) async {
+    final candidates = await search(sanitizeQuery(_queryWithExtra(title)));
+    if (candidates.isEmpty) return const SmartSearchResult();
+
+    final singleCandidate = candidates.length == 1;
+    final (best, bestScore) = _bestCandidate(title, candidates, excludeId);
     if (best == null) return const SmartSearchResult();
     return SmartSearchResult(
       mangaId: best.id,
@@ -77,6 +144,52 @@ class SmartSearchEngine {
       thumbnailUrl: best.thumbnailUrl,
       confidence: bestScore,
       singleCandidate: singleCandidate,
+    );
+  }
+
+  Future<SmartSearchResult> deepSearch({
+    required String title,
+    required Future<List<SearchCandidate>> Function(String query) search,
+    int? excludeId,
+  }) async {
+    final cleanedTitle = _cleanDeepSearchTitle(title);
+    if (cleanedTitle.isEmpty) {
+      return regularSearch(title: title, search: search, excludeId: excludeId);
+    }
+    final queries = _getDeepSearchQueries(cleanedTitle)
+        .map((q) => sanitizeQuery(_queryWithExtra(q)))
+        .where((q) => q.isNotEmpty)
+        .toSet()
+        .toList();
+    SearchCandidate? best;
+    var bestScore = -1.0;
+    for (final query in queries) {
+      final List<SearchCandidate> candidates;
+      try {
+        candidates = await search(query);
+      } on CancelledException {
+        rethrow;
+      } catch (_) {
+        if (best == null) rethrow;
+        break;
+      }
+      final (queryBest, queryScore) = _bestCandidate(
+        title,
+        candidates,
+        excludeId,
+      );
+      if (queryScore > bestScore) {
+        bestScore = queryScore;
+        best = queryBest;
+      }
+      if (bestScore >= 1.0) break;
+    }
+    if (best == null) return const SmartSearchResult();
+    return SmartSearchResult(
+      mangaId: best.id,
+      title: best.title,
+      thumbnailUrl: best.thumbnailUrl,
+      confidence: bestScore,
     );
   }
 }
@@ -88,6 +201,7 @@ BulkMatcher buildSmartMatcher({
   required RateLimiter rateLimiter,
   Map<String, String> sourceNames = const {},
   SmartSearchEngine engine = const SmartSearchEngine(),
+  bool deepSearch = false,
 }) {
   return (entry, token) async {
     for (final sourceId in targetSourceIds) {
@@ -96,7 +210,8 @@ BulkMatcher buildSmartMatcher({
         continue;
       }
       token.throwIfCancelled();
-      final result = await engine.regularSearch(
+      final searchWith = deepSearch ? engine.deepSearch : engine.regularSearch;
+      final result = await searchWith(
         title: entry.fromTitle,
         excludeId: entry.fromMangaId,
         search: (query) async {

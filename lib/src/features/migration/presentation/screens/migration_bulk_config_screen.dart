@@ -199,6 +199,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
         options: config.toOption(deleteSource: true),
         hideUnmatched: config.hideUnmatched,
         hideWithoutUpdates: config.hideWithoutUpdates,
+        deepSearch: config.deepSearch,
         extraSearchQuery: extraSearchQuery,
       ),
     ).push<Object?>(context);
