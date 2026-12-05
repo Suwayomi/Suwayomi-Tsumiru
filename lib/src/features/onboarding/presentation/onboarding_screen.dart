@@ -36,6 +36,7 @@ import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
+import '../../auth/presentation/auth_failure_text.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
 import '../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -882,7 +883,7 @@ class _ServerStep extends HookConsumerWidget {
             onVerifiedChanged(false);
             return;
           }
-          errorDetail.value = failure?.toString();
+          errorDetail.value = _friendlyOnboardingFailure(context, failure);
           state.value = _TestState.failed;
           onVerifiedChanged(false);
           return;
@@ -923,7 +924,7 @@ class _ServerStep extends HookConsumerWidget {
         await refreshServerAccountCapability(url, client);
       } catch (e) {
         if (!context.mounted) return;
-        errorDetail.value = e.toString();
+        errorDetail.value = _friendlyOnboardingFailure(context, e);
         state.value = _TestState.failed;
         onVerifiedChanged(false);
       } finally {
@@ -1020,7 +1021,7 @@ class _ServerStep extends HookConsumerWidget {
         }
       } catch (e) {
         if (!context.mounted) return;
-        errorDetail.value = e.toString();
+        errorDetail.value = _friendlyOnboardingFailure(context, e);
         state.value = _TestState.failed;
         onVerifiedChanged(false);
       } finally {
@@ -1437,6 +1438,18 @@ class _ServerStep extends HookConsumerWidget {
       ],
     );
   }
+}
+
+String _friendlyOnboardingFailure(BuildContext context, Object? error) {
+  if (error == null) {
+    return authFailureText(context, TestConnectionFailureKind.unexpectedShape);
+  }
+  final kind = classifyAuthError(error).kind;
+  if (kind == TestConnectionFailureKind.unexpectedShape &&
+      isConnectionError(error)) {
+    return authFailureText(context, TestConnectionFailureKind.network);
+  }
+  return authFailureText(context, kind);
 }
 
 List<Widget> _buildTestStatus(
