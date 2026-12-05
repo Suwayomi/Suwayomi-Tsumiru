@@ -47,4 +47,17 @@ void main() {
     expect(link.getSocketClient, isNull);
     expect(refused, hasLength(2));
   });
+
+  test('a release just after a request starts leaves no socket', () async {
+    final link = ReleasableWebSocketLink(url, config: config);
+    final subscription = link.request(request).listen(null);
+    // Runs after the request's own check, before a parent request's start.
+    scheduleMicrotask(() => unawaited(link.release()));
+    await pumpEventQueue();
+
+    expect(link.getSocketClient, isNull);
+    link.connectOrReconnect();
+    expect(link.getSocketClient, isNull);
+    await subscription.cancel();
+  });
 }

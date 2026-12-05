@@ -34,9 +34,35 @@ void main() {
     failAtOnce();
     failAtOnce();
     policy.attempted();
+    policy.opened();
     now = now.add(const Duration(minutes: 3));
     expect(policy.nextDelay(), const Duration(seconds: 5));
     expect(failAtOnce(), const Duration(seconds: 5));
+  });
+
+  test('an attempt that hangs and then fails still backs off', () {
+    Duration hangThenFail() {
+      policy.attempted();
+      now = now.add(const Duration(seconds: 20));
+      final delay = policy.nextDelay();
+      now = now.add(delay);
+      return delay;
+    }
+
+    expect(
+      [for (var i = 0; i < 6; i++) hangThenFail().inSeconds],
+      [5, 10, 20, 40, 80, 120],
+    );
+  });
+
+  test('only the time since the socket opened counts', () {
+    failAtOnce();
+    failAtOnce();
+    policy.attempted();
+    now = now.add(const Duration(seconds: 15));
+    policy.opened();
+    now = now.add(const Duration(seconds: 2));
+    expect(policy.nextDelay(), const Duration(seconds: 20));
   });
 
   test('only a backoff longer than the base waits for the network', () {

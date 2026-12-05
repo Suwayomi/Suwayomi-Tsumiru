@@ -544,7 +544,10 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     wsUrl,
     subProtocol: GraphQLProtocol.graphqlTransportWs,
     onRefused: (_) => _wsAuthLog('request-refused reason=client-released'),
-    config: SocketClientConfig(
+    config: OpenAwareSocketClientConfig(
+      // An attempt that hangs and then fails never opened its socket, so
+      // it backs off instead of counting as a connection that lasted.
+      onOpened: reconnects.opened,
       // Built for every connection attempt, whatever the auth mode; a null
       // payload stays null, so connection_init is unchanged.
       initialPayload: () async {
