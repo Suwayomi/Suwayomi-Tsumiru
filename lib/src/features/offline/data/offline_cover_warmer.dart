@@ -38,10 +38,12 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
   // reloads skip a cache lookup per series.
   final _cached = <String>{};
 
-  // Fingerprint of the last library whose covers were all found cached, with
-  // when. A cold start with the same library skips the lookups while recent;
-  // a weekly full pass still catches covers the cache dropped.
+  // Fingerprint of the last library whose covers were all checked, with when,
+  // and the covers that could not be fetched then. A cold start with the same
+  // library only retries those while the check is recent; a weekly full pass
+  // still catches covers the cache dropped.
   static const _signatureKey = 'offline_cover_warm_signature';
+  static const _retryKey = 'offline_cover_warm_retry';
   static const _signatureMaxAge = Duration(days: 7);
 
   @override
@@ -50,7 +52,9 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
   /// After the cover cache is emptied: the next warm checks every cover.
   void forgetWarmedCovers() {
     _cached.clear();
-    ref.read(sharedPreferencesProvider).remove(_signatureKey);
+    final prefs = ref.read(sharedPreferencesProvider);
+    unawaited(prefs.remove(_signatureKey));
+    unawaited(prefs.remove(_retryKey));
   }
 
   static String _signature(Iterable<String> keys) =>
@@ -124,13 +128,17 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
       if (_inFlight.contains(cacheKey) || _cached.contains(cacheKey)) continue;
       pending.add((url: url, cacheKey: cacheKey, external: external));
     }
+    final prefs = ref.read(sharedPreferencesProvider);
     final signature = _signature(keys);
-    if (pending.isNotEmpty && _recentlyWarmed(signature)) {
-      _cached.addAll(keys);
-      pending.clear();
+    final recent = pending.isNotEmpty && _recentlyWarmed(signature);
+    if (recent) {
+      final retry = (prefs.getStringList(_retryKey) ?? const []).toSet();
+      _cached.addAll(keys.difference(retry));
+      pending.removeWhere((request) => !retry.contains(request.cacheKey));
     }
     final checked = pending.length;
     var fetched = 0;
+    final failed = <String>{};
 
     Future<void> warmOne(
       ({String url, String cacheKey, bool external}) request,
@@ -182,6 +190,7 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
         _cached.add(cacheKey);
         fetched++;
       } catch (_) {
+        failed.add(cacheKey);
       } finally {
         _inFlight.remove(cacheKey);
       }
@@ -193,20 +202,24 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
       await Future.wait(batch.map(warmOne));
     }
     if (!current()) return;
-    // Only a library whose covers are all cached may skip the next check.
-    if (checked > 0 && keys.every(_cached.contains)) {
-      unawaited(
-        ref
-            .read(sharedPreferencesProvider)
-            .setString(
-              _signatureKey,
-              '$signature:${DateTime.now().millisecondsSinceEpoch}',
-            ),
-      );
+    // Only a run that got to every cover may let the next one skip them. A
+    // retry-only run keeps the date of the full check it relies on.
+    if (checked > 0 &&
+        keys.every((key) => _cached.contains(key) || failed.contains(key))) {
+      if (!recent) {
+        unawaited(
+          prefs.setString(
+            _signatureKey,
+            '$signature:${DateTime.now().millisecondsSinceEpoch}',
+          ),
+        );
+      }
+      unawaited(prefs.setStringList(_retryKey, failed.toList()..sort()));
     }
     recordDetail(
       '[${DateTime.now().toIso8601String()}] cover-warm: covers=${keys.length} '
-      'checked=$checked fetched=$fetched ms=${watch.elapsedMilliseconds}\n',
+      'checked=$checked fetched=$fetched failed=${failed.length} '
+      'ms=${watch.elapsedMilliseconds}\n',
     );
   }
 }

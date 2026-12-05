@@ -272,13 +272,35 @@ void main() {
       expect(cache.lookups, hasLength(3));
     });
 
-    test('or when a cover could not be fetched', () async {
+    test(
+      'except a cover that could not be fetched, retried until it is',
+      () async {
+        cache.failing.add(2);
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.downloads, hasLength(2));
+        cache.lookups.clear();
+
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.lookups, hasLength(1));
+        expect(cache.lookups.single, contains('/manga/2/'));
+
+        cache.failing.clear();
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.downloads, hasLength(3));
+        cache.lookups.clear();
+
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.lookups, isEmpty);
+      },
+    );
+
+    test('a retry does not postpone the weekly full check', () async {
       cache.failing.add(2);
       await (await launch()).warmLibraryCovers(library);
-      cache.lookups.clear();
+      final firstCheck = prefs.getString('offline_cover_warm_signature');
 
       await (await launch()).warmLibraryCovers(library);
-      expect(cache.lookups, hasLength(3));
+      expect(prefs.getString('offline_cover_warm_signature'), firstCheck);
     });
   });
 }
