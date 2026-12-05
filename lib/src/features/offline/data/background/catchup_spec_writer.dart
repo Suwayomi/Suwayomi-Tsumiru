@@ -19,7 +19,11 @@ import 'catchup_work_spec.dart';
 typedef CatchupRead = T Function<T>(ProviderListenable<T> provider);
 
 /// Snapshots drift and settings for workers, which must never open drift.
-Future<bool> writeCatchupWorkSpec(CatchupRead read) =>
+/// [onWrite] learns whether the stored spec changed.
+Future<bool> writeCatchupWorkSpec(
+  CatchupRead read, {
+  void Function(bool changed)? onWrite,
+}) =>
     withBackgroundScheduleLock(
       () async {
         if (!read(offlineEnabledProvider) ||
@@ -89,7 +93,7 @@ Future<bool> writeCatchupWorkSpec(CatchupRead read) =>
         }
 
         final store = CatchupStateStore(read(sharedPreferencesProvider));
-        await store.writeSpec(
+        final changed = await store.writeSpec(
           CatchupWorkSpec(
             serverId: serverId,
             nonAccountScoped: isNonAccountStoragePath(
@@ -117,6 +121,7 @@ Future<bool> writeCatchupWorkSpec(CatchupRead read) =>
             ],
           ),
         );
+        onWrite?.call(changed);
         return true;
       },
       baseDir: read(offlineEnabledProvider)
