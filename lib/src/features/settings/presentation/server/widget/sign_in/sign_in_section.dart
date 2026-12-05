@@ -446,10 +446,6 @@ class _SignInCredentialsDialogState extends State<_SignInCredentialsDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final usernameLabel =
-        accounts ? l.serverAdminUsername : l.serverAuthUsername;
-    final passwordLabel =
-        accounts ? l.serverAdminPassword : l.serverAuthPassword;
     return AlertDialog(
       title: Text(widget.title),
       content: Column(
