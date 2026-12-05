@@ -108,6 +108,10 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
             .watch(settledAccountAccessProvider)
             .allows(Enum$UserPermission.MANAGE_SETTINGS);
     final l = context.l10n;
+    final usernameLabel =
+        accounts ? l.serverAdminUsername : l.serverAuthUsername;
+    final passwordLabel =
+        accounts ? l.serverAdminPassword : l.serverAuthPassword;
 
     String refusal(SignInRefusal reason) => switch (reason) {
       SignInRefusal.credentialsRequired => l.serverSignInCredentialsRequired,
@@ -134,39 +138,37 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
           );
         }
         final diff = proposed.difference(before);
-        final splitUiLogin =
+        final credsStep =
             accounts &&
-            proposed.mode == AuthType.uiLogin &&
-            before.mode != AuthType.uiLogin &&
-            diff.credentials;
-        final credsStep = splitUiLogin
+                proposed.mode == AuthType.uiLogin &&
+                before.mode != AuthType.uiLogin &&
+                diff.credentials
             ? before.copyWith(
                 username: proposed.username,
                 password: proposed.password,
               )
             : null;
+        final steps = credsStep == null
+            ? [(before, proposed)]
+            : [(before, credsStep), (credsStep, proposed)];
         final hasCredentials =
             proposed.username.trim().isNotEmpty &&
             proposed.password.trim().isNotEmpty;
-        SignInDecision transition(SignInValues from, SignInValues to) =>
-            decideSignInTransition(
-              accounts: accounts,
-              currentMode: from.mode,
-              finalMode: to.mode,
-              diff: to.difference(from),
-              admin: admin,
-              web: web,
-              sameOrigin: sameOrigin,
-              hasCredentials: hasCredentials,
-            );
-        final firstRefusal = credsStep == null
-            ? null
-            : transition(before, credsStep).refusal;
-        final decision = transition(credsStep ?? before, proposed);
-        final reason = firstRefusal ?? decision.refusal;
-        if (reason != null) {
-          ref.read(toastProvider)?.show(refusal(reason));
-          return;
+        for (final (from, to) in steps) {
+          final decision = decideSignInTransition(
+            accounts: accounts,
+            currentMode: from.mode,
+            finalMode: to.mode,
+            diff: to.difference(from),
+            admin: admin,
+            web: web,
+            sameOrigin: sameOrigin,
+            hasCredentials: hasCredentials,
+          );
+          if (decision.refusal != null) {
+            ref.read(toastProvider)?.show(refusal(decision.refusal!));
+            return;
+          }
         }
         final actions = SignInActions(ref);
         await actions.preflight(
@@ -175,7 +177,9 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
           proposed: proposed,
         );
         if (!context.mounted) return;
-        if (proposed.mode != before.mode || diff.credentials || diff.audience) {
+        if (proposed.mode != before.mode ||
+            (before.mode != AuthType.none && diff.credentials) ||
+            diff.audience) {
           final confirmed = await showDialog<bool>(
             context: context,
             builder: (dialogContext) => AlertDialog(
@@ -196,31 +200,15 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
           );
           if (confirmed != true || !context.mounted) return;
         }
-        if (credsStep != null) {
-          final container = ProviderScope.containerOf(context, listen: false);
+        final container = ProviderScope.containerOf(context, listen: false);
+        for (final (from, to) in steps) {
           await actions.save(
-            before: before,
-            proposed: credsStep,
+            before: from,
+            proposed: to,
             accounts: accounts,
             admin: admin,
             web: web,
             scope: container,
-          );
-          await actions.save(
-            before: credsStep,
-            proposed: proposed,
-            accounts: accounts,
-            admin: admin,
-            web: web,
-            scope: container,
-          );
-        } else {
-          await actions.save(
-            before: before,
-            proposed: proposed,
-            accounts: accounts,
-            admin: admin,
-            web: web,
           );
         }
       } on SignInPreflightException catch (error) {
@@ -296,45 +284,38 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                           ),
                           animationStyle: context.motionStyle,
                         );
-                        if (selected != null &&
-                            selected != before.mode &&
-                            context.mounted) {
-                          if (selected != AuthType.none &&
-                              admin &&
-                              (before.username.trim().isEmpty ||
-                                  before.password.trim().isEmpty)) {
-                            final modeTitle = signInModeLabel(
-                              context,
-                              selected,
-                            );
-                            final creds = await showDialog<(String, String)>(
-                              context: context,
-                              builder: (dialogContext) =>
-                                  _SignInCredentialsDialog(
-                                    title: modeTitle,
-                                    usernameLabel: accounts
-                                        ? l.serverAdminUsername
-                                        : l.serverAuthUsername,
-                                    passwordLabel: accounts
-                                        ? l.serverAdminPassword
-                                        : l.serverAuthPassword,
-                                    initialUsername: before.username,
-                                    initialPassword: before.password,
-                                  ),
-                              animationStyle: context.motionStyle,
-                            );
-                            if (creds == null || !mounted) return;
-                            await save(
-                              before.copyWith(
-                                mode: selected,
-                                username: creds.$1,
-                                password: creds.$2,
-                              ),
-                            );
-                          } else {
-                            await save(before.copyWith(mode: selected));
-                          }
+                        if (selected == null ||
+                            selected == before.mode ||
+                            !context.mounted) {
+                          return;
                         }
+                        var next = before.copyWith(mode: selected);
+                        if (selected != AuthType.none &&
+                            admin &&
+                            (before.username.trim().isEmpty ||
+                                before.password.trim().isEmpty)) {
+                          final creds = await showDialog<(String, String)>(
+                            context: context,
+                            builder: (dialogContext) =>
+                                _SignInCredentialsDialog(
+                                  title: signInModeLabel(
+                                    dialogContext,
+                                    selected,
+                                  ),
+                                  usernameLabel: usernameLabel,
+                                  passwordLabel: passwordLabel,
+                                  initialUsername: before.username,
+                                  initialPassword: before.password,
+                                ),
+                            animationStyle: context.motionStyle,
+                          );
+                          if (creds == null || !mounted) return;
+                          next = next.copyWith(
+                            username: creds.$1,
+                            password: creds.$2,
+                          );
+                        }
+                        await save(next);
                       }
                     : null,
               ),
@@ -342,14 +323,14 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
             if (admin) ...[
               textRow(
                 'serverAuthUsername',
-                accounts ? l.serverAdminUsername : l.serverAuthUsername,
+                usernameLabel,
                 before.username,
                 (value) => before.copyWith(username: value),
                 autofillHints: const [AutofillHints.username],
               ),
               textRow(
                 'serverAuthPassword',
-                accounts ? l.serverAdminPassword : l.serverAuthPassword,
+                passwordLabel,
                 before.password,
                 (value) => before.copyWith(password: value),
                 secret: true,
@@ -465,6 +446,10 @@ class _SignInCredentialsDialogState extends State<_SignInCredentialsDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final usernameLabel =
+        accounts ? l.serverAdminUsername : l.serverAuthUsername;
+    final passwordLabel =
+        accounts ? l.serverAdminPassword : l.serverAuthPassword;
     return AlertDialog(
       title: Text(widget.title),
       content: Column(
