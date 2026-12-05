@@ -160,6 +160,7 @@ Future<void> waitAuthReady(
 /// Recovers an interrupted batch at launch; failures must not block startup.
 Future<void> recoverBulkMigrationsAtLaunch(ProviderContainer container) {
   final current = _captureSession(container);
+  final hooks = _downloadCarryHooks(container, current);
   return container.read(offlineRuntimeStorageProvider.notifier).track(() async {
     if (!current()) return;
     try {
@@ -172,9 +173,8 @@ Future<void> recoverBulkMigrationsAtLaunch(ProviderContainer container) {
         dirtyGate: (id, token) => current()
             ? bulkMigrationDirtyGate(container, id, token)
             : Future.value(false),
-        migrateLocalState: (fromId, toId, opts) => current()
-            ? migrateOfflineLocalState(container, fromId, toId, opts)
-            : Future.value(),
+        migrateLocalState: hooks.migrateLocalState,
+        deleteSourceDownloads: hooks.deleteSourceDownloads,
         onSourceRemoved: (id) async {
           if (current()) container.invalidate(downloadStatusProvider);
         },
@@ -183,8 +183,8 @@ Future<void> recoverBulkMigrationsAtLaunch(ProviderContainer container) {
   });
 }
 
-/// Carries offline downloads and keep-rules; inactive offline storage is a no-op.
-Future<void> migrateOfflineLocalState(
+/// Carries offline downloads and keep-rules; returns false if any of it did not carry over.
+Future<bool> migrateOfflineLocalState(
   ProviderContainer container,
   int fromMangaId,
   int toMangaId,
@@ -192,7 +192,7 @@ Future<void> migrateOfflineLocalState(
 ) {
   final current = _captureSession(container);
   return container.read(offlineRuntimeStorageProvider.notifier).track(() async {
-    if (!current()) return;
+    if (!current()) return false;
     _accountJournal(container);
     final mangaRepo = container.read(mangaBookRepositoryProvider);
     final downloads = container.read(downloadsRepositoryProvider);
@@ -264,33 +264,114 @@ Future<void> migrateOfflineLocalState(
         );
       }
     }
+    var downloadsOk = true;
     if (options.migrateDownloads) {
       try {
-        final source =
-            await mangaRepo.getStoredChapterList(fromMangaId) ?? const [];
-        if (!current()) return;
-        final target = await mangaRepo.getChapterList(toMangaId) ?? const [];
-        if (!current()) return;
-        final pairs = matchChaptersByNumber(
-          source: [
-            for (final c in source)
-              if (c.user.isDownloaded) migrationChapterState(c),
-          ],
-          target: [for (final c in target) migrationChapterState(c)],
-        );
-        if (pairs.isNotEmpty) {
-          await downloads.addChaptersBatchToDownloadQueue([
-            for (final p in pairs) p.toId,
-          ]);
+        final source = await mangaRepo.getStoredChapterList(fromMangaId);
+        if (!current()) return false;
+        final target = await mangaRepo.getChapterList(toMangaId);
+        if (!current()) return false;
+        if (source == null || target == null) {
+          downloadsOk = false;
+        } else {
+          final pairs = matchChaptersByNumber(
+            source: [
+              for (final c in source)
+                if (c.user.isDownloaded) migrationChapterState(c),
+            ],
+            target: [for (final c in target) migrationChapterState(c)],
+          );
+          if (pairs.isNotEmpty) {
+            await downloads.addChaptersBatchToDownloadQueue([
+              for (final p in pairs) p.toId,
+            ]);
+          }
         }
-      } catch (_) {}
+      } catch (_) {
+        downloadsOk = false;
+      }
     }
+    if (!current()) return false;
+    if (options.migrateDownloads &&
+        container.read(offlineActiveProvider) &&
+        service == null) {
+      return false;
+    }
+    try {
+      final result = await service?.migrate(
+        fromMangaId: fromMangaId,
+        toMangaId: toMangaId,
+        options: options,
+      );
+      if (result != null && result.warnings.isNotEmpty) return false;
+    } catch (_) {
+      return false;
+    }
+    return downloadsOk;
+  });
+}
+
+({
+  Future<void> Function(int, int, MigrationOption) migrateLocalState,
+  Future<void> Function(int, MigrationOption) deleteSourceDownloads,
+})
+_downloadCarryHooks(ProviderContainer container, bool Function() current) {
+  final downloadsCarried = <int>{};
+  Future<void> carryLocalState(
+    int fromId,
+    int toId,
+    MigrationOption opts,
+  ) async {
     if (!current()) return;
-    await service?.migrate(
-      fromMangaId: fromMangaId,
-      toMangaId: toMangaId,
-      options: options,
-    );
+    downloadsCarried.remove(fromId);
+    bool ok;
+    try {
+      ok = await migrateOfflineLocalState(container, fromId, toId, opts);
+    } catch (_) {
+      ok = false;
+    }
+    if (ok) {
+      downloadsCarried.add(fromId);
+    }
+  }
+
+  Future<void> dropSourceDownloads(int id, MigrationOption opts) async {
+    if (!current()) return;
+    if (opts.migrateDownloads && !downloadsCarried.contains(id)) return;
+    await deleteSourceDownloads(container, id);
+  }
+
+  return (
+    migrateLocalState: carryLocalState,
+    deleteSourceDownloads: dropSourceDownloads,
+  );
+}
+
+Future<void> deleteSourceDownloads(
+  ProviderContainer container,
+  int fromMangaId,
+) {
+  final current = _captureSession(container);
+  return container.read(offlineRuntimeStorageProvider.notifier).track(() async {
+    if (!current()) return;
+    final mangaRepo = container.read(mangaBookRepositoryProvider);
+    final stored =
+        await mangaRepo.getStoredChapterList(fromMangaId) ?? const [];
+    if (!current()) return;
+    final ids = [
+      for (final c in stored)
+        if (c.user.isDownloaded) c.id,
+    ];
+    if (ids.isNotEmpty) {
+      await mangaRepo.deleteChapters(ids);
+      if (!current()) return;
+      await cascadeServerDeleteToDevice(container.read, ids);
+      if (!current()) return;
+    }
+    if (container.read(offlineActiveProvider)) {
+      final db = container.read(offlineDatabaseProvider);
+      await OfflineMigrationService.clearSourceRetention(db, fromMangaId);
+    }
   });
 }
 
@@ -314,6 +395,7 @@ BulkMigrationRunner buildBulkMigrationRunner({
   Future<void> Function(int fromMangaId)? onSourceRemoved,
 }) {
   final current = _captureSession(container);
+  final hooks = _downloadCarryHooks(container, current);
   final journal = _accountJournal(container);
   final repo = container.read(migrationRepositoryProvider);
   final mangaRepo = container.read(mangaBookRepositoryProvider);
@@ -370,8 +452,7 @@ BulkMigrationRunner buildBulkMigrationRunner({
       container.invalidate(downloadStatusProvider);
       await onSourceRemoved?.call(id);
     },
-    migrateLocalState: (fromId, toId, opts) => current()
-        ? migrateOfflineLocalState(container, fromId, toId, opts)
-        : Future.value(),
+    deleteSourceDownloads: hooks.deleteSourceDownloads,
+    migrateLocalState: hooks.migrateLocalState,
   );
 }

@@ -479,6 +479,18 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       showDragHandle: true,
       builder: (_) => MigrationConfigSheet(
         isSingleEntry: r.entries.length == 1,
+        initialConfig: MigrationRunConfig(
+          migrateChapters: r.options.migrateChapters,
+          migrateCategories: r.options.migrateCategories,
+          migrateTracking: r.options.migrateTracking,
+          migrateReaderSettings: r.options.migrateReaderSettings,
+          migrateOfflineSettings: r.options.migrateOfflineSettings,
+          migrateDownloads: r.options.migrateDownloads,
+          deleteOldDownloads: r.options.deleteOldDownloads,
+          hideUnmatched: hideUnmatched.value,
+          hideWithoutUpdates: hideWithoutUpdates.value,
+          deepSearch: data.deepSearch,
+        ),
         onStart: (config, _) {
           Navigator.of(context).pop();
           hideUnmatched.value = config.hideUnmatched;
@@ -490,6 +502,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
             migrateReaderSettings: config.migrateReaderSettings,
             migrateOfflineSettings: config.migrateOfflineSettings,
             migrateDownloads: config.migrateDownloads,
+            deleteOldDownloads: config.deleteOldDownloads,
           );
         },
       ),

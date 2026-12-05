@@ -36,6 +36,7 @@ abstract class MigrationOption with _$MigrationOption {
     @Default(true) bool migrateReaderSettings,
     @Default(true) bool migrateOfflineSettings,
     @Default(false) bool migrateTracking,
+    @Default(false) bool deleteOldDownloads,
     @Default(true) bool deleteSource,
     // Preserve target tracker records unless overwrite is explicitly selected.
     @Default(false) bool overwriteExistingTracking,

@@ -19,6 +19,7 @@ class MigrationRunConfig {
     required this.migrateReaderSettings,
     required this.migrateOfflineSettings,
     required this.migrateDownloads,
+    required this.deleteOldDownloads,
     required this.hideUnmatched,
     required this.hideWithoutUpdates,
   });
@@ -29,6 +30,7 @@ class MigrationRunConfig {
   final bool migrateReaderSettings;
   final bool migrateOfflineSettings;
   final bool migrateDownloads;
+  final bool deleteOldDownloads;
   final bool hideUnmatched;
   final bool hideWithoutUpdates;
   static const defaults = MigrationRunConfig(
@@ -38,6 +40,7 @@ class MigrationRunConfig {
     migrateReaderSettings: true,
     migrateOfflineSettings: true,
     migrateDownloads: false,
+    deleteOldDownloads: false,
     hideUnmatched: false,
     hideWithoutUpdates: false,
   );
@@ -49,6 +52,7 @@ class MigrationRunConfig {
     migrateReaderSettings: migrateReaderSettings,
     migrateOfflineSettings: migrateOfflineSettings,
     migrateDownloads: migrateDownloads,
+    deleteOldDownloads: deleteOldDownloads,
     deleteSource: deleteSource,
   );
 
@@ -59,6 +63,7 @@ class MigrationRunConfig {
     bool? migrateReaderSettings,
     bool? migrateOfflineSettings,
     bool? migrateDownloads,
+    bool? deleteOldDownloads,
     bool? hideUnmatched,
     bool? hideWithoutUpdates,
   }) => MigrationRunConfig(
@@ -69,6 +74,7 @@ class MigrationRunConfig {
     migrateOfflineSettings:
         migrateOfflineSettings ?? this.migrateOfflineSettings,
     migrateDownloads: migrateDownloads ?? this.migrateDownloads,
+    deleteOldDownloads: deleteOldDownloads ?? this.deleteOldDownloads,
     hideUnmatched: hideUnmatched ?? this.hideUnmatched,
     hideWithoutUpdates: hideWithoutUpdates ?? this.hideWithoutUpdates,
   );
@@ -79,16 +85,18 @@ class MigrationConfigSheet extends HookWidget {
     super.key,
     required this.isSingleEntry,
     required this.onStart,
+    this.initialConfig = MigrationRunConfig.defaults,
   });
 
   final bool isSingleEntry;
+  final MigrationRunConfig initialConfig;
   final void Function(MigrationRunConfig config, String? extraSearchQuery)
   onStart;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final config = useState(MigrationRunConfig.defaults);
+    final config = useState(initialConfig);
     final extraSearch = useTextEditingController();
 
     return SafeArea(
@@ -220,6 +228,12 @@ class MigrationConfigOptions extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
+          CompactSwitchListTile(
+            title: Text(l10n.migrationDeleteOldDownloads),
+            value: config.deleteOldDownloads,
+            onChanged: (v) =>
+                onChanged(config.copyWith(deleteOldDownloads: v)),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: TextField(

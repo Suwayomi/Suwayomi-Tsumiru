@@ -60,6 +60,19 @@ class OfflineMigrationService {
   /// Reconciles the target, refetching pinned chapters whose bytes could not be moved.
   final Future<void> Function(int toMangaId) reconcileTarget;
 
+  /// Drops the source keep-rule and pins so reconciliation cannot re-queue a removed series.
+  static Future<void> clearSourceRetention(
+    OfflineDatabase db,
+    int fromMangaId,
+  ) async {
+    await db.setKeepRule(
+      fromMangaId,
+      OfflineKeepRule.off,
+      (await db.mangaById(fromMangaId))?.keepUnreadCount ?? 3,
+    );
+    await db.unpinChaptersForManga(fromMangaId);
+  }
+
   Future<OfflineMigrationResult> migrate({
     required int fromMangaId,
     required int toMangaId,
@@ -78,7 +91,11 @@ class OfflineMigrationService {
         warnings: ['Could not read the target for offline migration.'],
       );
     }
-    final targetChapters = await fetchChapters(toMangaId) ?? const [];
+    final fetchedTargetChapters = await fetchChapters(toMangaId);
+    if (options.migrateDownloads && fetchedTargetChapters == null) {
+      warnings.add('Could not read chapters for offline migration.');
+    }
+    final targetChapters = fetchedTargetChapters ?? const [];
     await sync.syncManga(targetManga, fetchedAtGen: fetchGen);
     await sync.syncChapters(targetChapters);
 
@@ -113,12 +130,7 @@ class OfflineMigrationService {
 
     // Migrate clears source rules and pins for eviction; Copy retains them.
     if (options.deleteSource) {
-      await db.setKeepRule(
-        fromMangaId,
-        OfflineKeepRule.off,
-        (await db.mangaById(fromMangaId))?.keepUnreadCount ?? 3,
-      );
-      await db.unpinChaptersForManga(fromMangaId);
+      await clearSourceRetention(db, fromMangaId);
     }
 
     return OfflineMigrationResult(
@@ -140,7 +152,11 @@ class OfflineMigrationService {
     if (sourceDownloaded.isEmpty) return (moved: 0, refetched: 0, unmatched: 0);
 
     // Offline rows lack chapter numbers, so match downloads through server DTOs.
-    final sourceChapters = await fetchChapters(fromMangaId) ?? const [];
+    final fetchedSourceChapters = await fetchChapters(fromMangaId);
+    if (fetchedSourceChapters == null) {
+      warnings.add('Could not read chapters for offline migration.');
+    }
+    final sourceChapters = fetchedSourceChapters ?? const [];
     final downloadedIds = {for (final c in sourceDownloaded) c.id};
     final sourceStates = [
       for (final c in sourceChapters)

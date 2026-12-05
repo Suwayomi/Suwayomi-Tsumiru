@@ -2556,6 +2556,7 @@
   "migrateChapters": "Migrate chapters",
   "migrateCategories": "Migrate categories",
   "migrateDownloads": "Migrate downloads",
+  "migrationDeleteOldDownloads": "Delete downloads of current entry after migration",
   "migrateTracking": "Migrate tracking",
   "migrateReaderSettings": "Reader settings",
   "migrateOfflineSettings": "Keep-offline rule",
