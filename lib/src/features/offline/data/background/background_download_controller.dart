@@ -830,7 +830,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> replayOnResume() async {
     _allowRecovery();
     _retrySooner();
-    await _replay();
+    // Within one process only the worker changes chapter files behind our
+    // back, and only for logged or pending chapters; a launch checks them all.
+    await _replay(scoped: true);
     await ensureServiceRunning();
   }
 
@@ -854,16 +856,16 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await ensureServiceRunning();
   }
 
-  /// [afterRun] limits the disk check to the run's own chapters: the logged
+  /// [scoped] limits the disk check to the worker's own chapters: the logged
   /// ones, and the ones still queued or downloading.
-  Future<void> _replay({bool Function()? isCurrent, bool afterRun = false}) =>
+  Future<void> _replay({bool Function()? isCurrent, bool scoped = false}) =>
       withOwnership(() async {
         if (isCurrent?.call() == false) return;
         await replayCompletionLog(
           db: _db,
           store: _store,
           log: _log,
-          runChapters: afterRun
+          runChapters: scoped
               ? {for (final chapter in await _pendingChapters()) chapter.id}
               : null,
           onTimeout: () => _recordTimeout(blockRetry: false),
@@ -1282,7 +1284,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> _onServiceStopped({bool Function()? isCurrent}) async {
     if (isCurrent?.call() == false) return;
     // Final log replay into drift.
-    await _replay(isCurrent: isCurrent, afterRun: true);
+    await _replay(isCurrent: isCurrent, scoped: true);
     if (isCurrent?.call() == false) return;
     final sessionCurrent = _ref
         .read(authCredentialsStoreProvider.notifier)
