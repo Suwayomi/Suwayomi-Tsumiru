@@ -298,24 +298,29 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                         );
                         if (selected != null &&
                             selected != before.mode &&
-                            mounted) {
+                            context.mounted) {
                           if (selected != AuthType.none &&
                               admin &&
                               (before.username.trim().isEmpty ||
                                   before.password.trim().isEmpty)) {
+                            final modeTitle = signInModeLabel(
+                              context,
+                              selected,
+                            );
                             final creds = await showDialog<(String, String)>(
                               context: context,
-                              builder: (dialogContext) => _SignInCredentialsDialog(
-                                title: signInModeLabel(context, selected),
-                                usernameLabel: accounts
-                                    ? l.serverAdminUsername
-                                    : l.serverAuthUsername,
-                                passwordLabel: accounts
-                                    ? l.serverAdminPassword
-                                    : l.serverAuthPassword,
-                                initialUsername: before.username,
-                                initialPassword: before.password,
-                              ),
+                              builder: (dialogContext) =>
+                                  _SignInCredentialsDialog(
+                                    title: modeTitle,
+                                    usernameLabel: accounts
+                                        ? l.serverAdminUsername
+                                        : l.serverAuthUsername,
+                                    passwordLabel: accounts
+                                        ? l.serverAdminPassword
+                                        : l.serverAuthPassword,
+                                    initialUsername: before.username,
+                                    initialPassword: before.password,
+                                  ),
                               animationStyle: context.motionStyle,
                             );
                             if (creds == null || !mounted) return;
