@@ -173,4 +173,37 @@ void main() {
       _Fixture.address,
     );
   });
+
+  test('a launch hold lasts until the server is verified', () async {
+    final controls = CatchupStateStore(fixture.preferences);
+    await controls.setIdentityAuthorized(true);
+    final epoch = controls.identityEpoch;
+    await controls.setLaunchHold(true);
+    // Holding new work leaves running work current.
+    expect(controls.identityAuthorized, isTrue);
+    expect(controls.identityEpoch, epoch);
+
+    expect(
+      await fixture.container.read(verifiedServerInstanceIdProvider.future),
+      'catalog-A',
+    );
+    expect(controls.launchHold, isFalse);
+    expect(controls.identityEpoch, epoch);
+  });
+
+  test('a failed verification keeps the hold and revokes', () async {
+    final controls = CatchupStateStore(fixture.preferences);
+    await controls.setIdentityAuthorized(true);
+    final epoch = controls.identityEpoch;
+    await controls.setLaunchHold(true);
+    fixture.repository.resolveIdentity = () async => 'catalog-B';
+
+    await expectLater(
+      fixture.container.read(verifiedServerInstanceIdProvider.future),
+      throwsStateError,
+    );
+    expect(controls.launchHold, isTrue);
+    expect(controls.identityAuthorized, isFalse);
+    expect(controls.identityEpoch, epoch + 1);
+  });
 }

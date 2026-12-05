@@ -250,6 +250,66 @@ Future<bool> accountStorageCleared({
   return true;
 }
 
+/// Whether [instanceId]'s storage is already set up, so opening it would
+/// only read: its own folder is complete, vetted at the current version and
+/// owned by [accountOwner], and no legacy root catalogue waits to move in.
+/// It reads files and writes none, so it runs without the download lock;
+/// any other state, or any error, takes the locked path that migrates.
+Future<bool> accountStorageSettled({
+  required String offlineRoot,
+  required String instanceId,
+  required String? legacyInstanceId,
+  required String? accountOwner,
+}) async {
+  try {
+    // An account living at the root has its markers rewritten on open.
+    if (await rootAccountStorageId(offlineRoot) == instanceId) return false;
+    if (!await accountStorageComplete(
+      offlineRoot: offlineRoot,
+      instanceId: instanceId,
+    )) {
+      return false;
+    }
+    final target = accountStoragePath(offlineRoot, instanceId);
+    final cleared = await accountStorageCleared(
+      offlineRoot: offlineRoot,
+      instanceId: instanceId,
+    );
+    if (legacyInstanceId == instanceId &&
+        !cleared &&
+        await FileSystemEntity.type(
+              p.join(offlineRoot, 'catalog.sqlite'),
+              followLinks: false,
+            ) !=
+            FileSystemEntityType.notFound) {
+      return false;
+    }
+    if (accountOwner != null) {
+      final owner = File(p.join(target, '.account-owner'));
+      if (await FileSystemEntity.type(owner.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await owner.readAsString() != accountOwner) {
+        return false;
+      }
+    }
+    final vetted = File(p.join(target, storageVettedMarker));
+    if (await FileSystemEntity.type(vetted.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        await vetted.readAsString() != _storageVetVersion) {
+      return false;
+    }
+    // With a current marker this only checks the catalogue's file types.
+    await vetOfflineStorage(
+      path: target,
+      offlineRoot: offlineRoot,
+      writeMarker: false,
+    );
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 // The caller must close the catalogue and hold exclusive worker ownership.
 Future<String> prepareAccountStorage({
   required String offlineRoot,
