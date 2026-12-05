@@ -13,9 +13,11 @@ import '../../../../../../../widgets/popup_widgets/pop_button.dart';
 class BackupMissingDialog extends StatelessWidget {
   const BackupMissingDialog({
     super.key,
-    required this.backupMissing,
+    required this.missingSources,
+    required this.missingTrackers,
   });
-  final Set<String> backupMissing;
+  final Set<String> missingSources;
+  final Set<String> missingTrackers;
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -23,14 +25,26 @@ class BackupMissingDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (backupMissing.isNotBlank) ...[
+            if (missingSources.isNotBlank) ...[
               Text(
                 context.l10n.missingExtension,
                 style: context.textTheme.titleMedium,
               ),
-              ...backupMissing.map(
+              ...missingSources.map(
                 (e) => ListTile(
                   leading: const Icon(FluentIcons.puzzle_piece_24_regular),
+                  title: Text(e),
+                ),
+              ),
+            ],
+            if (missingTrackers.isNotBlank) ...[
+              Text(
+                context.l10n.missingTrackers,
+                style: context.textTheme.titleMedium,
+              ),
+              ...missingTrackers.map(
+                (e) => ListTile(
+                  leading: const Icon(FluentIcons.person_accounts_24_regular),
                   title: Text(e),
                 ),
               ),

@@ -106,12 +106,16 @@ class BackupAndRestoreSection extends HookConsumerWidget {
 
     String? backupId;
     bool restoreBackup = true;
-    if (validateResult.value.isNotBlank) {
+    final missing = validateResult.value;
+    if (missing != null &&
+        (missing.sources.isNotBlank || missing.trackers.isNotBlank)) {
       if (!context.mounted) return null;
       restoreBackup = (await showDialog<bool>(
         context: context,
-        builder: (context) =>
-            BackupMissingDialog(backupMissing: validateResult.value!),
+        builder: (context) => BackupMissingDialog(
+          missingSources: missing.sources,
+          missingTrackers: missing.trackers,
+        ),
         animationStyle: context.motionStyle,
       )).ifNull();
     }
