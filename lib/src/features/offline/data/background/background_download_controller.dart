@@ -663,7 +663,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     );
     final specMs = watch.elapsedMilliseconds;
     await _ref.read(notificationsControllerProvider).sync();
-    recordDiagnostic(
+    recordDetail(
       '[${DateTime.now().toIso8601String()}] offline-publish: spec=$spec '
       'specMs=$specMs syncMs=${watch.elapsedMilliseconds - specMs}\n',
     );
