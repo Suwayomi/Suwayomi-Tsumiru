@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../../utils/crash/diagnostics.dart';
 import 'account_storage_migration_io.dart';
 import 'account_storage_paths.dart';
 import 'account_storage_recovery.dart';
@@ -128,10 +129,21 @@ openOfflineStorage({
     }
     await Directory(baseDir).create(recursive: true);
     final paths = OfflinePaths(baseDir);
+    // An unclaimed root catalogue may later be copied into account storage,
+    // which expects a single file; every other catalogue stays where it is.
+    final wal =
+        !p.equals(baseDir, root) || await rootAccountStorageId(root) != null;
     final db = OfflineDatabase(
       NativeDatabase.createInBackground(
         File(p.join(baseDir, 'catalog.sqlite')),
+        setup: wal ? _writeAheadCatalogue : _rollbackCatalogue,
+        readPool: wal ? catalogueReaders : 0,
       ),
+    );
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] offline-db: open '
+      'journal=${wal ? 'wal' : 'delete'} '
+      'readers=${wal ? catalogueReaders : 0}\n',
     );
     return (db: db, paths: paths, store: IoOfflinePageStore(paths));
   } finally {
@@ -149,4 +161,22 @@ Future<bool> accountStorageWasCleared(OfflinePaths paths) async {
       : p.basename(paths.baseDir);
   return id != null &&
       await accountStorageCleared(offlineRoot: root, instanceId: id);
+}
+
+/// Reader isolates beside the writer. Write-ahead logging lets them read the
+/// last commit while a write runs, instead of queueing behind it on one
+/// connection. Selects inside a transaction still use the writer.
+const catalogueReaders = 2;
+
+// Runs in every connection's isolate, so it must stay top-level.
+void _writeAheadCatalogue(Database database) {
+  // Readers can briefly wait on a checkpoint or crash recovery of the log.
+  database.execute('PRAGMA busy_timeout = 5000');
+  final mode = database.select('PRAGMA journal_mode').single.values.single;
+  if (mode != 'wal') database.execute('PRAGMA journal_mode = WAL');
+}
+
+void _rollbackCatalogue(Database database) {
+  final mode = database.select('PRAGMA journal_mode').single.values.single;
+  if (mode == 'wal') database.execute('PRAGMA journal_mode = DELETE');
 }
