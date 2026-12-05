@@ -48,25 +48,28 @@ void main() {
 
   Future<String?> titleOf(int id) async => (await db.mangaById(id))?.title;
 
-  // Marks the row so a later write is visible.
-  Future<void> touch(int id) =>
-      db.upsertMangaMetadata(id: id, title: 'local', updatedAt: DateTime(2026));
+  // Marks the row behind every writer's back, so only a mirror write shows.
+  Future<void> touch(int id) => db.customStatement(
+    "UPDATE offline_mangas SET title = 'local' WHERE id = ?",
+    [id],
+  );
 
-  test('ages the server computes per request do not count as a change',
-      () async {
-    final sync = OfflineSync(db);
-    await sync.syncManga(_manga(1, age: '1000'), fetchedAtGen: 0);
-    await touch(1);
+  test(
+    'ages the server computes per request do not count as a change',
+    () async {
+      final sync = OfflineSync(db);
+      await sync.syncManga(_manga(1, age: '1000'), fetchedAtGen: 0);
+      await touch(1);
 
-    expect(
-      await sync.syncManga(_manga(1, age: '61000'), fetchedAtGen: 0),
-      isFalse,
-    );
-    expect(await titleOf(1), 'local');
-  });
+      expect(
+        await sync.syncManga(_manga(1, age: '61000'), fetchedAtGen: 0),
+        isFalse,
+      );
+      expect(await titleOf(1), 'local');
+    },
+  );
 
-  test('the same aggregate at the same generation is not written again',
-      () async {
+  test('the same values are not written again', () async {
     final sync = OfflineSync(db);
     expect(await sync.syncManga(_manga(1), fetchedAtGen: 0), isTrue);
     await touch(1);
@@ -79,6 +82,25 @@ void main() {
       isTrue,
     );
     expect(await titleOf(1), 'Renamed');
+  });
+
+  test('the memory survives a restart, and follows the catalogue', () async {
+    await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 3);
+    await touch(1);
+
+    // A new process starts its generations over and has new sync instances.
+    expect(
+      await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0),
+      isFalse,
+    );
+    expect(await titleOf(1), 'local');
+
+    final other = testOfflineDatabase();
+    addTearDown(other.close);
+    expect(
+      await OfflineSync(other).syncManga(_manga(1), fetchedAtGen: 0),
+      isTrue,
+    );
   });
 
   // Acknowledges a read state of a new chapter of [mangaId]; advances the generation.
@@ -99,8 +121,7 @@ void main() {
     await db.clearReadStateDirtyIfUnchanged(chapterId, isRead: true);
   }
 
-  test('a newer generation without acknowledgements of the series is skipped',
-      () async {
+  test('an acknowledgement of another series is not a change', () async {
     final sync = OfflineSync(db);
     await sync.syncManga(_manga(1), fetchedAtGen: 0);
     await acknowledgeRead(10, 2);
@@ -127,37 +148,64 @@ void main() {
     );
   });
 
-  test('an older generation is written', () async {
-    final sync = OfflineSync(db);
-    await sync.syncManga(_manga(1), fetchedAtGen: 1);
-    await touch(1);
-
-    expect(await sync.syncManga(_manga(1), fetchedAtGen: 0), isTrue);
-    expect(await titleOf(1), 'Server title');
-  });
-
   test('a cleared catalog is mirrored again', () async {
     final sync = OfflineSync(db);
     await sync.syncManga(_manga(1), fetchedAtGen: 0);
     await db.delete(db.offlineMangas).go();
 
-    await sync.forgetMissingMirrors();
     expect(await sync.syncManga(_manga(1), fetchedAtGen: 0), isTrue);
     expect(await titleOf(1), 'Server title');
   });
 
-  test('the memory follows the catalogue, not the sync instance', () async {
-    await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0);
-    expect(
-      await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0),
-      isFalse,
-      reason: 'providers recreate sync instances between refetches',
-    );
+  group('another write to the series is mirrored over', () {
+    late OfflineSync sync;
+    setUp(() async {
+      sync = OfflineSync(db);
+      await sync.syncManga(_manga(1), fetchedAtGen: 0);
+    });
 
-    final other = testOfflineDatabase();
-    addTearDown(other.close);
+    Future<void> expectWrittenAgain() async {
+      await touch(1);
+      expect(await sync.syncManga(_manga(1), fetchedAtGen: 0), isTrue);
+      expect(await titleOf(1), 'Server title');
+    }
+
+    test('a local meta edit', () async {
+      await db.updateMangaMetaValue(mangaId: 1, key: 'k', value: 'v');
+      await expectWrittenAgain();
+    });
+
+    test('a removal from the library', () async {
+      await db.markNotInLibrary({});
+      await expectWrittenAgain();
+    });
+
+    test('a restored library timestamp', () async {
+      await db.markNotInLibrary({});
+      await sync.syncManga(_manga(1), fetchedAtGen: 0);
+      await db.customStatement(
+        'UPDATE offline_mangas SET in_library_at = ? WHERE id = 1',
+        [kLibraryRemovedSentinel],
+      );
+      await db.restoreLibraryTimestamps({1: '1699000000000'});
+      await expectWrittenAgain();
+    });
+  });
+
+  test('a library run reads the catalogue once and decides the same', () async {
+    final sync = OfflineSync(db);
+    await sync.syncManga(_manga(1), fetchedAtGen: 0);
+    await acknowledgeRead(20, 2);
+    await touch(1);
+
+    final known = await sync.mirrorState();
+    expect(known.unaligned, {2});
     expect(
-      await OfflineSync(other).syncManga(_manga(1), fetchedAtGen: 0),
+      await sync.syncManga(_manga(1), fetchedAtGen: 1, known: known),
+      isFalse,
+    );
+    expect(
+      await sync.syncManga(_manga(2), fetchedAtGen: 1, known: known),
       isTrue,
     );
   });

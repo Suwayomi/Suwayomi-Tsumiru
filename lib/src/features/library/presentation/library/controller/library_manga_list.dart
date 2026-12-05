@@ -14,6 +14,7 @@ import '../../../../../features/offline/data/offline_cover_warmer.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
 import '../../../../../features/offline/data/offline_runtime_storage.dart';
+import '../../../../../features/offline/data/offline_sync.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../utils/crash/diagnostics.dart';
 import '../../../../../utils/crash/redact_tokens.dart';
@@ -60,10 +61,15 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     var skipped = 0;
     // Covers warm after the mirror within the same run; time the mirror alone.
     int? mirrorMs;
-    Future<void>? forgetting;
+    // Read once the previous run has finished writing, before the first series.
+    Future<MirrorState>? state;
     Future<void> mirrorManga(MangaDto manga) async {
-      await (forgetting ??= mirror!.forgetMissingMirrors());
-      if (await mirror!.syncManga(manga, fetchedAtGen: fetchGen)) {
+      final known = await (state ??= mirror!.mirrorState());
+      if (await mirror!.syncManga(
+        manga,
+        fetchedAtGen: fetchGen,
+        known: known,
+      )) {
         written++;
       } else {
         skipped++;
