@@ -1,4 +1,5 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,50 +27,71 @@ class CreateAccountDialog extends HookConsumerWidget {
     final permissions = useState<Set<Enum$UserPermission>?>(null);
     return AccountAdminForm(
       title: context.l10n.accountCreateUser,
-      onSubmit: () => ref
-          .read(accountRepositoryProvider)
-          .register(
-            capability?.user == true && permissions.value != null
-                ? Input$RegisterInput(
-                    username: username.text.trim(),
-                    password: password.text,
-                    userPermissions: permissions.value!.toList(),
-                  )
-                : Input$RegisterInput(
-                    username: username.text.trim(),
-                    password: password.text,
-                  ),
-          ),
+      onSubmit: () async {
+        await ref
+            .read(accountRepositoryProvider)
+            .register(
+              capability?.user == true && permissions.value != null
+                  ? Input$RegisterInput(
+                      username: username.text.trim(),
+                      password: password.text,
+                      userPermissions: permissions.value!.toList(),
+                    )
+                  : Input$RegisterInput(
+                      username: username.text.trim(),
+                      password: password.text,
+                    ),
+            );
+        if (context.mounted) TextInput.finishAutofillContext();
+      },
       children: [
-        TextFormField(
-          controller: username,
-          autocorrect: false,
-          decoration: InputDecoration(labelText: context.l10n.userName),
-          validator: (value) => value == null || value.trim().isEmpty
-              ? context.l10n.errorUserName
-              : null,
-        ),
-        TextFormField(
-          controller: password,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(labelText: context.l10n.password),
-          validator: (value) => value == null || value.isEmpty
-              ? context.l10n.errorPassword
-              : null,
-        ),
-        TextFormField(
-          controller: confirmation,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: context.l10n.accountConfirmPassword,
+        AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: username,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [
+                  AutofillHints.username,
+                  AutofillHints.newUsername,
+                ],
+                decoration: InputDecoration(labelText: context.l10n.userName),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? context.l10n.errorUserName
+                    : null,
+              ),
+              TextFormField(
+                controller: password,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(labelText: context.l10n.password),
+                validator: (value) => value == null || value.isEmpty
+                    ? context.l10n.errorPassword
+                    : null,
+              ),
+              TextFormField(
+                controller: confirmation,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: context.l10n.accountConfirmPassword,
+                ),
+                validator: (value) => value != password.text
+                    ? context.l10n.accountPasswordsDoNotMatch
+                    : null,
+              ),
+            ],
           ),
-          validator: (value) => value != password.text
-              ? context.l10n.accountPasswordsDoNotMatch
-              : null,
         ),
         if (capability?.user == true)
           AccountPermissionPicker(

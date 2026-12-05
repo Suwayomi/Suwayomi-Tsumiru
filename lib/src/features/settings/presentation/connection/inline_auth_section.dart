@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -228,6 +229,9 @@ class InlineAuthSection extends HookConsumerWidget {
           serverBaseUrl: resolvedBaseUrl(),
           username: username.text.trim(),
           password: password.text,
+          onAuthenticated: () {
+            if (context.mounted) TextInput.finishAutofillContext();
+          },
         );
         if (!context.mounted) return;
         password.clear();
@@ -292,7 +296,9 @@ class InlineAuthSection extends HookConsumerWidget {
       return null;
     }, [authType]);
 
-    if (accountMode && signedIn) return const SizedBox.shrink();
+    final showSignedIn = signedIn && !busy.value;
+
+    if (accountMode && showSignedIn) return const SizedBox.shrink();
 
     Padding pad(Widget child) =>
         Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), child: child);
@@ -306,7 +312,7 @@ class InlineAuthSection extends HookConsumerWidget {
           const ConnectionAuthWebHint(),
         ],
         if (authType != AuthType.none) ...[
-          if (signedIn) ...[
+          if (showSignedIn) ...[
             ListTile(
               title: Text(context.l10n.connectionAuthSignedIn),
               subtitle: (storedUsername != null && storedUsername.isNotBlank)
@@ -330,28 +336,48 @@ class InlineAuthSection extends HookConsumerWidget {
                   ),
                 ),
               ),
-            pad(
-              TextField(
-                controller: username,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: context.l10n.userName,
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(FluentIcons.person_24_regular),
+            AbsorbPointer(
+              key: const ValueKey('inline_auth_fields'),
+              absorbing: busy.value,
+              child: AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    pad(
+                      TextField(
+                        controller: username,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.username],
+                        decoration: InputDecoration(
+                          labelText: context.l10n.userName,
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(FluentIcons.person_24_regular),
+                        ),
+                      ),
+                    ),
+                    pad(
+                      TextField(
+                        controller: password,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.password],
+                        decoration: InputDecoration(
+                          labelText: context.l10n.password,
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(
+                            FluentIcons.lock_closed_24_regular,
+                          ),
+                        ),
+                        onSubmitted: (_) => signIn(),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-            pad(
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: context.l10n.password,
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(FluentIcons.lock_closed_24_regular),
-                ),
-                onSubmitted: (_) => signIn(),
               ),
             ),
             if (showAccountCodes)

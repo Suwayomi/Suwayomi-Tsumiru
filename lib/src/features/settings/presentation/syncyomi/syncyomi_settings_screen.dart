@@ -188,6 +188,7 @@ class _SyncYomiFields extends ConsumerWidget {
               hintText: l10n.syncYomiApiKey,
               value: settings.apiKey,
               canObscure: true,
+              autofillHints: const [AutofillHints.password],
               onChanged: repository.updateApiKey,
             ),
           ),

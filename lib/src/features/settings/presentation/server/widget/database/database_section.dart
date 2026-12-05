@@ -144,6 +144,7 @@ class DatabaseSection extends ConsumerWidget {
                   title: context.l10n.databaseUsername,
                   subtitle: data.databaseUsername,
                   type: SettingsPropType.textField(
+                    autofillHints: const [AutofillHints.username],
                     hintText: context.l10n.enterProp(
                       context.l10n.databaseUsername,
                     ),
@@ -171,6 +172,7 @@ class DatabaseSection extends ConsumerWidget {
                   title: context.l10n.databasePassword,
                   type: SettingsPropType.textField(
                     canObscure: true,
+                    autofillHints: const [AutofillHints.password],
                     hintText: context.l10n.enterProp(
                       context.l10n.databasePassword,
                     ),

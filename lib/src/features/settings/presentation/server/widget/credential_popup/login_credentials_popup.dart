@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -192,6 +193,9 @@ class LoginCredentialsPopup extends HookConsumerWidget {
                 serverBaseUrl: resolvedUrl,
                 username: username.text,
                 password: password.text,
+          onAuthenticated: () {
+            if (context.mounted) TextInput.finishAutofillContext();
+          },
         );
         if (context.mounted) Navigator.pop(context);
       } catch (e) {
@@ -241,31 +245,46 @@ class LoginCredentialsPopup extends HookConsumerWidget {
                         testResult.value = null;
                       },
               ),
-            if (authType != AuthType.none) ...[
-            TextFormField(
-              controller: username,
-              validator: (v) => v.isBlank ? context.l10n.errorUserName : null,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                hintText: context.l10n.userName,
-                border: const OutlineInputBorder(),
+            if (authType != AuthType.none)
+              AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: username,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      autofillHints: const [AutofillHints.username],
+                      validator: (v) =>
+                          v.isBlank ? context.l10n.errorUserName : null,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        hintText: context.l10n.userName,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const Gap(4),
+                    TextFormField(
+                      controller: password,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      autofillHints: const [AutofillHints.password],
+                      validator: (v) =>
+                          v.isBlank ? context.l10n.errorPassword : null,
+                      obscureText: true,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) {
+                        if (!testing.value) doSave();
+                      },
+                      decoration: InputDecoration(
+                        hintText: context.l10n.password,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Gap(4),
-            TextFormField(
-              controller: password,
-              validator: (v) => v.isBlank ? context.l10n.errorPassword : null,
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) {
-                if (!testing.value) doSave();
-              },
-              decoration: InputDecoration(
-                hintText: context.l10n.password,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            ],
             const Gap(12),
             Text(
               context.l10n.authReverseProxyHelp,

@@ -258,18 +258,50 @@ void main() {
           );
           expect(active.read(currentServerAddressProvider), originalAddress);
           expect(sp.getString('onboarding.pendingProbe'), '');
+          bool savedAutofill() => tester.testTextInput.log.any(
+            (call) =>
+                call.method == 'TextInput.finishAutofillContext' &&
+                call.arguments == true,
+          );
           if (needsLogin) {
             expect(find.text('This server needs a login'), findsOneWidget);
-            await tester.enterText(
-              find.widgetWithText(TextField, 'Username'),
-              'reader',
+            final userField = find.widgetWithText(TextField, 'Username');
+            final passField = find.widgetWithText(TextField, 'Password');
+            expect(
+              find.ancestor(of: field, matching: find.byType(AutofillGroup)),
+              findsNothing,
             );
-            await tester.enterText(
-              find.widgetWithText(TextField, 'Password'),
-              'Password',
+            final userGroup = find.ancestor(
+              of: userField,
+              matching: find.byType(AutofillGroup),
             );
+            final passGroup = find.ancestor(
+              of: passField,
+              matching: find.byType(AutofillGroup),
+            );
+            expect(userGroup, findsOneWidget);
+            expect(passGroup, findsOneWidget);
+            expect(tester.element(userGroup), same(tester.element(passGroup)));
+            expect(
+              tester.widget<TextField>(userField).autofillHints,
+              contains(AutofillHints.username),
+            );
+            expect(
+              tester.widget<TextField>(passField).autofillHints,
+              contains(AutofillHints.password),
+            );
+            await tester.enterText(userField, 'reader');
+            await tester.enterText(passField, 'Password');
+            tester.testTextInput.log.clear();
             await tester.tap(find.text('Sign in'));
             await tester.pumpAndSettle();
+            expect(savedAutofill(), isFalse);
+            expect(
+              tester.testTextInput.log.where(
+                (call) => call.method == 'TextInput.finishAutofillContext',
+              ),
+              isEmpty,
+            );
             expect(loginCalls, 1);
             expect(restarts, 0);
             expect(active.read(currentServerAddressProvider), originalAddress);
@@ -301,12 +333,16 @@ void main() {
               find.widgetWithText(TextField, 'Password'),
               'password',
             );
+            tester.testTextInput.log.clear();
             await tester.tap(find.text('Sign in'));
           } else {
             expect(find.textContaining('Connected'), findsOneWidget);
             await tester.tap(find.text('Next'));
           }
           await tester.pumpAndSettle();
+          if (needsLogin) {
+            expect(savedAutofill(), isTrue);
+          }
           expect(restarts, 1);
           expect(
             active.read(serverExternalUrlProvider),
