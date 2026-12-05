@@ -49,6 +49,7 @@ import 'controller/library_grouping.dart';
 import 'controller/library_manga_list.dart';
 import 'widgets/category_tab_strip.dart';
 import 'widgets/desktop_library_toolbar.dart';
+import 'widgets/library_cover_size_slider.dart';
 import 'widgets/library_manga_grid_view.dart';
 import 'widgets/library_manga_organizer.dart';
 import 'widgets/library_random_entry.dart';
@@ -99,6 +100,40 @@ Widget _libraryPageLayout(Widget? tabStrip, Widget child) =>
           : DesktopPageLayout.header,
       child: child,
     );
+
+Widget? _desktopLibraryStrip(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool showTabs,
+  List<CategoryDto>? categories,
+  List<GroupedTab>? groupedTabs,
+}) {
+  final showSlider = showLibraryCoverSizeSlider(context, ref);
+  if (!showTabs && !showSlider) return null;
+  final trailing = showSlider ? const LibraryCoverSizeSlider() : null;
+  final trailingWidth = showSlider ? kLibraryCoverSizeSliderWidth : 0.0;
+  final Widget strip;
+  if (!showTabs) {
+    strip = CategoryTabStrip(
+      tabs: const [],
+      trailing: trailing,
+      trailingWidth: trailingWidth,
+    );
+  } else if (categories != null) {
+    strip = DefaultCategoryTabStrip(
+      categories: categories,
+      trailing: trailing,
+      trailingWidth: trailingWidth,
+    );
+  } else {
+    strip = GroupedCategoryTabStrip(
+      groupedTabs: groupedTabs!,
+      trailing: trailing,
+      trailingWidth: trailingWidth,
+    );
+  }
+  return DesktopPageHeader(child: strip);
+}
 
 bool _showTabBar(LibraryGroupStyle style, bool categoryTabsOn) =>
     style == LibraryGroupStyle.tabs && categoryTabsOn;
@@ -516,12 +551,12 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       showDuplicatesButton: true,
                     ),
                   ];
-                  final tabStrip =
-                      showTabBar && data.length.isGreaterThan(1)
-                          ? DesktopPageHeader(
-                              child: DefaultCategoryTabStrip(categories: data),
-                            )
-                          : null;
+                  final tabStrip = _desktopLibraryStrip(
+                    bodyContext,
+                    ref,
+                    showTabs: showTabBar && data.length.isGreaterThan(1),
+                    categories: data,
+                  );
                   final slot = TopBarSlot(
                     content: DesktopLibraryToolbar(
                       onOpenOrganizer: () => _openLibraryOrganizer(bodyContext),
@@ -708,11 +743,12 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     showDuplicatesButton: true,
                   ),
                 ];
-                final tabStrip = showTabs
-                    ? DesktopPageHeader(
-                        child: DefaultCategoryTabStrip(categories: data),
-                      )
-                    : null;
+                final tabStrip = _desktopLibraryStrip(
+                  bodyContext,
+                  ref,
+                  showTabs: showTabs,
+                  categories: data,
+                );
                 final slot = TopBarSlot(
                   content: DesktopLibraryToolbar(
                     onOpenOrganizer: () => _openLibraryOrganizer(bodyContext),
@@ -744,7 +780,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                           SliverPersistentHeader(
                             pinned: true,
                             delegate: _SliverFixedHeaderDelegate(
-                              height: showTabs ? 64 + 44 : 64,
+                              height: tabStrip != null ? 64 + 44 : 64,
                         child: _desktopLibraryHeader(
                           onOpenOrganizer: () =>
                               _openLibraryOrganizer(bodyContext),
@@ -1049,11 +1085,12 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     onSynced: () => _refreshLibraryAfterSync(ref),
                   ),
                 ];
-                final tabStrip = showTabBar && tabs.length > 1
-                    ? DesktopPageHeader(
-                        child: GroupedCategoryTabStrip(groupedTabs: tabs),
-                      )
-                    : null;
+                final tabStrip = _desktopLibraryStrip(
+                  bodyContext,
+                  ref,
+                  showTabs: showTabBar && tabs.length > 1,
+                  groupedTabs: tabs,
+                );
                 final slot = TopBarSlot(
                   content: DesktopLibraryToolbar(
                     onOpenOrganizer: () => _openLibraryOrganizer(bodyContext),
@@ -1215,11 +1252,12 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                     onSynced: () => _refreshLibraryAfterSync(ref),
                   ),
                 ];
-                final tabStrip = showTabBar && tabs.length > 1
-                    ? DesktopPageHeader(
-                        child: GroupedCategoryTabStrip(groupedTabs: tabs),
-                      )
-                    : null;
+                final tabStrip = _desktopLibraryStrip(
+                  bodyContext,
+                  ref,
+                  showTabs: showTabBar && tabs.length > 1,
+                  groupedTabs: tabs,
+                );
                 final slot = TopBarSlot(
                   content: DesktopLibraryToolbar(
                     onOpenOrganizer: () => _openLibraryOrganizer(bodyContext),
@@ -1251,9 +1289,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                           SliverPersistentHeader(
                             pinned: true,
                             delegate: _SliverFixedHeaderDelegate(
-                              height: showTabBar && tabs.length > 1
-                                  ? 64 + 44
-                                  : 64,
+                              height: tabStrip != null ? 64 + 44 : 64,
                         child: _desktopLibraryHeader(
                           onOpenOrganizer: () =>
                               _openLibraryOrganizer(bodyContext),

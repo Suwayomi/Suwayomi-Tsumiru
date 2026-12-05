@@ -26,31 +26,56 @@ const _kTabPadding = EdgeInsets.symmetric(horizontal: _kTabHPadding);
 const double _kTabGap = 2;
 const double _kUnderlineHeight = 3;
 const double _kMoreFontSize = 13;
+const double _kTrailingDividerWidth = 1 + 24;
 
 /// Overflow selection stays in More without reshuffling visible tabs; uses DefaultTabController.
 class CategoryTabStrip extends HookWidget implements PreferredSizeWidget {
-  const CategoryTabStrip({super.key, required this.tabs});
+  const CategoryTabStrip({
+    super.key,
+    required this.tabs,
+    this.trailing,
+    this.trailingWidth = 0,
+  });
 
   final List<StripTab> tabs;
+  final Widget? trailing;
+  final double trailingWidth;
 
   @override
   Size get preferredSize => const Size.fromHeight(kCategoryTabStripHeight);
 
   @override
   Widget build(BuildContext context) {
-    final controller = DefaultTabController.of(context);
+    final controller = tabs.isEmpty ? null : DefaultTabController.of(context);
     useListenable(controller);
-    if (tabs.isEmpty) return const SizedBox.shrink();
-    final selected = controller.index.clamp(0, tabs.length - 1);
+    if (tabs.isEmpty && trailing == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final stripPadding = _kTabPadding.onDesktopPageLine(context);
+    if (tabs.isEmpty) {
+      return Container(
+        height: kCategoryTabStripHeight,
+        padding: stripPadding,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [const Spacer(), trailing!],
+        ),
+      );
+    }
+    final selected = controller!.index.clamp(0, tabs.length - 1);
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final trailingReserve = trailing == null
+        ? 0.0
+        : trailingWidth + _kTrailingDividerWidth;
 
     final moreLabel = context.l10n.more;
     return LayoutBuilder(
       builder: (context, constraints) {
         final layout = _computeLayout(
-          maxWidth: constraints.maxWidth,
+          maxWidth: max(0.0, constraints.maxWidth - trailingReserve),
           tabs: tabs,
           selected: selected,
           direction: direction,
@@ -70,7 +95,7 @@ class CategoryTabStrip extends HookWidget implements PreferredSizeWidget {
         );
         return Container(
           height: kCategoryTabStripHeight,
-          padding: _kTabPadding.onDesktopPageLine(context),
+          padding: stripPadding,
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
           ),
@@ -103,6 +128,18 @@ class CategoryTabStrip extends HookWidget implements PreferredSizeWidget {
                   moreLabel: moreLabel,
                   onPick: (i) => controller.animateTo(i),
                 ),
+              ],
+              if (trailing != null) ...[
+                const Spacer(),
+                Container(
+                  width: 1,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 11,
+                  ),
+                  color: scheme.outlineVariant,
+                ),
+                Center(child: trailing),
               ],
             ],
           ),
@@ -440,14 +477,23 @@ class _MoreControl extends StatelessWidget {
 
 /// Counts come from the same filtered providers as the category bodies.
 class DefaultCategoryTabStrip extends ConsumerWidget {
-  const DefaultCategoryTabStrip({super.key, required this.categories});
+  const DefaultCategoryTabStrip({
+    super.key,
+    required this.categories,
+    this.trailing,
+    this.trailingWidth = 0,
+  });
 
   final List<CategoryDto> categories;
+  final Widget? trailing;
+  final double trailingWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final showCount = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     return CategoryTabStrip(
+      trailing: trailing,
+      trailingWidth: trailingWidth,
       tabs: [
         for (final category in categories)
           (
@@ -470,14 +516,23 @@ class DefaultCategoryTabStrip extends ConsumerWidget {
 
 /// Counts come from the same filtered providers as the group bodies.
 class GroupedCategoryTabStrip extends ConsumerWidget {
-  const GroupedCategoryTabStrip({super.key, required this.groupedTabs});
+  const GroupedCategoryTabStrip({
+    super.key,
+    required this.groupedTabs,
+    this.trailing,
+    this.trailingWidth = 0,
+  });
 
   final List<GroupedTab> groupedTabs;
+  final Widget? trailing;
+  final double trailingWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final showCount = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     return CategoryTabStrip(
+      trailing: trailing,
+      trailingWidth: trailingWidth,
       tabs: [
         for (final tab in groupedTabs)
           (

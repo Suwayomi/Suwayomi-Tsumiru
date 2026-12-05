@@ -22,6 +22,27 @@ double defaultGridCoverMinWidth(BuildContext context) =>
         ? kDesktopGridCoverMinWidth
         : kCompactGridCoverMinWidth;
 
+class _GridCoverPreviewWidth extends Notifier<double?> {
+  @override
+  double? build() => null;
+
+  void set(double? value) => state = value;
+
+  void clear() {
+    if (ref.mounted) state = null;
+  }
+}
+
+final gridCoverPreviewWidthProvider =
+    NotifierProvider<_GridCoverPreviewWidth, double?>(
+      _GridCoverPreviewWidth.new,
+    );
+
+double watchGridCoverMinWidth(BuildContext context, WidgetRef ref) =>
+    ref.watch(gridCoverPreviewWidthProvider) ??
+    ref.watch(gridMinWidthProvider) ??
+    defaultGridCoverMinWidth(context);
+
 @riverpod
 class GridMinWidth extends _$GridMinWidth
     with SharedPreferenceClientMixin<double> {
