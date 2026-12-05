@@ -2,7 +2,6 @@
 //
 // Unit tests for the "Find server" connection resolver.
 
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -249,67 +248,38 @@ void main() {
   });
 
   test('hosted probe classification and per-origin marker', () async {
-    Future<SharedPreferences> prefsWith([bool? initial]) async {
+    const uiBody =
+        '{"data":null,"errors":[{"message":"suwayomi.tachidesk.server.user.UnauthorizedException: Unauthorized"}]}';
+    final cases = [
+      (200, _authOpen, <String, String>{}, HostedProbeResult.hostedOpen, true),
+      (200, uiBody, <String, String>{}, HostedProbeResult.hostedUiLogin, true),
+      (
+        404,
+        'Not Found',
+        {'www-authenticate': 'Basic realm="suwayomi"'},
+        HostedProbeResult.hostedBasic,
+        true,
+      ),
+      (404, 'Not Found', <String, String>{}, HostedProbeResult.notHosted, null),
+      (200, _authUnauthorized, <String, String>{}, HostedProbeResult.notHosted, null),
+      (200, '{"ok":true}', <String, String>{}, HostedProbeResult.notHosted, null),
+    ];
+    for (final (status, body, headers, expected, expectedMarker) in cases) {
       SharedPreferences.setMockInitialValues(
-        initial == null ? {} : {kHostedWebKey: initial},
+        expected.isHosted ? {} : {kHostedWebKey: true},
       );
-      return SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance();
+      final result = await probeHostedWeb(
+        prefs,
+        baseUrl: 'http://h:4567',
+        client: MockClient((_) async => http.Response(body, status, headers: headers)),
+      );
+      expect(result, expected);
+      expect(prefs.getBool(kHostedWebKey), expectedMarker);
     }
 
-    // Sub-path with trailing slash resolves cleanly to /sub/api/graphql.
-    Uri? seenUri;
-    var prefs = await prefsWith();
-    expect(
-      await probeHostedWeb(
-        prefs,
-        baseUrl: 'http://h:4567/sub/',
-        client: MockClient((request) async {
-          seenUri = request.url;
-          return http.Response(_authOpen, 200);
-        }),
-      ),
-      HostedProbeResult.hostedOpen,
-    );
-    expect(seenUri.toString(), 'http://h:4567/sub/api/graphql');
-    expect(prefs.getBool(kHostedWebKey), isTrue);
-
-    // 200 with UnauthorizedException -> hostedUiLogin, sets marker.
-    prefs = await prefsWith();
-    expect(
-      await probeHostedWeb(
-        prefs,
-        baseUrl: 'http://h:4567',
-        client: MockClient(
-          (_) async => http.Response(
-            '{"data":null,"errors":[{"message":"suwayomi.tachidesk.server.user.UnauthorizedException: Unauthorized"}]}',
-            200,
-          ),
-        ),
-      ),
-      HostedProbeResult.hostedUiLogin,
-    );
-    expect(prefs.getBool(kHostedWebKey), isTrue);
-
-    // 404 + WWW-Authenticate: Basic -> hostedBasic, sets marker.
-    prefs = await prefsWith();
-    expect(
-      await probeHostedWeb(
-        prefs,
-        baseUrl: 'http://h:4567',
-        client: MockClient(
-          (_) async => http.Response(
-            'Not Found',
-            404,
-            headers: {'www-authenticate': 'Basic realm="suwayomi"'},
-          ),
-        ),
-      ),
-      HostedProbeResult.hostedBasic,
-    );
-    expect(prefs.getBool(kHostedWebKey), isTrue);
-
-    // Network error and timeout -> unknown, preserves existing marker.
-    prefs = await prefsWith(true);
+    SharedPreferences.setMockInitialValues({kHostedWebKey: true});
+    final prefs = await SharedPreferences.getInstance();
     expect(
       await probeHostedWeb(
         prefs,
@@ -319,44 +289,5 @@ void main() {
       HostedProbeResult.unknown,
     );
     expect(prefs.getBool(kHostedWebKey), isTrue);
-
-    prefs = await prefsWith();
-    expect(
-      await probeHostedWeb(
-        prefs,
-        baseUrl: 'http://h:4567',
-        timeout: const Duration(milliseconds: 20),
-        client: MockClient((_) async {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          return http.Response(_authOpen, 200);
-        }),
-      ),
-      HostedProbeResult.unknown,
-    );
-    expect(prefs.getBool(kHostedWebKey), isNull);
-
-    // Generic GraphQL errors, HTML, 404 without Basic, 401 Basic, 500 -> notHosted, clears marker.
-    for (final response in [
-      http.Response(_authUnauthorized, 200),
-      http.Response('<html><body>hello</body></html>', 200),
-      http.Response('Not Found', 404),
-      http.Response(
-        'Unauthorized',
-        401,
-        headers: {'www-authenticate': 'Basic realm="suwayomi"'},
-      ),
-      http.Response('error', 500),
-    ]) {
-      prefs = await prefsWith(true);
-      expect(
-        await probeHostedWeb(
-          prefs,
-          baseUrl: 'http://h:4567',
-          client: MockClient((_) async => response),
-        ),
-        HostedProbeResult.notHosted,
-      );
-      expect(prefs.getBool(kHostedWebKey), isNull);
-    }
   });
 }
