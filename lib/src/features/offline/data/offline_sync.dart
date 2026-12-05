@@ -43,11 +43,11 @@ class OfflineSync {
   /// Capture before fetching metadata to order it against concurrent push acknowledgements.
   int get syncGeneration => _db.syncGeneration;
 
-  // The aggregate last mirrored per series, with its fetch generation, kept
+  // What was last mirrored per series (see _mirrorKey), with its fetch generation, kept
   // per catalogue: sync instances come and go with their provider. Library
   // refetches mostly return the same values, and every write takes the
   // catalogue's writer.
-  Map<int, ({MangaDto manga, int gen})> get _mirrored =>
+  Map<int, ({String key, int gen})> get _mirrored =>
       _mirroredByCatalogue[_db] ??= {};
 
   /// Forgets series whose rows are gone, such as after a catalog clear, so the
@@ -80,12 +80,13 @@ class OfflineSync {
   }) async {
     if (!_current) return false;
     final last = _mirrored[manga.id];
-    if (last != null && last.manga == manga) {
+    final key = _mirrorKey(manga);
+    if (last != null && last.key == key) {
       if (last.gen == fetchedAtGen) return false;
       // A newer generation only matters through this series' own acknowledgements.
       if (last.gen < fetchedAtGen &&
           !await _db.acknowledgedSince(manga.id, last.gen)) {
-        _mirrored[manga.id] = (manga: manga, gen: fetchedAtGen);
+        _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
         return false;
       }
     }
@@ -143,7 +144,7 @@ class OfflineSync {
     );
     // Only a complete mirror that settled every acknowledgement is reusable.
     if (skippedLateAcks == 0) {
-      _mirrored[manga.id] = (manga: manga, gen: fetchedAtGen);
+      _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
     }
     if (_current) await onSynced?.call();
     return true;
@@ -329,4 +330,30 @@ class OfflineSync {
   }
 }
 
-final _mirroredByCatalogue = Expando<Map<int, ({MangaDto manga, int gen})>>();
+final _mirroredByCatalogue = Expando<Map<int, ({String key, int gen})>>();
+
+// Only what the mirror writes: the aggregate also carries values the server
+// computes per request (age, chaptersAge), so two identical fetches never
+// compare equal as DTOs.
+String _mirrorKey(MangaDto manga) => jsonEncode([
+  manga.title,
+  manga.thumbnailUrl,
+  manga.thumbnailUrlLastFetched,
+  manga.source?.id,
+  manga.source?.name,
+  manga.source?.lang,
+  manga.source?.contentWarning.name,
+  manga.genre,
+  manga.status.name,
+  manga.user.unreadCount,
+  manga.user.downloadCount,
+  manga.user.bookmarkCount,
+  manga.user.inLibrary,
+  manga.user.inLibraryAt,
+  manga.latestFetchedChapter?.fetchedAt,
+  manga.latestUploadedChapter?.uploadDate,
+  manga.user.lastReadChapter?.user.lastReadAt,
+  [for (final e in manga.meta) [e.key, e.value]],
+  manga.chapters.totalCount,
+  [for (final c in manga.categories.nodes) c.id],
+]);
