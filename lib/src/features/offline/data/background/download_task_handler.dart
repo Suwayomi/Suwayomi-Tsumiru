@@ -113,6 +113,7 @@ class DownloadTaskHandler extends TaskHandler {
     try {
       final crashLogPath = await initCrashLog();
       setDiagnosticSink((line) => writeCrashLog(crashLogPath, line));
+      setDetailedDiagnostics(detailedCrashLogEnabled(crashLogPath));
     } catch (_) {}
     await RecordSeal.load(kSecureStorage);
     final raw = await FlutterForegroundTask.getData<String>(key: kWorkOrderKey);

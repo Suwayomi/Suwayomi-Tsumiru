@@ -19,6 +19,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/misc/toast/toast.dart';
@@ -1798,6 +1799,38 @@ Future<void> _reconcileAccountManga(
     read,
     DBKeys.offlineCatchUpAwaitingPull,
   );
+  final db = read(offlineDatabaseProvider);
+  final nets = read(safetyNetConfigProvider);
+  final sessionProtected = read(sessionReadChaptersProvider);
+  final deleteSlots = read(localDeleteSettingsProvider).deleteWhileReading;
+  final protectionWindow = read(localDownloadProtectionWindowProvider) ?? false;
+  final watch = Stopwatch()..start();
+  // Worker obligations can change the chapter states the plan reads.
+  if (await adoptWorkerObligations(read)) {
+    if (!current()) return;
+    final preview = await previewMangaReconcile(
+      db: db,
+      nets: nets,
+      mangaId: mangaId,
+      serverDownloads: true,
+      sessionProtected: sessionProtected,
+      deleteWhileReadingSlots: deleteSlots,
+      newlyReadChapterIds: newlyReadChapterIds,
+      downloadProtectionWindow: protectionWindow,
+    );
+    if (!preview.effective) {
+      logReconcileTiming(
+        'skip mangaId=$mangaId pending=${preview.pending} '
+        'planMs=${watch.elapsedMilliseconds}',
+      );
+      // A user action still kicks the starter, which also clears backoff.
+      if ((preview.pending || userInitiated) && startDownload && current()) {
+        await starter(userInitiated: userInitiated);
+      }
+      return;
+    }
+  }
+  final planMs = watch.elapsedMilliseconds;
   final reconciled = await background.withOwnership(() async {
     if (!await adoptWorkerObligations(read)) return false;
     await reconcileMangaCore(
@@ -1806,19 +1839,16 @@ Future<void> _reconcileAccountManga(
         if (current()) await pauseDownloadsForPermission(read);
       },
       isCurrent: current,
-      db: read(offlineDatabaseProvider),
+      db: db,
       repo: read(offlineRepositoryProvider),
       manager: manager,
       coordinator: coordinator,
-      nets: read(safetyNetConfigProvider),
+      nets: nets,
       mangaId: mangaId,
-      sessionProtected: read(sessionReadChaptersProvider),
-      deleteWhileReadingSlots: read(
-        localDeleteSettingsProvider,
-      ).deleteWhileReading,
+      sessionProtected: sessionProtected,
+      deleteWhileReadingSlots: deleteSlots,
       newlyReadChapterIds: newlyReadChapterIds,
-      downloadProtectionWindow:
-          read(localDownloadProtectionWindowProvider) ?? false,
+      downloadProtectionWindow: protectionWindow,
       enqueueServerDownload: (ids) async {
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);
@@ -1840,10 +1870,43 @@ Future<void> _reconcileAccountManga(
     );
     return true;
   });
+  logReconcileTiming(
+    'locked mangaId=$mangaId planMs=$planMs '
+    'totalMs=${watch.elapsedMilliseconds}',
+  );
   if (reconciled && startDownload && current()) {
     await starter(userInitiated: userInitiated);
   }
 });
+
+/// Plans one manga without the download lock; see [OfflineReconciler.preview].
+/// Pass the same settings the locked reconcile will use.
+Future<ReconcilePreview> previewMangaReconcile({
+  required OfflineDatabase db,
+  required SafetyNetConfig nets,
+  required int mangaId,
+  bool serverDownloads = false,
+  Set<int> sessionProtected = const {},
+  int deleteWhileReadingSlots = 0,
+  Set<int> newlyReadChapterIds = const {},
+  bool downloadProtectionWindow = false,
+}) => OfflineReconciler(
+  db: db,
+  nets: nets,
+  now: DateTime.now(),
+  onDownload: (_) async {},
+  onEvict: (_) async {},
+  onServerDownload: serverDownloads ? (_) async {} : null,
+  sessionProtected: sessionProtected,
+  deleteWhileReadingSlots: deleteWhileReadingSlots,
+  newlyReadChapterIds: newlyReadChapterIds,
+  downloadProtectionWindow: downloadProtectionWindow,
+).preview(mangaId);
+
+// A timing line: written only when the detailed debug log is on.
+void logReconcileTiming(String event) => recordDetail(
+  '[${DateTime.now().toIso8601String()}] offline-reconcile-timing: $event\n',
+);
 
 /// Reconciles local content at launch without requesting source fetches from the server.
 Future<void> reconcileAllAtLaunch(ProviderContainer container) => container
@@ -1866,9 +1929,34 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
   final repo = container.read(offlineRepositoryProvider);
   final nets = container.read(safetyNetConfigProvider);
   final background = container.read(backgroundDownloadControllerProvider);
+  final watch = Stopwatch()..start();
+  final library = await db.libraryManga();
+  // Plan unlocked so a launch with nothing to change never stops downloads.
+  var targets = [for (final m in library) m.id];
+  if (await adoptWorkerObligations(container.read)) {
+    targets = [];
+    for (final m in library) {
+      if (!current()) return;
+      final preview = await previewMangaReconcile(
+        db: db,
+        nets: nets,
+        mangaId: m.id,
+        deleteWhileReadingSlots: container
+            .read(localDeleteSettingsProvider)
+            .deleteWhileReading,
+      );
+      if (preview.effective) targets.add(m.id);
+    }
+  }
+  final planMs = watch.elapsedMilliseconds;
+  void logPass() => logReconcileTiming(
+    'launch scanned=${library.length} effective=${targets.length} '
+    'planMs=$planMs totalMs=${watch.elapsedMilliseconds}',
+  );
+  if (targets.isEmpty) return logPass();
   await background.withOwnership(() async {
     if (!await adoptWorkerObligations(container.read)) return;
-    for (final m in await db.libraryManga()) {
+    for (final mangaId in targets) {
       if (!current() || !downloadPermissionAllowed(container.read)) return;
       await reconcileMangaCore(
         verifyPermission: () => verifyDownloadPermission(container.read),
@@ -1881,7 +1969,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
         manager: manager,
         coordinator: coordinator,
         nets: nets,
-        mangaId: m.id,
+        mangaId: mangaId,
         deleteWhileReadingSlots: container
             .read(localDeleteSettingsProvider)
             .deleteWhileReading,
@@ -1895,6 +1983,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
       );
     }
   });
+  logPass();
 }
 
 String pageImageExt(String? contentType, List<int> bytes) {
