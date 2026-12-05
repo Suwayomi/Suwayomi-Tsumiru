@@ -6,6 +6,7 @@
 
 // ignore_for_file: prefer_const_constructors
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
@@ -65,12 +66,58 @@ void main() {
     expect(await titleOf(1), 'Renamed');
   });
 
-  test('a newer generation is written even when the values match', () async {
+  // Acknowledges a read state of a new chapter of [mangaId]; advances the generation.
+  Future<void> acknowledgeRead(int chapterId, int mangaId) async {
+    await db
+        .into(db.offlineChapters)
+        .insert(
+          OfflineChaptersCompanion.insert(
+            id: Value(chapterId),
+            mangaId: mangaId,
+            name: 'Chapter',
+            chapterIndex: 1,
+            updatedAt: DateTime.utc(2026),
+            isRead: const Value(true),
+            readStateDirty: const Value(true),
+          ),
+        );
+    await db.clearReadStateDirtyIfUnchanged(chapterId, isRead: true);
+  }
+
+  test('a newer generation without acknowledgements of the series is skipped',
+      () async {
     final sync = OfflineSync(db);
     await sync.syncManga(_manga(1), fetchedAtGen: 0);
+    await acknowledgeRead(10, 2);
+    await touch(1);
+
+    expect(await sync.syncManga(_manga(1), fetchedAtGen: 1), isFalse);
+    expect(await titleOf(1), 'local');
+  });
+
+  test('an acknowledgement of the series writes it again', () async {
+    final sync = OfflineSync(db);
+    await sync.syncManga(_manga(1), fetchedAtGen: 0);
+    await acknowledgeRead(10, 1);
     await touch(1);
 
     expect(await sync.syncManga(_manga(1), fetchedAtGen: 1), isTrue);
+    expect(await titleOf(1), 'Server title');
+
+    await touch(1);
+    expect(
+      await sync.syncManga(_manga(1), fetchedAtGen: 1),
+      isFalse,
+      reason: 'that acknowledgement is now aligned',
+    );
+  });
+
+  test('an older generation is written', () async {
+    final sync = OfflineSync(db);
+    await sync.syncManga(_manga(1), fetchedAtGen: 1);
+    await touch(1);
+
+    expect(await sync.syncManga(_manga(1), fetchedAtGen: 0), isTrue);
     expect(await titleOf(1), 'Server title');
   });
 
