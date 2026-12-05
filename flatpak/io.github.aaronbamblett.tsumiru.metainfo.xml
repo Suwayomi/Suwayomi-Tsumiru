@@ -46,23 +46,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Your whole library at a glance</caption>
-      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/dea0f3575cb9e122a8f810d2d2c2bc3f9894cb30/flatpak/screenshots/01-library.png</image>
+      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/17661846b0cf4264c928010f59d7d7596f64b9fd/flatpak/screenshots/01-library.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Your library in light mode</caption>
+      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/17661846b0cf4264c928010f59d7d7596f64b9fd/flatpak/screenshots/01-library-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Series details with chapters saved on your device</caption>
-      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/dea0f3575cb9e122a8f810d2d2c2bc3f9894cb30/flatpak/screenshots/02-series.png</image>
+      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/17661846b0cf4264c928010f59d7d7596f64b9fd/flatpak/screenshots/02-series.png</image>
     </screenshot>
     <screenshot>
-      <caption>New chapters from across your library</caption>
-      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/dea0f3575cb9e122a8f810d2d2c2bc3f9894cb30/flatpak/screenshots/03-updates.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Chapters saved for offline reading</caption>
-      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/dea0f3575cb9e122a8f810d2d2c2bc3f9894cb30/flatpak/screenshots/04-downloads.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Pick a theme on first launch</caption>
-      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/dea0f3575cb9e122a8f810d2d2c2bc3f9894cb30/flatpak/screenshots/05-onboarding.png</image>
+      <caption>Series details in light mode</caption>
+      <image type="source" width="1088" height="788">https://raw.githubusercontent.com/Suwayomi/Suwayomi-Tsumiru/17661846b0cf4264c928010f59d7d7596f64b9fd/flatpak/screenshots/02-series-light.png</image>
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">io.github.aaronbamblett.tsumiru.desktop</launchable>
