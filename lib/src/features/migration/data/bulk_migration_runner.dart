@@ -39,6 +39,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     required this.waitAuthReady,
     required List<BulkMigrationEntry> entries,
     this.onSourceRemoved,
+    this.deleteSourceDownloads,
     this.isSessionCurrent,
     this.loadTargetChapters,
     this.loadSourceChapters,
@@ -72,6 +73,9 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   /// Evicts device copies after source removal; failures do not fail migration.
   final Future<void> Function(int fromMangaId)? onSourceRemoved;
+
+  final Future<void> Function(int fromMangaId, MigrationOption options)?
+  deleteSourceDownloads;
 
   // Optional fetchers let callers without chapter access skip inspection.
   final Future<List<ChapterState>?> Function(int mangaId)? loadTargetChapters;
@@ -513,8 +517,9 @@ class BulkMigrationRunner extends ChangeNotifier {
       }
       await journal.advance(e.fromMangaId, MigrationPairState.removed);
       _checkActive();
-      await journal.removeEntry(e.fromMangaId);
+      await _deleteOldDownloads(deleteSourceDownloads, e.fromMangaId, s.options);
       _checkActive();
+      await journal.removeEntry(e.fromMangaId);
       await _evict(e.fromMangaId);
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
@@ -538,6 +543,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     cancelToken: _token,
     migrateLocalState: migrateLocalState,
     onSourceRemoved: onSourceRemoved,
+    deleteSourceDownloads: deleteSourceDownloads,
     isSessionCurrent: () =>
         !_token.isCancelled && (isSessionCurrent?.call() ?? true),
   );
@@ -674,11 +680,25 @@ class BulkMigrationRunner extends ChangeNotifier {
   }
 }
 
+/// Failures never fail migration.
+Future<void> _deleteOldDownloads(
+  Future<void> Function(int fromMangaId, MigrationOption options)? hook,
+  int fromMangaId,
+  MigrationOption options,
+) async {
+  if (hook == null || !options.deleteOldDownloads) return;
+  try {
+    await hook(fromMangaId, options);
+  } catch (_) {}
+}
+
 /// Replays interrupted copy/removal states; never removes a source without a completed copy.
 Future<void> recoverMigrationJournal({
   required MigrationRepository repo,
   required MigrationJournal journal,
   Future<void> Function(int fromMangaId)? onSourceRemoved,
+  Future<void> Function(int fromMangaId, MigrationOption options)?
+  deleteSourceDownloads,
   bool Function()? isSessionCurrent,
   DirtyGate? dirtyGate,
   CancelToken? cancelToken,
@@ -772,6 +792,15 @@ Future<void> recoverMigrationJournal({
         );
         return;
       }
+      // A carry-over from before the restart may have failed; keep its downloads.
+      if (!entry.options.migrateDownloads) {
+        await _deleteOldDownloads(
+          deleteSourceDownloads,
+          entry.fromMangaId,
+          entry.options,
+        );
+      }
+      if (!current()) return;
       await journal.removeEntry(entry.fromMangaId);
       if (!current()) return;
       await evict(entry.fromMangaId);
@@ -789,6 +818,14 @@ Future<void> recoverMigrationJournal({
     if (!current()) return;
     switch (entry.state) {
       case MigrationPairState.removed:
+        if (!entry.options.migrateDownloads) {
+          await _deleteOldDownloads(
+            deleteSourceDownloads,
+            entry.fromMangaId,
+            entry.options,
+          );
+        }
+        if (!current()) return;
         await journal.removeEntry(entry.fromMangaId);
       case MigrationPairState.failed:
         break;

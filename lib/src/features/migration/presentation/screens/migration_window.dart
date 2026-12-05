@@ -213,6 +213,7 @@ class _MigrationWindow extends HookConsumerWidget {
                                       hideUnmatched: options.hideUnmatched,
                                       hideWithoutUpdates:
                                           options.hideWithoutUpdates,
+                                      deepSearch: options.deepSearch,
                                       extraSearchQuery: query.isEmpty
                                           ? null
                                           : query,

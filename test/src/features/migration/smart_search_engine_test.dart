@@ -36,6 +36,57 @@ void main() {
     });
   });
 
+  group('SmartSearchEngine.deepSearch', () {
+    test(
+        'matches a noisy title by keyword without dropping non-Latin letters',
+        () async {
+      const engine = SmartSearchEngine();
+      Future<List<SearchCandidate>> search(String query) async {
+        if (query == 'leveling') {
+          return const [
+            (id: 1, title: 'Solo Leveling', thumbnailUrl: null),
+          ];
+        }
+        return const [];
+      }
+
+      final r = await engine.deepSearch(
+        title: 'Solo Leveling (Official)',
+        search: search,
+      );
+      expect(r.mangaId, 1);
+
+      final excluded = await engine.deepSearch(
+        title: 'Solo Leveling (Official)',
+        search: search,
+        excludeId: 1,
+      );
+      expect(excluded.hasMatch, isFalse);
+
+      final queries = <String>[];
+      await engine.deepSearch(
+        title: '進撃の巨人 Season 2',
+        search: (q) async {
+          queries.add(q);
+          return const [
+            (id: 5, title: '鬼滅の刃 Season 2', thumbnailUrl: null),
+          ];
+        },
+      );
+      expect(queries.any((q) => q.contains('進撃の巨人')), isTrue);
+
+      final thaiQueries = <String>[];
+      await engine.deepSearch(
+        title: 'ดาบพิฆาตอสูร',
+        search: (q) async {
+          thaiQueries.add(q);
+          return const [];
+        },
+      );
+      expect(thaiQueries, contains('ดาบพิฆาตอสูร'));
+    });
+  });
+
   group('buildSmartMatcher — first-hit-wins over priority sources', () {
     BulkMigrationEntry entry(int id, String title) =>
         BulkMigrationEntry(fromMangaId: id, fromTitle: title);

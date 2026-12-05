@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/webui_meta/webui_meta_repository.dart';
 import '../../browse_center/data/source_repository/graphql/__generated__/query.graphql.dart';
 import '../../browse_center/domain/source/source_model.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
@@ -18,6 +19,7 @@ import '../../manga_book/data/manga_book/__generated__/query.graphql.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/manga/manga_model.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../tracking/data/tracker_repository.dart';
@@ -428,6 +430,13 @@ class MigrationRepositoryImpl implements MigrationRepository {
               value: entry.value,
             );
           }
+        }
+        final notes = sourceManga.webUiNotes;
+        if (notes != null && notes.trim().isNotEmpty) {
+          await WebUiMetaRepository(
+            client,
+            readOfflineDb: readOfflineDb,
+          ).writeMangaValue(toMangaId, 'notes', notes);
         }
       } catch (e) {
         warnings.add('Some per-series settings did not carry over: $e');

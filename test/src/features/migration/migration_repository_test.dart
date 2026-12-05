@@ -20,10 +20,17 @@ void main() {
       'dead source uses stored progress; target failure=$failTarget',
       () async {
         final calls = <String>[];
-        final source = testManga();
-        final target = source.copyWith(
+        String? writtenNotes;
+        int? writtenId;
+        final baseManga = testManga();
+        final source = baseManga.copyWith(
+          meta: [
+            Fragment$MangaDto$meta(key: 'webUI_notes', value: 'My note'),
+          ],
+        );
+        final target = baseManga.copyWith(
           id: 2,
-          user: source.user.copyWith(inLibrary: false),
+          user: baseManga.user.copyWith(inLibrary: false),
         );
         final oldChapterBase = testChapter();
         final oldChapter = oldChapterBase.copyWith(
@@ -108,6 +115,35 @@ void main() {
                     },
                   },
                 );
+              case 'GetWebUiMangaMetas':
+                yield Response(
+                  response: const {},
+                  data: {
+                    '__typename': 'Query',
+                    'manga': {
+                      '__typename': 'MangaType',
+                      'meta': [],
+                    },
+                  },
+                );
+              case 'SetWebUiMangaMetas':
+                final items =
+                    (request.variables['input'] as Map)['items'] as List;
+                final ids = (items.single as Map)['mangaIds'] as List;
+                final metas = (items.single as Map)['metas'] as List;
+                for (final m in metas) {
+                  if ((m as Map)['key'] == 'webUI_notes') {
+                    writtenId = ids.single as int;
+                    writtenNotes = m['value'] as String;
+                  }
+                }
+                yield Response(
+                  response: const {},
+                  data: {
+                    '__typename': 'Mutation',
+                    'setMangaMetas': {'__typename': 'SetMangaMetasPayload'},
+                  },
+                );
               case 'UpdateManga':
                 yield Response(
                   response: const {},
@@ -143,6 +179,8 @@ void main() {
             calls.indexOf('UpdateManga'),
             greaterThan(calls.indexOf('UpdateChapter')),
           );
+          expect(writtenNotes, 'My note');
+          expect(writtenId, 2);
         }
       },
     );
