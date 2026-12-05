@@ -104,24 +104,23 @@ def main():
     social_card()
     mark = fitted(svg("tsumiru-mark.svg"), (192, 216, 694, 638))
     light = fitted(svg("tsumiru-mark-on-light.svg"), (192, 216, 696, 640))
-    round_icon = svg("tsumiru-icon.svg")
+    tile_icon = svg("tsumiru-icon.svg")
+    linux_icon = svg("tsumiru-icon-linux.svg")
     fullbleed = svg("tsumiru-icon-fullbleed.svg")
     for path, art, size in [
         ("design/brand/tsumiru-mark-transparent.png", mark, 1024),
         ("design/brand/tsumiru-icon-fullbleed.png", fullbleed, 1254),
-        ("design/brand/tsumiru-org-avatar.png", round_icon, 512),
+        ("design/brand/tsumiru-org-avatar.png", fullbleed, 512),
         ("assets/icons/launcher/tsumiru_icon.png", fullbleed, 1024),
-        ("assets/icons/launcher/tsumiru_icon_rounded.png", round_icon, 1024),
+        ("assets/icons/launcher/tsumiru_icon_rounded.png", tile_icon, 1024),
+        ("assets/icons/launcher/tsumiru_icon_desktop.png", linux_icon, 1024),
         ("assets/icons/launcher/splash_icon.png", mark, 1024),
         ("assets/icons/dark_icon.png", mark, 512),
         ("assets/icons/logo_on_light.png", light, 512),
-        ("flatpak/app.tsumiru.Tsumiru.png", round_icon, 512),
-        ("flatpak/io.github.aaronbamblett.tsumiru.png", round_icon, 512),
+        ("flatpak/app.tsumiru.Tsumiru.png", linux_icon, 512),
+        ("flatpak/io.github.aaronbamblett.tsumiru.png", linux_icon, 512),
     ]:
         save(path, render(art, size))
-    desktop = Image.new("RGBA", (1024, 1024))
-    desktop.alpha_composite(render(round_icon, 826), (99, 99))
-    save("assets/icons/launcher/tsumiru_icon_desktop.png", desktop)
 
     background = copy.deepcopy(fullbleed)
     background.remove(background.find(NS + "g"))
