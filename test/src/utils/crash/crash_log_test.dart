@@ -16,30 +16,55 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final path = '${dir.path}/crash.log';
 
-      // Write well past the 256 KB cap (~5000 lines * ~45 bytes ≈ 225 KB…
-      // bump the count so we definitely trigger a trim).
-      for (var i = 0; i < 12000; i++) {
-        writeCrashLog(path, 'line $i with some padding to add a few bytes\n');
+      // ~10 KB lines: 500 of them go well past the 4 MB cap.
+      final padding = 'x' * 10000;
+      for (var i = 0; i < 500; i++) {
+        writeCrashLog(path, 'line $i $padding\n');
       }
 
       expect(
         File(path).lengthSync(),
-        lessThanOrEqualTo(256 * 1024),
+        lessThanOrEqualTo(4 * 1024 * 1024),
         reason: 'the log must stay bounded',
+      );
+      expect(
+        File(path).lengthSync(),
+        greaterThan(2 * 1024 * 1024),
+        reason: 'a trim keeps megabytes of history',
       );
       final content = File(path).readAsStringSync();
       expect(
         content,
-        contains('line 11999'),
+        contains('line 499 '),
         reason: 'the newest entry must survive the trim',
       );
       expect(
         content,
-        isNot(contains('line 0 with')),
+        isNot(contains('line 0 ')),
         reason: 'the oldest entries must be dropped',
       );
       // Trim starts on a line boundary — no half entry at the top.
       expect(content.startsWith('line '), isTrue);
+    });
+
+    test('a bounded read returns the newest whole lines', () {
+      final dir = Directory.systemTemp.createTempSync('crashlog-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/crash.log';
+      for (var i = 0; i < 1000; i++) {
+        writeCrashLog(path, 'line $i padding\n');
+      }
+
+      final tail = readCrashLog(path, maxBytes: 100)!;
+
+      expect(tail.length, lessThanOrEqualTo(100));
+      expect(tail, endsWith('line 999 padding\n'));
+      expect(tail.startsWith('line '), isTrue);
+      expect(
+        readCrashLog(path, maxBytes: 1 << 20),
+        File(path).readAsStringSync(),
+        reason: 'a log under the bound is read whole',
+      );
     });
   });
 }
