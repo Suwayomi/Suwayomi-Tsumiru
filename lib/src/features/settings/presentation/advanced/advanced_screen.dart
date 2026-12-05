@@ -24,6 +24,7 @@ import '../../../manga_book/presentation/upcoming/controller/upcoming_controller
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'copy_crash_log_tile.dart';
+import 'detailed_diagnostics_tile.dart';
 
 class AdvancedScreen extends ConsumerWidget {
   const AdvancedScreen({super.key});
@@ -150,6 +151,7 @@ class AdvancedScreen extends ConsumerWidget {
                     ),
                     ),
                     const CopyCrashLogTile(),
+                    const DetailedDiagnosticsTile(),
                   ],
                 ),
               ],

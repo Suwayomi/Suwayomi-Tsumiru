@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
+import '../../../../../utils/crash/perf_timeline.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../data/category_repository.dart';
@@ -50,6 +51,7 @@ class CategoryController extends _$CategoryController {
       sync = next;
       mirrorCategories();
     });
+    final startedAt = PerfTimeline.elapsedMs;
     final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
     // The list does not depend on the default id (only the offline fallback
     // does), so request it alongside that lookup's round trips. Offline-first
@@ -58,6 +60,7 @@ class CategoryController extends _$CategoryController {
     // Errors still reach fetch(); this only stops an unused failure surfacing as uncaught.
     eagerFetch?.ignore();
     defaultId = await defaultIdFuture.catchError((Object _) => null);
+    final defaultWaitMs = PerfTimeline.elapsedMs - startedAt;
     result = await categoriesWithOfflineFallback(
       fetch: () => eagerFetch ?? categoryRepository.getCategoryList(),
       db: offlineDb,
@@ -66,6 +69,12 @@ class CategoryController extends _$CategoryController {
       defaultCategoryId: defaultId,
       onCatalogServe: () => servedFromCatalog = true,
     );
+    PerfTimeline.record('categories-ready', {
+      'source': servedFromCatalog ? 'catalog' : 'server',
+      'count': result?.length,
+      'defaultWaitMs': defaultWaitMs,
+      'ms': PerfTimeline.elapsedMs - startedAt,
+    });
     mirrorCategories();
     return result;
   }
