@@ -558,7 +558,7 @@ class AuthCoordinator extends _$AuthCoordinator {
     }
     final inFlight = _refreshInFlight[store];
     if (inFlight != null) {
-      recordDiagnostic(
+      recordDetail(
         '[${DateTime.now().toIso8601String()}] auth-refresh: '
         'trigger=$trigger joined-in-flight\n',
       );
