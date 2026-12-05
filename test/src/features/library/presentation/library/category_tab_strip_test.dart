@@ -4,9 +4,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/library/presentation/library/widgets/category_tab_strip.dart';
+import 'package:tsumiru/src/features/library/presentation/library/widgets/library_cover_size_slider.dart';
+import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 
 Future<void> _pumpStrip(
@@ -89,5 +94,77 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(controller.index, 12 - hiddenCount);
     });
+
+    testWidgets(
+      'trailing cover-size slider works without tabs, avoids overflow, and steps cleanly',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+
+        Widget host(Widget strip, {Key? scopeKey}) => ProviderScope(
+          key: scopeKey,
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: strip),
+          ),
+        );
+
+        await tester.pumpWidget(
+          host(
+            const CategoryTabStrip(
+              tabs: [],
+              trailing: LibraryCoverSizeSlider(),
+              trailingWidth: kLibraryCoverSizeSliderWidth,
+            ),
+            scopeKey: const ValueKey('empty'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 160.0);
+
+        await tester.tap(find.byIcon(FluentIcons.image_20_regular));
+        await tester.pumpAndSettle();
+        expect(prefs.getDouble('gridMangaCoverMinWidth'), 170.0);
+
+        await tester.tap(find.byIcon(FluentIcons.image_16_regular));
+        await tester.pumpAndSettle();
+        expect(prefs.containsKey('gridMangaCoverMinWidth'), isFalse);
+
+        await prefs.setDouble('gridMangaCoverMinWidth', 500.0);
+        final tabs = _tabs([for (var i = 0; i < 12; i++) 'Category $i']);
+        await tester.pumpWidget(
+          host(
+            DefaultTabController(
+              length: tabs.length,
+              child: CategoryTabStrip(
+                tabs: tabs,
+                trailing: const LibraryCoverSizeSlider(),
+                trailingWidth: kLibraryCoverSizeSliderWidth,
+              ),
+            ),
+            scopeKey: const ValueKey('clamped'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.widget<Slider>(find.byType(Slider)).value,
+          kLibraryCoverSizeMax,
+        );
+        expect(prefs.getDouble('gridMangaCoverMinWidth'), 500.0);
+        final moreRect = tester.getRect(
+          find.textContaining('More (', findRichText: true),
+        );
+        final sliderRect = tester.getRect(find.byType(LibraryCoverSizeSlider));
+        expect(moreRect.right, lessThan(sliderRect.left));
+      },
+    );
   });
 }
