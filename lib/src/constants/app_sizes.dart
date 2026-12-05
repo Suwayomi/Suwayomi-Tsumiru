@@ -9,8 +9,6 @@ import 'dart:math';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
-import 'db_keys.dart';
-
 const kTabSize = Size.fromHeight(kAppBarBottomHeight);
 const kAppBarBottomHeight = 46.0;
 const kDrawerWidth = 384.0;
@@ -253,13 +251,16 @@ const kDesktopScrollbarGutter = 14.0;
 
 const kDesktopPageInset = 16.0;
 
+const kCompactGridCoverMinWidth = 128.0;
+const kDesktopGridCoverMinWidth = 160.0;
+
 SliverGridDelegate mangaCoverGridDelegate(
   double? size, {
   bool titleBelow = false,
   double extraTitleExtent = 0.0,
 }) =>
     MangaCoverGridDelegate(
-      minCrossAxisExtent: size ?? DBKeys.gridMangaCoverMinWidth.initial,
+      minCrossAxisExtent: size ?? kCompactGridCoverMinWidth,
       crossAxisSpacing: 2.0,
       mainAxisSpacing: 2.0,
       titleExtent: (titleBelow ? kGridTitleExtent : 0.0) + extraTitleExtent,

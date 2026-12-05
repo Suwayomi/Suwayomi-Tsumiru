@@ -59,7 +59,9 @@ class SourceMangaGridView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final einkMode = ref.watch(eInkModeProvider).ifNull();
     final hideLibrary = ref.watch(webUiBoolProvider('hideLibraryEntries'));
-    final gridDelegate = mangaCoverGridDelegate(ref.watch(gridMinWidthProvider));
+    final gridDelegate = mangaCoverGridDelegate(
+      ref.watch(gridMinWidthProvider) ?? defaultGridCoverMinWidth(context),
+    );
 
     Widget buildTile(BuildContext context, MangaDto item) {
       final tile = MangaCoverGridTile(

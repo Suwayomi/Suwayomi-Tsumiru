@@ -131,7 +131,7 @@ per-tracker filter map, category include/exclude lists, tag include/exclude list
 `localBadge` (`false`), `sourceBadge` (`false`),
 `showContinueReadingButton` (`false`), `categoryTabs` (`true`),
 `showHiddenCategories` (`false`), `categoryNumberOfItems` (`false`),
-`libraryGroupType` (0 = BY_DEFAULT), `gridMangaCoverMinWidth` (128.0 minimum).
+`libraryGroupType` (0 = BY_DEFAULT), `gridMangaCoverMinWidth` (unset by default; falls back to `128.0` on compact screens and `160.0` in the desktop shell).
 Automatic columns follow Mihon's rule:
 `max(1, floor((width + spacing) / (minimum + spacing)))`.
 A one-time migration converts the old `gridMangaCoverWidth` value × 2/3,

@@ -15,7 +15,6 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
-import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
@@ -862,8 +861,7 @@ class UpdatesScreen extends HookConsumerWidget {
     final displayMode =
         ref.watch(updatesDisplayModeProvider) ?? UpdatesDisplayMode.grid;
     final gridWidth =
-        ref.watch(gridMinWidthProvider) ??
-        DBKeys.gridMangaCoverMinWidth.initial as double;
+        ref.watch(gridMinWidthProvider) ?? defaultGridCoverMinWidth(context);
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final fixedColumns =

@@ -9,7 +9,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
-import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/cover_row_section.dart';
@@ -153,7 +152,7 @@ class _ProviderSection extends ConsumerWidget {
                     gridDelegate: MangaCoverGridDelegate(
                       minCrossAxisExtent:
                           ref.watch(gridMinWidthProvider) ??
-                          DBKeys.gridMangaCoverMinWidth.initial as double,
+                          defaultGridCoverMinWidth(context),
                       titleExtent: kRecommendsTitleExtent,
                       coverInset: 0,
                       mainAxisSpacing: 12,

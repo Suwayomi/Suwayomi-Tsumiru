@@ -96,7 +96,7 @@ enum DBKeys {
   libraryDisplayMode(DisplayMode.grid),
   sourceDisplayMode(DisplayMode.grid),
   globalSearchSourceFilter(GlobalSearchSourceFilter.pinned),
-  gridMangaCoverMinWidth(128.0),
+  gridMangaCoverMinWidth(null),
   readerOverlay(false),
   readerFeedbackToasts(true),
   volumeTap(false),
