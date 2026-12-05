@@ -261,6 +261,7 @@ void main() {
         true,
       ),
       (404, 'Not Found', <String, String>{}, HostedProbeResult.notHosted, null),
+      (502, 'Bad Gateway', <String, String>{}, HostedProbeResult.unknown, true),
       (200, _authUnauthorized, <String, String>{}, HostedProbeResult.notHosted, null),
       (200, '{"ok":true}', <String, String>{}, HostedProbeResult.notHosted, null),
     ];

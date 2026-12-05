@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/enum.dart';
-import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
+import 'package:tsumiru/src/features/about/data/about_repository.dart';
+import 'package:tsumiru/src/features/about/data/app_update.dart';
 import 'package:tsumiru/src/features/about/presentation/about/controllers/about_controller.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/account_repository.dart';
@@ -32,6 +33,14 @@ import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 
 import '../src/features/account/account_administration_test.dart'
     show AdminLink, adminAccess;
+
+class _NoUpdateAboutRepository extends AboutRepository {
+  _NoUpdateAboutRepository({required super.client, required super.packageInfo});
+
+  @override
+  Future<AsyncValue<AppUpdateInfo?>> checkUpdate() async =>
+      const AsyncData(null);
+}
 
 void main() {
   testWidgets('invite codes resolve as a routed page under Manage users', (
@@ -54,7 +63,12 @@ void main() {
       ProviderScope(
         overrides: [
           toastProvider.overrideWithValue(null),
-          hostedWebProvider.overrideWithValue(true),
+          aboutRepositoryProvider.overrideWith(
+            (ref) => _NoUpdateAboutRepository(
+              client: ref.watch(graphQlClientProvider),
+              packageInfo: ref.watch(packageInfoProvider),
+            ),
+          ),
           sharedPreferencesProvider.overrideWithValue(prefs),
           packageInfoProvider.overrideWithValue(
             PackageInfo(

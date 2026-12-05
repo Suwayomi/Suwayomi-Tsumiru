@@ -120,6 +120,20 @@ void main() {
         (await c.read(authCredentialsStoreProvider.future)).uiAccessToken,
         'at',
       );
+
+      c = await makeContainer({
+        DBKeys.serverExternalUrl.name: 'https://x/a',
+        DBKeys.serverUrl.name: 'https://x/a',
+      });
+      await repairHostedServerAddress(c, pageBase: 'https://x/b');
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(serverExternalUrlProvider), 'https://x/b');
+      expect(c.read(serverUrlProvider), 'https://x/b');
+      expect(await c.read(credentialsProvider.future), isNull);
+      expect(
+        (await c.read(authCredentialsStoreProvider.future)).uiAccessToken,
+        isNull,
+      );
     },
   );
 }
