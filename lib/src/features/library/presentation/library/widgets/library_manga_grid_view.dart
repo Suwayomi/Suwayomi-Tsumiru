@@ -40,8 +40,7 @@ int libraryPageCapacity(
   final listScale =
       ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial as double;
   final gridWidth =
-      ref.watch(gridMinWidthProvider) ??
-      DBKeys.gridMangaCoverMinWidth.initial as double;
+      ref.watch(gridMinWidthProvider) ?? defaultGridCoverMinWidth(context);
   final isLandscape =
       MediaQuery.orientationOf(context) == Orientation.landscape;
   final fixedCols =
@@ -90,8 +89,7 @@ EinkPageBreaks librarySectionedPageBreaks<T>(
   final listScale =
       ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial as double;
   final gridWidth =
-      ref.watch(gridMinWidthProvider) ??
-      DBKeys.gridMangaCoverMinWidth.initial as double;
+      ref.watch(gridMinWidthProvider) ?? defaultGridCoverMinWidth(context);
   final isLandscape =
       MediaQuery.orientationOf(context) == Orientation.landscape;
   final fixedCols =
@@ -249,8 +247,7 @@ class LibraryMangaSliver extends ConsumerWidget {
         ref.watch(libraryListScaleProvider) ??
         DBKeys.listScale.initial as double;
     final gridWidth =
-        ref.watch(gridMinWidthProvider) ??
-        DBKeys.gridMangaCoverMinWidth.initial as double;
+        ref.watch(gridMinWidthProvider) ?? defaultGridCoverMinWidth(context);
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final fixedCols =

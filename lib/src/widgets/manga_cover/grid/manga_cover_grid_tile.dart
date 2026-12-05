@@ -44,6 +44,11 @@ double _titleBlockHeight(BuildContext context, int maxLines) =>
         maxLines +
     _kTitlePadding * 2;
 
+int _coverDecodeBucket(double logicalExtent, double dpr) {
+  final px = (logicalExtent * dpr).ceil().clamp(1, 1 << 16);
+  return (((px + 63) ~/ 64) * 64).clamp(64, 1 << 16);
+}
+
 class MangaCoverGridTile extends StatefulWidget {
   const MangaCoverGridTile({
     super.key,
@@ -426,16 +431,18 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
               widget.fallbackCoverVersionOverride ??
               widget.manga?.thumbnailUrlLastFetched,
           memCacheWidth: constraints.hasBoundedWidth
-              ? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-                    .clamp(1, 1 << 16)
+              ? _coverDecodeBucket(
+                  constraints.maxWidth,
+                  MediaQuery.devicePixelRatioOf(context),
+                )
               : null,
           // A uniform tile crops the cover to its own shape, so decode enough of
           // it to cover both sides; capping the width alone blurs wide covers.
           memCacheHeight: !freeform && constraints.hasBoundedHeight
-              ? (constraints.maxHeight * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-                    .clamp(1, 1 << 16)
+              ? _coverDecodeBucket(
+                  constraints.maxHeight,
+                  MediaQuery.devicePixelRatioOf(context),
+                )
               : null,
           decodeToCover: !freeform,
           // Match shimmer to cover geometry so decoded art does not shift the grid.

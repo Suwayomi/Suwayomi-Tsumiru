@@ -7,6 +7,7 @@
 import 'dart:math' show max;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +33,11 @@ const double _sidebarExpandedMinWidth = 1000;
 
 bool sidebarCanExpand(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= _sidebarExpandedMinWidth;
+
+Duration sidebarWidthDuration(BuildContext context) =>
+    context.reduceMotion || kIsWeb
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
 
 /// Below the expansion threshold, collapse without changing the saved preference.
 bool sidebarIsExpanded(BuildContext context, bool preference) =>
@@ -253,9 +259,7 @@ class DesktopSidebar extends ConsumerWidget {
         return LayoutBuilder(
           builder: (context, constraints) => TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: sidebarWidth, end: sidebarWidth),
-            duration: context.reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
+            duration: sidebarWidthDuration(context),
             builder: (context, width, _) {
               final showExpanded = width > (expandedWidth + collapsedWidth) / 2;
               final maxHeight = constraints.hasBoundedHeight

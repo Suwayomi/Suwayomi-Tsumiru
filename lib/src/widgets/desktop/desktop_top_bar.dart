@@ -804,9 +804,7 @@ class _BrandBlock extends ConsumerWidget {
         begin: DesktopSidebar.widthFor(expanded: expanded),
         end: width,
       ),
-      duration: context.reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
+      duration: sidebarWidthDuration(context),
       builder: (context, animatedWidth, _) {
         final showExpanded =
             animatedWidth >
