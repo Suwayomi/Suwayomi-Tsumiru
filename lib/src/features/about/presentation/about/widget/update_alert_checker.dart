@@ -14,6 +14,7 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
 import '../../../data/about_repository.dart';
+import '../../../data/hosted_web_update.dart';
 import '../../../data/server_update_alerts_repository.dart';
 import '../../../domain/server_update/server_update.dart';
 import 'update_alert_dialog.dart';
@@ -71,8 +72,6 @@ class UpdateAlertChecker {
     if (!_valid || _busy) return;
     _busy = true;
     try {
-      await container.read(startupWebRevisionProvider.future);
-      if (!_valid) return;
       if (check && _canManage) {
         await serverReminder.checked();
       }
@@ -114,7 +113,7 @@ class UpdateAlertChecker {
         );
       }
       if (!_valid) return;
-      final hosted = container.read(serverHostedWebProvider);
+      final hosted = container.read(hostedWebProvider);
       final repository = container.read(webInterfaceRepositoryProvider);
       final installed = hosted ? await repository.installed() : null;
       final changelog = installed?.channel == Enum$WebUIChannel.STABLE

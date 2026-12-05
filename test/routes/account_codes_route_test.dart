@@ -7,8 +7,6 @@
 // Invite codes open as a typed route under Manage users, so the desktop top
 // bar never walks past a plain MaterialPageRoute (see desktop_top_bar.dart).
 
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:graphql/client.dart';
@@ -56,8 +54,18 @@ void main() {
       ProviderScope(
         overrides: [
           toastProvider.overrideWithValue(null),
-          startupWebRevisionProvider.overrideWith(
-            (ref) => Completer<String?>().future,
+          graphQlClientProvider.overrideWithValue(
+            GraphQLClient(
+              link: Link.function((_, [_]) => const Stream.empty()),
+              cache: GraphQLCache(),
+            ),
+          ),
+          aboutRepositoryProvider.overrideWith(
+            (ref) => AboutRepository(
+              client: ref.watch(graphQlClientProvider),
+              packageInfo: ref.watch(packageInfoProvider),
+              isServerHosted: () async => true,
+            ),
           ),
           sharedPreferencesProvider.overrideWithValue(prefs),
           packageInfoProvider.overrideWithValue(

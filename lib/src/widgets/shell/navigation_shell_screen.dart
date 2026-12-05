@@ -15,6 +15,7 @@ import '../../constants/app_distribution.dart';
 import '../../constants/db_keys.dart';
 import '../../features/about/data/about_repository.dart';
 import '../../features/about/data/app_update.dart';
+import '../../features/about/data/hosted_web_update.dart';
 import '../../features/about/data/web_update_browser.dart';
 import '../../features/about/presentation/about/controllers/about_controller.dart';
 import '../../features/about/presentation/about/widget/app_update_dialog.dart';
@@ -81,7 +82,7 @@ class NavigationShellScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final serverHosted = ref.watch(serverHostedWebProvider);
+    final serverHosted = ref.watch(hostedWebProvider);
     final canManage = ref.watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.MANAGE_SETTINGS);
     useEffect(() {
@@ -118,8 +119,7 @@ class NavigationShellScreen extends HookConsumerWidget {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;
         Future.microtask(() async {
-          await ref.read(startupWebRevisionProvider.future);
-          if (!context.mounted || ref.read(serverHostedWebProvider)) return;
+          if (!context.mounted) return;
           await checkForUpdate(
             title: ref.read(packageInfoProvider).appName,
             context: context,

@@ -115,7 +115,7 @@ AboutRepository aboutRepository(Ref ref) {
   return AboutRepository(
     client: ref.watch(graphQlClientProvider),
     packageInfo: ref.watch(packageInfoProvider),
-    isServerHosted: () async => container.read(serverHostedWebProvider),
+    isServerHosted: () async => container.read(hostedWebProvider),
   );
 }
 
@@ -141,19 +141,11 @@ class LastSeenWebUIVersion extends _$LastSeenWebUIVersion
   String? build() => initialize(DBKeys.webUIVersion);
 }
 
-final startupWebRevisionProvider = FutureProvider<String?>(
-  (ref) => kIsWeb ? readServedRevision() : null,
-);
-
-final serverHostedWebProvider = Provider<bool>(
-  (ref) => ref.watch(hostedWebProvider),
-);
-
 class WebBuildReloadRequired extends Notifier<bool> {
   @override
   bool build() => false;
   Future<void> check() async {
-    if (!ref.read(serverHostedWebProvider)) return;
+    if (!ref.read(hostedWebProvider)) return;
     final revision = await readServedRevision();
     String? flavor;
     try {

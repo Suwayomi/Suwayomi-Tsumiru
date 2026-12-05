@@ -382,15 +382,13 @@ Future<void> repairHostedServerAddress(
 }) async {
   final target =
       _normaliseUrl(pageBase ?? webInitialServerUrl()) ?? webInitialServerUrl();
-  final prefs = container.read(sharedPreferencesProvider);
   final currentExternal = container.read(serverExternalUrlProvider);
   final currentUrl = container.read(serverUrlProvider);
   final currentLan = container.read(serverLanUrlProvider);
-  final hasLan = prefs.containsKey(DBKeys.serverLanUrl.name);
-  final portToggleOn = prefs.getBool(DBKeys.serverPortToggle.name) == true;
+  final portToggleOn = container.read(serverPortToggleProvider) == true;
   if (currentExternal == target &&
       currentUrl == target &&
-      !hasLan &&
+      currentLan == null &&
       !portToggleOn) {
     return;
   }
@@ -409,26 +407,22 @@ Future<void> repairHostedServerAddress(
     }
   } else {
     if (currentExternal != target) {
-      await prefs.setString(DBKeys.serverExternalUrl.name, target);
       container
           .read(serverExternalUrlProvider.notifier)
           .updateWithPreviousState((_) => target);
     }
     if (currentUrl != target) {
-      await prefs.setString(DBKeys.serverUrl.name, target);
       container
           .read(serverUrlProvider.notifier)
           .updateWithPreviousState((_) => target);
     }
   }
-  if (prefs.containsKey(DBKeys.serverLanUrl.name)) {
-    await prefs.remove(DBKeys.serverLanUrl.name);
+  if (container.read(serverLanUrlProvider) != null) {
     container
         .read(serverLanUrlProvider.notifier)
         .updateWithPreviousState((_) => null);
   }
   if (portToggleOn) {
-    await prefs.setBool(DBKeys.serverPortToggle.name, false);
     container
         .read(serverPortToggleProvider.notifier)
         .updateWithPreviousState((_) => false);

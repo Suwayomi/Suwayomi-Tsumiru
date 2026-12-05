@@ -27,6 +27,7 @@ import '../../../settings/presentation/settings/settings_pane_scope.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/about_repository.dart';
 import '../../data/app_update.dart';
+import '../../data/hosted_web_update.dart';
 import '../../domain/about/about_dto.dart';
 import '../../domain/server_update/server_update.dart';
 import 'controllers/about_controller.dart';
@@ -132,7 +133,7 @@ class AboutScreen extends HookConsumerWidget {
     // Server version already includes revision as its patch number.
     final serverVer = about?.version;
     final packageInfo = ref.watch(packageInfoProvider);
-    final serverHosted = ref.watch(serverHostedWebProvider);
+    final serverHosted = ref.watch(hostedWebProvider);
 
     useEffect(() {
       if (toast != null) {

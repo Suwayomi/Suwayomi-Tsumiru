@@ -731,11 +731,7 @@ HostedProbeResult _classifyHostedProbe({
     return HostedProbeResult.notHosted;
   }
   if (statusCode == 404 &&
-      wwwAuthenticate != null &&
-      RegExp(
-        r'(?:^|,\s*)basic(?:\s|$)',
-        caseSensitive: false,
-      ).hasMatch(wwwAuthenticate.trim())) {
+      (wwwAuthenticate?.toLowerCase().startsWith('basic') ?? false)) {
     return HostedProbeResult.hostedBasic;
   }
   return HostedProbeResult.notHosted;

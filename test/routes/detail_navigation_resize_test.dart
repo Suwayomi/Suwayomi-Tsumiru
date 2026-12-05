@@ -11,8 +11,6 @@
 // back inside the exit transition wedged the Navigator update — a slow drag
 // through 600 px froze release builds at 100% main-thread CPU.
 
-import 'dart:async';
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,8 +151,18 @@ Future<GoRouter> _pumpRouter(
     ProviderScope(
       overrides: [
         toastProvider.overrideWithValue(null),
-        startupWebRevisionProvider.overrideWith(
-          (ref) => Completer<String?>().future,
+        graphQlClientProvider.overrideWithValue(
+          GraphQLClient(
+            link: Link.function((_, [_]) => const Stream.empty()),
+            cache: GraphQLCache(),
+          ),
+        ),
+        aboutRepositoryProvider.overrideWith(
+          (ref) => AboutRepository(
+            client: ref.watch(graphQlClientProvider),
+            packageInfo: ref.watch(packageInfoProvider),
+            isServerHosted: () async => true,
+          ),
         ),
         sharedPreferencesProvider.overrideWithValue(prefs),
         packageInfoProvider.overrideWithValue(
