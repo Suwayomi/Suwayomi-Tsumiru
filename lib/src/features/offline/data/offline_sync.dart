@@ -19,7 +19,7 @@ import 'webui_chapter_sort_meta.dart';
 /// Metadata refreshes preserve device-managed columns; callers must guard offline availability.
 
 class OfflineSync {
-  const OfflineSync(
+  OfflineSync(
     this._db, {
     this.onSynced,
     this.refetchManga,
@@ -43,7 +43,22 @@ class OfflineSync {
   /// Capture before fetching metadata to order it against concurrent push acknowledgements.
   int get syncGeneration => _db.syncGeneration;
 
-  Future<void> syncManga(
+  // The aggregate last mirrored per series, with its fetch generation. Library
+  // refetches mostly return the same values, and every write holds the
+  // catalog's single connection, which all reads wait behind.
+  final _mirrored = <int, ({MangaDto manga, int gen})>{};
+
+  /// Forgets series whose rows are gone, such as after a catalog clear, so the
+  /// next mirror writes them again.
+  Future<void> forgetMissingMirrors() async {
+    if (_mirrored.isEmpty) return;
+    final present = {for (final m in await _db.libraryManga()) m.id};
+    _mirrored.removeWhere((id, _) => !present.contains(id));
+  }
+
+  /// False when the series was skipped: the same aggregate at the same
+  /// generation was already mirrored, so the write would change nothing.
+  Future<bool> syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     bool isSettleRetry = false,
@@ -55,12 +70,17 @@ class OfflineSync {
     ),
   );
 
-  Future<void> _syncManga(
+  Future<bool> _syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     required bool isSettleRetry,
   }) async {
-    if (!_current) return;
+    if (!_current) return false;
+    final last = _mirrored[manga.id];
+    if (last != null && last.gen == fetchedAtGen && last.manga == manga) {
+      return false;
+    }
+    _mirrored.remove(manga.id);
     // Counts and baselines must commit together to avoid double-counting after a crash.
     var skippedLateAcks = 0;
     await _db.transaction(() async {
@@ -98,21 +118,26 @@ class OfflineSync {
       );
     });
     // One later fetch settles acknowledgements that raced this aggregate.
-    if (!_current) return;
+    if (!_current) return true;
     if (skippedLateAcks > 0 && !isSettleRetry && refetchManga != null) {
       final retryGen = _db.syncGeneration;
       final fresh = await refetchManga!(manga.id);
-      if (!_current) return;
+      if (!_current) return true;
       if (fresh != null && fresh.user.inLibrary) {
         await _syncManga(fresh, fetchedAtGen: retryGen, isSettleRetry: true);
-        return;
+        return true;
       }
     }
     await _db.replaceMangaCategories(
       manga.id,
       manga.categories.nodes.map((c) => c.id).toList(),
     );
+    // Only a complete mirror that settled every acknowledgement is reusable.
+    if (skippedLateAcks == 0) {
+      _mirrored[manga.id] = (manga: manga, gen: fetchedAtGen);
+    }
     if (_current) await onSynced?.call();
+    return true;
   }
 
   static bool _keepReadBaseline(OfflineChapter? row, ChapterDto server) {
