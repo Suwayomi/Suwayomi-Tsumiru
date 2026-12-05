@@ -155,6 +155,31 @@ Future<DiscoveredServer?> _confirmSuwayomi(String url) async {
   }
 }
 
+/// Accepts confirmed Suwayomi or Basic-gated hosts; closes [client].
+Future<DiscoveredServer?> confirmLanServer(
+  String url, {
+  required http.Client client,
+  Map<String, String>? extraHeaders,
+}) async {
+  try {
+    final result = await probeServer(
+      url,
+      client: client,
+      extraHeaders: extraHeaders,
+    );
+    if (!result.confirmed && !result.basicGated) return null;
+    return DiscoveredServer(
+      url: url,
+      name: result.serverName,
+      version: result.serverVersion,
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
 // Sort IPv4 hosts numerically so .2 precedes .10; use string order otherwise.
 int _byHostThenPort(DiscoveredServer a, DiscoveredServer b) {
   final ao = a.host.split('.');
