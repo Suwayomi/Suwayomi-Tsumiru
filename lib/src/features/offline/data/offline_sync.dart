@@ -19,7 +19,7 @@ import 'webui_chapter_sort_meta.dart';
 /// Metadata refreshes preserve device-managed columns; callers must guard offline availability.
 
 class OfflineSync {
-  OfflineSync(
+  const OfflineSync(
     this._db, {
     this.onSynced,
     this.refetchManga,
@@ -43,10 +43,12 @@ class OfflineSync {
   /// Capture before fetching metadata to order it against concurrent push acknowledgements.
   int get syncGeneration => _db.syncGeneration;
 
-  // The aggregate last mirrored per series, with its fetch generation. Library
-  // refetches mostly return the same values, and every write holds the
-  // catalog's single connection, which all reads wait behind.
-  final _mirrored = <int, ({MangaDto manga, int gen})>{};
+  // The aggregate last mirrored per series, with its fetch generation, kept
+  // per catalogue: sync instances come and go with their provider. Library
+  // refetches mostly return the same values, and every write takes the
+  // catalogue's writer.
+  Map<int, ({MangaDto manga, int gen})> get _mirrored =>
+      _mirroredByCatalogue[_db] ??= {};
 
   /// Forgets series whose rows are gone, such as after a catalog clear, so the
   /// next mirror writes them again.
@@ -315,3 +317,5 @@ class OfflineSync {
     if (_current) await onSynced?.call();
   }
 }
+
+final _mirroredByCatalogue = Expando<Map<int, ({MangaDto manga, int gen})>>();
