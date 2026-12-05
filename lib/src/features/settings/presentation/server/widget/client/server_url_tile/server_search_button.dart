@@ -4,17 +4,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:io';
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:network_info_plus/network_info_plus.dart';
 
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../widgets/async_buttons/async_text_button.dart';
+import '../../../../../../auth/data/custom_headers_store.dart';
+import '../../../../../../onboarding/data/server_discovery.dart';
 import '../server_port_tile/server_port_tile.dart';
 import 'server_url_tile.dart';
 
@@ -32,38 +32,23 @@ class ServerSearchButton extends ConsumerWidget {
     ref.read(serverLanUrlProvider.notifier).update(tempUrl);
   }
 
-  Future<String?> getServerAddress(int? port) async {
-    final ip = await NetworkInfo().getWifiIP();
-    if (ip.isBlank) return null;
-
-    port ??= 4567;
-    String serverIp = ip!;
-
-    if (await pingIp(serverIp, port)) return DBKeys.serverUrl.initial;
-
-    final String subnet = ip.substring(0, ip.lastIndexOf('.'));
-
-    for (var i = 0; i < 254; i++) {
-      serverIp = '$subnet.$i';
-      if (await pingIp(serverIp, port)) return "http://$serverIp";
+  /// Searches the configured port with the onboarding sweep; this device's own
+  /// server keeps the loopback default.
+  Future<String?> getServerAddress(WidgetRef ref, int port) async {
+    final ip = await localLanIp();
+    if (ip == null || ip.isEmpty) return null;
+    final headers = ref.read(customHttpHeadersProvider).value;
+    final found = await discoverServersOnLan(
+      wifiIp: () async => ip,
+      ports: [port],
+      confirm: (url) =>
+          confirmLanServer(url, client: http.Client(), extraHeaders: headers),
+    );
+    if (found.isEmpty) return null;
+    if (found.any((server) => server.host == ip)) {
+      return DBKeys.serverUrl.initial;
     }
-    return null;
-  }
-
-  Future<bool> pingIp(String ip, int port) async {
-    bool isValidIp = false;
-    await Socket.connect(
-      ip,
-      port,
-      timeout: const Duration(milliseconds: 50),
-    ).then((socket) async {
-      await InternetAddress(socket.address.address).reverse().then(
-        (value) => isValidIp = true,
-        onError: (_) => isValidIp = true,
-      );
-      socket.destroy();
-    }, onError: (_) => null);
-    return isValidIp;
+    return 'http://${found.first.host}';
   }
 
   @override
@@ -75,7 +60,7 @@ class ServerSearchButton extends ConsumerWidget {
       icon: const Icon(FluentIcons.search_24_regular),
       onPressed: port != null
           ? () async {
-              final value = await getServerAddress(port);
+              final value = await getServerAddress(ref, port);
               if (value != null) {
                 await _update(value, ref);
               } else {
