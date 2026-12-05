@@ -79,15 +79,16 @@ class SignInActions {
   }) async {
     if (!accounts) return;
     final diff = proposed.difference(before);
-    if (diff.credentials ||
-        (before.mode != AuthType.uiLogin &&
-            proposed.mode == AuthType.uiLogin)) {
+    if (proposed.mode != AuthType.none &&
+        (diff.credentials ||
+            (before.mode != AuthType.uiLogin &&
+                proposed.mode == AuthType.uiLogin))) {
       if (proposed.username.trim().isEmpty ||
           proposed.password.trim().isEmpty) {
         throw const SignInPreflightException('credentials');
       }
     }
-    if (!diff.username &&
+    if ((!diff.username || proposed.username.trim().isEmpty) &&
         !(before.mode != AuthType.uiLogin &&
             proposed.mode == AuthType.uiLogin)) {
       return;
@@ -128,9 +129,10 @@ class SignInActions {
     required bool accounts,
     required bool admin,
     required bool web,
+    ProviderContainer? scope,
   }) async {
     // The default Server tab can unmount this widget during the handover.
-    final container = ProviderScope.containerOf(ref.context, listen: false);
+    final container = scope ?? ProviderScope.containerOf(ref.context, listen: false);
     final sameOrigin = container.read(webSameOriginProvider);
     final access = container.read(settledAccountAccessProvider);
     final permissions = AccountPermissionGuard(() => access);

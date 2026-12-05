@@ -1,3 +1,4 @@
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -133,20 +134,38 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
           );
         }
         final diff = proposed.difference(before);
-        final decision = decideSignInTransition(
-          accounts: accounts,
-          currentMode: before.mode,
-          finalMode: proposed.mode,
-          diff: diff,
-          admin: admin,
-          web: web,
-          sameOrigin: sameOrigin,
-          hasCredentials:
-              proposed.username.trim().isNotEmpty &&
-              proposed.password.trim().isNotEmpty,
-        );
-        if (decision.refusal != null) {
-          ref.read(toastProvider)?.show(refusal(decision.refusal!));
+        final splitUiLogin =
+            accounts &&
+            proposed.mode == AuthType.uiLogin &&
+            before.mode != AuthType.uiLogin &&
+            diff.credentials;
+        final credsStep = splitUiLogin
+            ? before.copyWith(
+                username: proposed.username,
+                password: proposed.password,
+              )
+            : null;
+        final hasCredentials =
+            proposed.username.trim().isNotEmpty &&
+            proposed.password.trim().isNotEmpty;
+        SignInDecision transition(SignInValues from, SignInValues to) =>
+            decideSignInTransition(
+              accounts: accounts,
+              currentMode: from.mode,
+              finalMode: to.mode,
+              diff: to.difference(from),
+              admin: admin,
+              web: web,
+              sameOrigin: sameOrigin,
+              hasCredentials: hasCredentials,
+            );
+        final firstRefusal = credsStep == null
+            ? null
+            : transition(before, credsStep).refusal;
+        final decision = transition(credsStep ?? before, proposed);
+        final reason = firstRefusal ?? decision.refusal;
+        if (reason != null) {
+          ref.read(toastProvider)?.show(refusal(reason));
           return;
         }
         final actions = SignInActions(ref);
@@ -177,13 +196,33 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
           );
           if (confirmed != true || !context.mounted) return;
         }
-        await actions.save(
-          before: before,
-          proposed: proposed,
-          accounts: accounts,
-          admin: admin,
-          web: web,
-        );
+        if (credsStep != null) {
+          final container = ProviderScope.containerOf(context, listen: false);
+          await actions.save(
+            before: before,
+            proposed: credsStep,
+            accounts: accounts,
+            admin: admin,
+            web: web,
+            scope: container,
+          );
+          await actions.save(
+            before: credsStep,
+            proposed: proposed,
+            accounts: accounts,
+            admin: admin,
+            web: web,
+            scope: container,
+          );
+        } else {
+          await actions.save(
+            before: before,
+            proposed: proposed,
+            accounts: accounts,
+            admin: admin,
+            web: web,
+          );
+        }
       } on SignInPreflightException catch (error) {
         if (!context.mounted) return;
         ref.read(toastProvider)?.show(switch (error.reason) {
@@ -251,9 +290,7 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                                         isWebUnsupportedAuthMode(mode)) &&
                                     !(accounts &&
                                         !admin &&
-                                        isWebUnsupportedAuthMode(mode)) &&
-                                    before.username.trim().isNotEmpty &&
-                                    before.password.trim().isNotEmpty),
+                                        isWebUnsupportedAuthMode(mode))),
                             onChange: (mode) =>
                                 Navigator.pop(dialogContext, mode),
                           ),
@@ -262,7 +299,36 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
                         if (selected != null &&
                             selected != before.mode &&
                             mounted) {
-                          await save(before.copyWith(mode: selected));
+                          if (selected != AuthType.none &&
+                              admin &&
+                              (before.username.trim().isEmpty ||
+                                  before.password.trim().isEmpty)) {
+                            final creds = await showDialog<(String, String)>(
+                              context: context,
+                              builder: (dialogContext) => _SignInCredentialsDialog(
+                                title: signInModeLabel(context, selected),
+                                usernameLabel: accounts
+                                    ? l.serverAdminUsername
+                                    : l.serverAuthUsername,
+                                passwordLabel: accounts
+                                    ? l.serverAdminPassword
+                                    : l.serverAuthPassword,
+                                initialUsername: before.username,
+                                initialPassword: before.password,
+                              ),
+                              animationStyle: context.motionStyle,
+                            );
+                            if (creds == null || !mounted) return;
+                            await save(
+                              before.copyWith(
+                                mode: selected,
+                                username: creds.$1,
+                                password: creds.$2,
+                              ),
+                            );
+                          } else {
+                            await save(before.copyWith(mode: selected));
+                          }
                         }
                       }
                     : null,
@@ -341,6 +407,113 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _SignInCredentialsDialog extends StatefulWidget {
+  const _SignInCredentialsDialog({
+    required this.title,
+    required this.usernameLabel,
+    required this.passwordLabel,
+    required this.initialUsername,
+    required this.initialPassword,
+  });
+
+  final String title;
+  final String usernameLabel;
+  final String passwordLabel;
+  final String initialUsername;
+  final String initialPassword;
+
+  @override
+  State<_SignInCredentialsDialog> createState() =>
+      _SignInCredentialsDialogState();
+}
+
+class _SignInCredentialsDialogState extends State<_SignInCredentialsDialog> {
+  late final _userController =
+      TextEditingController(text: widget.initialUsername);
+  late final _passController =
+      TextEditingController(text: widget.initialPassword);
+  bool _obscured = true;
+  bool _missing = false;
+
+  @override
+  void dispose() {
+    _userController.dispose();
+    _passController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final user = _userController.text;
+    final pass = _passController.text;
+    if (user.trim().isEmpty || pass.trim().isEmpty) {
+      setState(() => _missing = true);
+      return;
+    }
+    Navigator.pop(context, (user, pass));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _userController,
+            autofocus: widget.initialUsername.trim().isEmpty,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: widget.usernameLabel,
+              border: const OutlineInputBorder(),
+            ),
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _passController,
+            autofocus: widget.initialUsername.trim().isNotEmpty,
+            obscureText: _obscured,
+            decoration: InputDecoration(
+              labelText: widget.passwordLabel,
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscured
+                      ? FluentIcons.eye_24_regular
+                      : FluentIcons.eye_off_24_regular,
+                ),
+                onPressed: () => setState(() => _obscured = !_obscured),
+              ),
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+          if (_missing) ...[
+            const SizedBox(height: 8),
+            Text(
+              l.serverSignInCredentialsRequired,
+              style: TextStyle(color: context.theme.colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: Text(l.save),
+        ),
       ],
     );
   }
