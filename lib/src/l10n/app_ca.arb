@@ -4582,5 +4582,34 @@
     "inAppUpdateFailed": "No s'ha pogut obtenir l'actualització. Torneu-ho a provar o obteniu-la a GitHub.",
     "@inAppUpdateFailed": {
         "description": "Error line in the app update dialog when the in-app APK download or install fails"
+    },
+    "einkMode": "Mode de tinta electrònica",
+    "einkModeTurnOnTitle": "Voleu activar el mode de tinta electrònica?",
+    "einkModeTurnOnMessage": "Això canvia el tema, les transicions de pàgina, el fons del lector i el parpelleig de la pàgina. Si el desactiveu, es restableixen.",
+    "einkModeTurnOn": "Activa",
+    "einkModeTurnOff": "Desactiva",
+    "einkModeOnTitle": "El mode de tinta electrònica està activat",
+    "einkModeOnMessage": "Tsumiru ha detectat una pantalla de tinta electrònica i ha canviat a un aspecte en blanc i negre sense animacions. Podeu canviar-ho a Configuració > Aparença.",
+    "einkModeOnBooxNote": "A Boox, desactiveu la congelació de Tsumiru a la configuració «Freeze» de la pantalla «Apps» perquè les actualitzacions de la biblioteca es puguin executar en segon pla.",
+    "einkOfferTitle": "Voleu activar el mode de tinta electrònica?",
+    "einkOfferMessage": "Sembla que és un lector de tinta electrònica. El mode de tinta electrònica canvia a un aspecte en blanc i negre sense animacions i modifica el fons del lector i el parpelleig de la pàgina. Podeu canviar-ho més endavant a Configuració > Aparença.",
+    "einkOfferTurnOn": "Activa",
+    "pageNumber": "Pàgina {current}",
+    "@pageNumber": {
+        "description": "Current page label when total page count is unknown",
+        "placeholders": {
+            "current": {
+                "type": "int",
+                "example": "1"
+            }
+        }
+    },
+    "goToPage": "Ves a la pàgina",
+    "@goToPage": {
+        "description": "Title of the dialog to jump to a specific page"
+    },
+    "go": "Ves",
+    "@go": {
+        "description": "Confirm button label for jumping to a page"
     }
 }
