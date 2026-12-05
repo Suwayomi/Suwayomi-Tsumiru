@@ -256,7 +256,7 @@ Future<void> replayCompletionLog({
 
   if (entries.any((entry) => entry is TimeoutEntry)) await onTimeout?.call();
   await log.truncate();
-  recordDiagnostic(
+  recordDetail(
     '[${DateTime.now().toIso8601String()}] offline-replay: '
     'entries=${entries.length} scoped=$scoped dirs=${recovery.dirs} '
     'checked=${recovery.checked} listMs=${recovery.listMs} '
