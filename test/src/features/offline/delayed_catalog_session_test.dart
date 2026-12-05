@@ -73,13 +73,15 @@ class _Sync extends Fake implements OfflineSync {
   @override
   int get syncGeneration => 0;
   @override
-  Future<void> forgetMissingMirrors() async {}
+  Future<MirrorState> mirrorState() async =>
+      (keys: <int, String>{}, unaligned: <int>{});
 
   @override
   Future<bool> syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     bool isSettleRetry = false,
+    MirrorState? known,
   }) async {
     mangaWrites++;
     return true;

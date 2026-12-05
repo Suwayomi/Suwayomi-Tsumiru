@@ -43,33 +43,29 @@ class OfflineSync {
   /// Capture before fetching metadata to order it against concurrent push acknowledgements.
   int get syncGeneration => _db.syncGeneration;
 
-  // What was last mirrored per series (see _mirrorKey), with its fetch generation, kept
-  // per catalogue: sync instances come and go with their provider. Library
-  // refetches mostly return the same values, and every write takes the
-  // catalogue's writer.
-  Map<int, ({String key, int gen})> get _mirrored =>
-      _mirroredByCatalogue[_db] ??= {};
+  /// What the catalogue holds for every series, read once for a library run
+  /// rather than twice per series.
+  Future<MirrorState> mirrorState() async => (
+    keys: await _db.mirrorKeys(),
+    unaligned: await _db.mangaWithUnalignedReadStates(),
+  );
 
-  /// Forgets series whose rows are gone, such as after a catalog clear, so the
-  /// next mirror writes them again.
-  Future<void> forgetMissingMirrors() async {
-    if (_mirrored.isEmpty) return;
-    final present = {for (final m in await _db.libraryManga()) m.id};
-    _mirrored.removeWhere((id, _) => !present.contains(id));
-  }
-
-  /// False when the series was skipped: the same aggregate was already
-  /// mirrored and none of its read states was acknowledged since, so the
-  /// write would change nothing.
+  /// False when the series was skipped: the catalogue already holds these
+  /// values (see [OfflineMangas.mirrorKey]) and no acknowledged read state of
+  /// it awaits alignment, so the write would change nothing. Library
+  /// refetches mostly return the same values, and every write takes the
+  /// catalogue's writer. [known] comes from [mirrorState].
   Future<bool> syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     bool isSettleRetry = false,
+    MirrorState? known,
   }) => _track(
     () => _syncManga(
       manga,
       fetchedAtGen: fetchedAtGen,
       isSettleRetry: isSettleRetry,
+      known: known,
     ),
   );
 
@@ -77,20 +73,19 @@ class OfflineSync {
     MangaDto manga, {
     required int fetchedAtGen,
     required bool isSettleRetry,
+    MirrorState? known,
   }) async {
     if (!_current) return false;
-    final last = _mirrored[manga.id];
     final key = _mirrorKey(manga);
-    if (last != null && last.key == key) {
-      if (last.gen == fetchedAtGen) return false;
-      // A newer generation only matters through this series' own acknowledgements.
-      if (last.gen < fetchedAtGen &&
-          !await _db.acknowledgedSince(manga.id, last.gen)) {
-        _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
-        return false;
-      }
+    final state =
+        known ??
+        (
+          keys: await _db.mirrorKeys(mangaId: manga.id),
+          unaligned: await _db.mangaWithUnalignedReadStates(mangaId: manga.id),
+        );
+    if (state.keys[manga.id] == key && !state.unaligned.contains(manga.id)) {
+      return false;
     }
-    _mirrored.remove(manga.id);
     // Counts and baselines must commit together to avoid double-counting after a crash.
     var skippedLateAcks = 0;
     await _db.transaction(() async {
@@ -143,9 +138,7 @@ class OfflineSync {
       manga.categories.nodes.map((c) => c.id).toList(),
     );
     // Only a complete mirror that settled every acknowledgement is reusable.
-    if (skippedLateAcks == 0) {
-      _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
-    }
+    if (skippedLateAcks == 0) await _db.setMirrorKey(manga.id, key);
     if (_current) await onSynced?.call();
     return true;
   }
@@ -326,7 +319,9 @@ class OfflineSync {
   }
 }
 
-final _mirroredByCatalogue = Expando<Map<int, ({String key, int gen})>>();
+/// Mirror keys per series, and the series with read states to align; see
+/// [OfflineSync.mirrorState].
+typedef MirrorState = ({Map<int, String> keys, Set<int> unaligned});
 
 // Only what the mirror writes: the aggregate also carries values the server
 // computes per request (age, chaptersAge), so two identical fetches never

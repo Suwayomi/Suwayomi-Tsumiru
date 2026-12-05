@@ -17,7 +17,7 @@ void main() {
   tearDown(() => db.close());
 
   test('schema version and defaults round-trip', () async {
-    expect(db.schemaVersion, 21);
+    expect(db.schemaVersion, 22);
     await db.upsertCategory(1, 'Reading', 0, isHidden: false);
     expect((await db.allOfflineCategories()).single.webUiMetaJson, null);
     expect((await db.allOfflineCategories()).single.pendingWebUiMetaJson, null);
