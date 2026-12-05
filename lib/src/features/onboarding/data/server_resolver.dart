@@ -8,16 +8,31 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../constants/enum.dart';
 import '../../../utils/network/endpoint_selection.dart'
     show kAboutProbeQuery, readAboutServer;
+import '../../../utils/network/gateway_status.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 
 export '../../../utils/network/endpoint_selection.dart' show kAboutProbeQuery;
 
 
+
+const kHostedWebKey = 'hostedWeb';
+
+enum HostedProbeResult {
+  hostedOpen,
+  hostedUiLogin,
+  hostedBasic,
+  unknown,
+  notHosted;
+
+  bool get isHosted =>
+      this == hostedOpen || this == hostedUiLogin || this == hostedBasic;
+}
 
 enum ProbeAuthMode {
   /// Both aboutServer and the protected probe returned data.
@@ -337,7 +352,8 @@ AuthType? detectAuthType({
 /// Appends /api/graphql structurally, preserving the server base path.
 Uri graphqlUriFor(String baseUrl) {
   final base = Uri.parse(baseUrl);
-  return base.replace(pathSegments: [...base.pathSegments, 'api', 'graphql']);
+  final segs = base.pathSegments.where((s) => s.isNotEmpty);
+  return base.replace(pathSegments: [...segs, 'api', 'graphql']);
 }
 
 /// Strips a trailing api/graphql from redirects; other destinations remain unchanged.
@@ -685,8 +701,53 @@ Future<bool> webAuthRequired(
   return probe.required;
 }
 
+bool _hasDownloadStatus(Map<String, dynamic> decoded) {
+  final data = decoded['data'];
+  final status = data is Map ? data['downloadStatus'] : null;
+  return status is Map && status['__typename'] == 'DownloadStatus';
+}
+
+HostedProbeResult _classifyHostedProbe({
+  required int statusCode,
+  required String body,
+  String? wwwAuthenticate,
+}) {
+  if (isGatewayStatus(statusCode)) {
+    return HostedProbeResult.unknown;
+  }
+  if (statusCode == 200) {
+    final decoded = _tryDecode(body);
+    if (decoded == null) return HostedProbeResult.notHosted;
+    final errors = decoded['errors'];
+    if (errors != null) {
+      if (errors is! List) return HostedProbeResult.notHosted;
+      if (errors.isNotEmpty) {
+        for (final e in errors) {
+          if (e is Map) {
+            final msg = e['message'];
+            if (msg is String && msg.contains('UnauthorizedException')) {
+              return HostedProbeResult.hostedUiLogin;
+            }
+          }
+        }
+        return HostedProbeResult.notHosted;
+      }
+    }
+    if (_hasDownloadStatus(decoded)) {
+      return HostedProbeResult.hostedOpen;
+    }
+    return HostedProbeResult.notHosted;
+  }
+  if ((statusCode == 401 || statusCode == 404) &&
+      (wwwAuthenticate?.toLowerCase().startsWith('basic') ?? false)) {
+    return HostedProbeResult.hostedBasic;
+  }
+  return HostedProbeResult.notHosted;
+}
+
 /// Web cannot observe the root redirect; 200 + Unauthorized therefore selects UI login.
-Future<({bool required, AuthType? detected})> webAuthProbe(
+Future<({bool required, AuthType? detected, HostedProbeResult hosted})>
+webAuthProbe(
   String baseUrl, {
   required http.Client client,
   Duration timeout = const Duration(seconds: 4),
@@ -713,17 +774,53 @@ Future<({bool required, AuthType? detected})> webAuthProbe(
         resp.statusCode == 401 ||
         resp.statusCode == 403 ||
         _bodyIndicatesUnauthorised(resp.body);
+    final wwwAuthenticate = resp.headers['www-authenticate'];
     return (
       required: unauthorized,
       detected: detectAuthType(
         probeStatus: resp.statusCode,
-        wwwAuthenticate: resp.headers['www-authenticate'],
+        wwwAuthenticate: wwwAuthenticate,
         probeUnauthorized: unauthorized,
         rootStatus: null,
       ),
+      hosted: _classifyHostedProbe(
+        statusCode: resp.statusCode,
+        body: resp.body,
+        wwwAuthenticate: wwwAuthenticate,
+      ),
     );
   } catch (_) {
-    return (required: true, detected: null);
+    return (
+      required: true,
+      detected: null,
+      hosted: HostedProbeResult.unknown,
+    );
+  }
+}
+
+Future<HostedProbeResult> probeHostedWeb(
+  SharedPreferences prefs, {
+  required String baseUrl,
+  http.Client? client,
+  Duration timeout = const Duration(seconds: 4),
+}) async {
+  final httpClient = client ?? http.Client();
+  try {
+    final probe = await webAuthProbe(
+      baseUrl,
+      client: httpClient,
+      timeout: timeout,
+    );
+    if (probe.hosted.isHosted) {
+      await prefs.setBool(kHostedWebKey, true);
+    } else if (probe.hosted == HostedProbeResult.notHosted) {
+      await prefs.remove(kHostedWebKey);
+    }
+    return probe.hosted;
+  } catch (_) {
+    return HostedProbeResult.unknown;
+  } finally {
+    if (client == null) httpClient.close();
   }
 }
 
@@ -780,10 +877,7 @@ Future<bool> authProbeAuthorized(
     if (decoded == null) return false;
     final errors = decoded['errors'];
     if (errors != null && (errors is! List || errors.isNotEmpty)) return false;
-    final data = decoded['data'];
-    if (data is! Map) return false;
-    final status = data['downloadStatus'];
-    return status is Map && status['__typename'] == 'DownloadStatus';
+    return _hasDownloadStatus(decoded);
   } catch (_) {
     return false;
   }

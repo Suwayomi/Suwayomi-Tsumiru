@@ -23,6 +23,7 @@ import 'src/constants/db_keys.dart';
 import 'src/constants/enum.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
+import 'src/features/about/data/hosted_web_update.dart';
 import 'src/features/about/presentation/about/controllers/about_controller.dart';
 import 'src/features/account/data/account_bootstrap.dart';
 import 'src/features/account/data/account_session_startup.dart';
@@ -48,6 +49,7 @@ import 'src/features/offline/data/offline_repository.dart';
 import 'src/features/offline/data/offline_runtime_storage.dart';
 import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
+import 'src/features/onboarding/data/server_resolver.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -134,7 +136,32 @@ Future<void> _startApp() async {
   SystemChrome.setPreferredOrientations(DeviceOrientation.values);
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
-  final container = _createSessionContainer(packageInfo, sharedPreferences);
+  var hostedWeb = false;
+  var hostedProbeResult = HostedProbeResult.unknown;
+  Future<HostedProbeResult>? backgroundHostedProbe;
+  if (kIsWeb) {
+    final pageBase = webInitialServerUrl();
+    if (sharedPreferences.getBool(kHostedWebKey) == true) {
+      hostedWeb = true;
+      backgroundHostedProbe = probeHostedWeb(
+        sharedPreferences,
+        baseUrl: pageBase,
+      );
+    } else {
+      hostedProbeResult = await probeHostedWeb(
+        sharedPreferences,
+        baseUrl: pageBase,
+      );
+      hostedWeb = hostedProbeResult.isHosted;
+    }
+  }
+
+  final container = _createSessionContainer(
+    packageInfo,
+    sharedPreferences,
+    hostedWeb: hostedWeb,
+    hostedProbeResult: hostedProbeResult,
+  );
 
   final secure = container.read(secureStorageProvider);
 
@@ -217,7 +244,7 @@ Future<void> _startApp() async {
   }
 
   try {
-    await seedFirstRunPreferences(sharedPreferences);
+    await seedFirstRunPreferences(sharedPreferences, hosted: hostedWeb);
   } catch (e, st) {
     debugPrint('onboarding migration failed: $e\n$st');
   }
@@ -298,6 +325,21 @@ Future<void> _startApp() async {
     debugPrint('auth preload failed, falling back to empty state: $e\n$st');
   }
 
+  if (hostedWeb) {
+    try {
+      await repairHostedServerAddress(container);
+    } catch (e, st) {
+      debugPrint('hosted server address repair failed: $e\n$st');
+    }
+    if (backgroundHostedProbe == null) {
+      try {
+        await applyHostedSignInMode(container, hostedProbeResult);
+      } catch (e, st) {
+        debugPrint('hosted sign-in sync failed: $e\n$st');
+      }
+    }
+  }
+
   // Start proactive auth refresh before any image request can use an expired token.
   try {
     container.read(authCoordinatorProvider.notifier);
@@ -326,8 +368,28 @@ Future<void> _startApp() async {
     );
   }
   container.read(authCredentialsStoreProvider.notifier).activateSession();
-  container.read(serverEndpointResolverProvider.notifier);
+  if (!hostedWeb) {
+    container.read(serverEndpointResolverProvider.notifier);
+  }
   var activeContainer = container;
+  if (backgroundHostedProbe != null) {
+    unawaited(
+      backgroundHostedProbe.then((result) async {
+        hostedProbeResult = result;
+        final target = activeContainer;
+        try {
+          target
+              .read(hostedWebProbeResultProvider.notifier)
+              .update(result);
+          if (hostedWeb) {
+            await applyHostedSignInMode(target, result);
+          }
+        } catch (e, st) {
+          debugPrint('hosted background probe sync failed: $e\n$st');
+        }
+      }),
+    );
+  }
   var startup = AccountSessionStartup(container)..start();
   _setupDeepLinkListener(() => activeContainer);
 
@@ -342,6 +404,8 @@ Future<void> _startApp() async {
     final next = _createSessionContainer(
       packageInfo,
       sharedPreferences,
+      hostedWeb: hostedWeb,
+      hostedProbeResult: hostedProbeResult,
       coverCache: previous.read(coverCacheManagerProvider),
     );
     OfflineStorage? transferred;
@@ -368,11 +432,23 @@ Future<void> _startApp() async {
           .replace(drain: () async {}, open: () async => transferred);
       next.read(authCredentialsStoreProvider.notifier).activateSession();
       next.read(authCoordinatorProvider.notifier);
-      next.read(serverEndpointResolverProvider.notifier);
+      if (!hostedWeb) {
+        next.read(serverEndpointResolverProvider.notifier);
+      }
       nextStartup = AccountSessionStartup(next);
       nextStartup.start();
       startup = nextStartup;
       activeContainer = next;
+      next
+          .read(hostedWebProbeResultProvider.notifier)
+          .update(hostedProbeResult);
+      if (hostedWeb && hostedProbeResult != HostedProbeResult.unknown) {
+        try {
+          await applyHostedSignInMode(next, hostedProbeResult);
+        } catch (e, st) {
+          debugPrint('hosted sign-in sync failed: $e\n$st');
+        }
+      }
       return next;
     } catch (_) {
       nextStartup?.dispose();
@@ -440,6 +516,8 @@ Future<void> _startApp() async {
 ProviderContainer _createSessionContainer(
   PackageInfo packageInfo,
   SharedPreferences preferences, {
+  required bool hostedWeb,
+  HostedProbeResult hostedProbeResult = HostedProbeResult.unknown,
   CacheManager? coverCache,
 }) => ProviderContainer(
   observers: [ProviderFailureLogger()],
@@ -449,6 +527,10 @@ ProviderContainer _createSessionContainer(
   overrides: [
     packageInfoProvider.overrideWithValue(packageInfo),
     sharedPreferencesProvider.overrideWithValue(preferences),
+    hostedWebProvider.overrideWithValue(hostedWeb),
+    hostedWebProbeResultProvider.overrideWith(
+      () => HostedWebProbeResult(hostedProbeResult),
+    ),
     if (coverCache != null)
       coverCacheManagerProvider.overrideWithValue(coverCache),
     authSessionTransitionProvider.overrideWith(

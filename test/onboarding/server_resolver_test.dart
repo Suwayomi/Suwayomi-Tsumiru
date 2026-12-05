@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/onboarding/data/server_resolver.dart';
 
@@ -244,5 +245,57 @@ void main() {
       ),
       VerifiedAuthMode.uiLogin,
     );
+  });
+
+  test('hosted probe classification and per-origin marker', () async {
+    const uiBody =
+        '{"data":null,"errors":[{"message":"suwayomi.tachidesk.server.user.UnauthorizedException: Unauthorized"}]}';
+    final cases = [
+      (200, _authOpen, <String, String>{}, HostedProbeResult.hostedOpen, true),
+      (200, uiBody, <String, String>{}, HostedProbeResult.hostedUiLogin, true),
+      (
+        404,
+        'Not Found',
+        {'www-authenticate': 'Basic realm="suwayomi"'},
+        HostedProbeResult.hostedBasic,
+        true,
+      ),
+      (
+        401,
+        'Unauthorized',
+        {'www-authenticate': 'Basic realm="Suwayomi"'},
+        HostedProbeResult.hostedBasic,
+        true,
+      ),
+      (404, 'Not Found', <String, String>{}, HostedProbeResult.notHosted, null),
+      (502, 'Bad Gateway', <String, String>{}, HostedProbeResult.unknown, true),
+      (200, _authUnauthorized, <String, String>{}, HostedProbeResult.notHosted, null),
+      (200, '{"ok":true}', <String, String>{}, HostedProbeResult.notHosted, null),
+    ];
+    for (final (status, body, headers, expected, expectedMarker) in cases) {
+      SharedPreferences.setMockInitialValues(
+        expected.isHosted ? {} : {kHostedWebKey: true},
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final result = await probeHostedWeb(
+        prefs,
+        baseUrl: 'http://h:4567',
+        client: MockClient((_) async => http.Response(body, status, headers: headers)),
+      );
+      expect(result, expected);
+      expect(prefs.getBool(kHostedWebKey), expectedMarker);
+    }
+
+    SharedPreferences.setMockInitialValues({kHostedWebKey: true});
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      await probeHostedWeb(
+        prefs,
+        baseUrl: 'http://h:4567',
+        client: MockClient((_) async => throw http.ClientException('down')),
+      ),
+      HostedProbeResult.unknown,
+    );
+    expect(prefs.getBool(kHostedWebKey), isTrue);
   });
 }

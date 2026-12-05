@@ -18,6 +18,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/platform_runtime.dart';
+import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
@@ -1872,21 +1873,22 @@ List<SettingsSearchEntry> get connectionSettingsSearchEntries => [
     title: (l) => l.serverUrl,
     breadcrumb: (l) => '${l.connection} › ${l.server}',
     open: (c) => const ConnectionRoute(highlight: 'serverUrl').push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(hostedWebProvider),
   ),
   SettingsSearchEntry(
     id: 'serverLanUrl',
     title: (l) => l.serverLanUrl,
     breadcrumb: (l) => '${l.connection} › ${l.server}',
     open: (c) => const ConnectionRoute(highlight: 'serverLanUrl').push(c),
-    visible: (ref, _) => ref.watch(serverLanUrlProvider) != null,
+    visible: (ref, _) =>
+        !ref.watch(hostedWebProvider) && ref.watch(serverLanUrlProvider) != null,
   ),
   SettingsSearchEntry(
     id: 'authentication',
     title: (l) => l.authType,
     breadcrumb: (l) => '${l.connection} › ${l.accountTitle}',
     open: (c) => const ConnectionRoute(highlight: 'authentication').push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(hostedWebProvider),
   ),
   SettingsSearchEntry(
     id: 'customHeaders',

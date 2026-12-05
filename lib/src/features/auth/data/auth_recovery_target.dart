@@ -9,6 +9,8 @@ import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/web_auth_mode.dart';
+import '../../about/data/hosted_web_update.dart';
+import '../../about/data/web_update_browser.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/data/signed_out.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
@@ -19,6 +21,7 @@ import '../../settings/presentation/server/widget/client/server_url_tile/server_
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../../settings/presentation/server/widget/sign_in/graphql/__generated__/sign_in.graphql.dart';
 import 'auth_credentials_store.dart';
+import 'auth_session_status.dart';
 import 'auth_state.dart';
 import 'custom_headers_store.dart';
 
@@ -35,9 +38,66 @@ class AuthRecoveryTarget extends Notifier<AuthType?> {
 final authRecoveryTargetProvider =
     NotifierProvider<AuthRecoveryTarget, AuthType?>(AuthRecoveryTarget.new);
 
+final hostedUiLoginRequiredProvider = Provider<bool>((ref) {
+  if (!ref.watch(hostedWebProvider)) return false;
+  final probe = ref.watch(hostedWebProbeResultProvider);
+  final authType = ref.watch(authTypeKeyProvider) ?? AuthType.none;
+  final hasCredentials = ref.watch(hasStoredCredentialsProvider);
+  final signedOut = ref.watch(signedOutProvider);
+  final needsReauth = ref.watch(needsReauthProvider);
+  final recoveryTarget = ref.watch(authRecoveryTargetProvider);
+  final isUiServer =
+      probe == HostedProbeResult.hostedUiLogin ||
+      authType == AuthType.uiLogin ||
+      recoveryTarget == AuthType.uiLogin;
+  if (!isUiServer) return false;
+  return !hasCredentials ||
+      signedOut ||
+      needsReauth ||
+      recoveryTarget == AuthType.uiLogin;
+});
+
 final authModeProbeHttpClientProvider = Provider<http.Client Function()>(
   (ref) => http.Client.new,
 );
+
+final hostedSessionReloadProvider = Provider<bool Function()>(
+  (ref) => reloadHostedSessionOnce,
+);
+
+Future<void> applyHostedSignInMode(
+  ProviderContainer container,
+  HostedProbeResult probeResult,
+) async {
+  final isOpenOrBasic =
+      probeResult == HostedProbeResult.hostedOpen ||
+      probeResult == HostedProbeResult.hostedBasic;
+  final isUiLogin = probeResult == HostedProbeResult.hostedUiLogin;
+  if (!isOpenOrBasic && !isUiLogin) return;
+  final credentials = await container.read(authCredentialsStoreProvider.future);
+  final basic = await container.read(credentialsProvider.future);
+  final prefs = container.read(sharedPreferencesProvider);
+  final hasBasic =
+      basic != null || prefs.containsKey(DBKeys.basicCredentials.name);
+  final hasSimpleCookie = credentials.simpleLoginCookie != null;
+  final signedOut = isOpenOrBasic && container.read(signedOutProvider);
+  final authType = container.read(authTypeKeyProvider) ?? AuthType.none;
+  final resetAuthMode = isOpenOrBasic
+      ? authType != AuthType.none
+      : authType == AuthType.basic || authType == AuthType.simpleLogin;
+  if (!hasBasic && !hasSimpleCookie && !signedOut && !resetAuthMode) {
+    return;
+  }
+  final store = container.read(authCredentialsStoreProvider.notifier);
+  if (hasBasic) await store.clearBasicCredentials();
+  if (hasSimpleCookie) await store.clearSimpleLoginCookie();
+  if (signedOut) await container.read(signedOutProvider.notifier).set(false);
+  if (resetAuthMode) {
+    container.read(authTypeKeyProvider.notifier).update(AuthType.none);
+    container.read(needsReauthProvider.notifier).set(false);
+    container.read(authRecoveryTargetProvider.notifier).set(null);
+  }
+}
 
 class AuthModeReconciler {
   AuthModeReconciler(this.ref);
@@ -88,6 +148,14 @@ class AuthModeReconciler {
         ref.read(onboardingCompleteProvider) != true) {
       return;
     }
+    final hosted = ref.read(hostedWebProvider);
+    final hostedProbe = ref.read(hostedWebProbeResultProvider);
+    if (hosted &&
+        (hostedProbe == HostedProbeResult.hostedOpen ||
+            hostedProbe == HostedProbeResult.hostedBasic)) {
+      ref.read(hostedSessionReloadProvider)();
+      return;
+    }
     final store = ref.read(authCredentialsStoreProvider.notifier);
     if (store.identityChanging) return;
     _reading = true;
@@ -98,12 +166,16 @@ class AuthModeReconciler {
       final savedNone =
           (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none;
       if (savedNone || ref.read(signedOutProvider)) {
-        target =
-            await _probeFirstSignInMode() ??
-            (savedNone
-                ? (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic)
-                : mode);
-        if (!current()) return;
+        if (hosted) {
+          target = AuthType.uiLogin;
+        } else {
+          target =
+              await _probeFirstSignInMode() ??
+              (savedNone
+                  ? (ref.read(isWebProvider) ? AuthType.uiLogin : AuthType.basic)
+                  : mode);
+          if (!current()) return;
+        }
       }
       final access = ref.read(settledAccountAccessProvider);
       if (access.user != null &&

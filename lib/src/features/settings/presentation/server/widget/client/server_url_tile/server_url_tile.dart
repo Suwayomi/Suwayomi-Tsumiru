@@ -27,6 +27,7 @@ import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../../../../about/data/hosted_web_update.dart';
 import '../../../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../connection/prompt_sign_in.dart';
 import '../../credential_popup/credentials_popup.dart';
@@ -146,6 +147,21 @@ class ServerExternalUrl extends _$ServerExternalUrl
       lease.close();
     }
   }
+
+  Future<void> replaceForHostedServer(String target) async {
+    final lease = ref.keepAlive();
+    try {
+      await ref.read(backgroundDownloadControllerProvider).changeIdentity(
+        () async {
+          await clearCredentialsForServerChange(ref);
+          super.update(target);
+          await ref.read(serverUrlProvider.notifier).setActive(target);
+        },
+      );
+    } finally {
+      lease.close();
+    }
+  }
 }
 
 /// LAN address for the same server; changing it preserves the shared credentials.
@@ -197,6 +213,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   String? build() {
     final external =
         ref.watch(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial;
+    if (ref.watch(hostedWebProvider)) {
+      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      return external;
+    }
     ref.watch(serverLanUrlProvider);
     ref.watch(
       authCredentialsStoreProvider.select(
@@ -225,6 +245,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// Callers arriving during a probe await it, so a connection-failure
   /// handover reads the endpoint that probe selects rather than the stale one.
   Future<void> refresh({String trigger = 'connection-failure'}) {
+    if (ref.read(hostedWebProvider)) {
+      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      return Future<void>.value();
+    }
     var attemptTrigger = trigger;
     final run = _flight.run(() async {
       final rerun = await _refreshOnce(attemptTrigger);
@@ -356,6 +380,19 @@ bool _isDifferentHost(String? a, String? b) {
   return ua.scheme != ub.scheme || ua.host != ub.host || ua.port != ub.port;
 }
 
+bool _isDifferentServerBase(String? a, String? b) {
+  if (a == null || b == null || a == b) return false;
+  final na = normaliseServerUrl(a);
+  final nb = normaliseServerUrl(b);
+  if (na == nb) return false;
+  if (na == null || nb == null) return true;
+  if (_isDifferentHost(na, nb)) return true;
+  final ua = Uri.tryParse(na);
+  final ub = Uri.tryParse(nb);
+  if (ua == null || ub == null) return true;
+  return ua.path != ub.path;
+}
+
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.
 Future<void> clearCredentialsForServerChange(Ref ref) async {
   await ref.read(signedOutProvider.notifier).set(true);
@@ -365,6 +402,58 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
   ref.read(serverLanUrlProvider.notifier).update(null);
+}
+
+Future<void> repairHostedServerAddress(
+  ProviderContainer container, {
+  String? pageBase,
+}) async {
+  final target =
+      _normaliseUrl(pageBase ?? webInitialServerUrl()) ?? webInitialServerUrl();
+  final currentExternal = container.read(serverExternalUrlProvider);
+  final currentUrl = container.read(serverUrlProvider);
+  final currentLan = container.read(serverLanUrlProvider);
+  final portToggleOn = container.read(serverPortToggleProvider) == true;
+  if (currentExternal == target &&
+      currentUrl == target &&
+      currentLan == null &&
+      !portToggleOn) {
+    return;
+  }
+  final differentExternal = _isDifferentServerBase(currentExternal, target);
+  final staleActiveLan =
+      !differentExternal &&
+      currentLan != null &&
+      !_isDifferentServerBase(currentUrl, currentLan);
+  final differentServer =
+      differentExternal ||
+      (_isDifferentServerBase(currentUrl, target) && !staleActiveLan);
+  if (differentServer) {
+    await container
+        .read(serverExternalUrlProvider.notifier)
+        .replaceForHostedServer(target);
+  } else {
+    if (currentExternal != target) {
+      container
+          .read(serverExternalUrlProvider.notifier)
+          .updateWithPreviousState((_) => target);
+    }
+    if (currentUrl != target) {
+      container
+          .read(serverUrlProvider.notifier)
+          .updateWithPreviousState((_) => target);
+    }
+  }
+  if (container.read(serverLanUrlProvider) != null) {
+    container
+        .read(serverLanUrlProvider.notifier)
+        .updateWithPreviousState((_) => null);
+  }
+  if (portToggleOn) {
+    container
+        .read(serverPortToggleProvider.notifier)
+        .updateWithPreviousState((_) => false);
+  }
 }
 
 class ServerUrlTile extends ConsumerWidget {

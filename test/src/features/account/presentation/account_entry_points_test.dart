@@ -101,7 +101,7 @@ void main() {
               ? const LoginCredentialsPopup(authType: AuthType.uiLogin)
               : const InlineAuthSection(),
         );
-        expect(find.text('Create account'), findsOneWidget);
+        expect(find.text('Use invite code'), findsOneWidget);
         expect(find.text('Reset password'), findsOneWidget);
         await tester.tap(find.text('Reset password'));
         await tester.pumpAndSettle();

@@ -14,7 +14,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
-import '../../../data/about_repository.dart';
+import '../../../data/hosted_web_update.dart';
 import '../../../data/server_update_alerts_repository.dart';
 
 class ServerUpdateAlertTiles extends ConsumerWidget {
@@ -70,7 +70,7 @@ class ServerUpdateAlertTiles extends ConsumerWidget {
                 ),
               ),
             ),
-            if (ref.watch(serverHostedWebProvider)) ...[
+            if (ref.watch(hostedWebProvider)) ...[
               ListTile(title: Text(context.l10n.webInterface)),
               CompactSwitchListTile(
                 controlAffinity: ListTileControlAffinity.trailing,

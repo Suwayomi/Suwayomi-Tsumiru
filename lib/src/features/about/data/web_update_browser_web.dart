@@ -19,6 +19,24 @@ void Function() listenForWebUpdate(void Function() check) {
 
 void reloadWebBuild() => web.window.location.reload();
 
+const _hostedReloadFlagKey = 'tsumiru.hostedAuthReloaded';
+
+bool reloadHostedSessionOnce() {
+  try {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final raw = web.window.sessionStorage.getItem(_hostedReloadFlagKey);
+    final last = raw == null ? null : int.tryParse(raw);
+    if (last != null && now - last >= 0 && now - last < 60000) {
+      return false;
+    }
+    web.window.sessionStorage.setItem(_hostedReloadFlagKey, '$now');
+  } catch (_) {
+    return false;
+  }
+  reloadWebBuild();
+  return true;
+}
+
 Future<String?> readServedRevision() async {
   try {
     final response = await web.window

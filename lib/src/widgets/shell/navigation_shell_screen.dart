@@ -15,6 +15,7 @@ import '../../constants/app_distribution.dart';
 import '../../constants/db_keys.dart';
 import '../../features/about/data/about_repository.dart';
 import '../../features/about/data/app_update.dart';
+import '../../features/about/data/hosted_web_update.dart';
 import '../../features/about/data/web_update_browser.dart';
 import '../../features/about/presentation/about/controllers/about_controller.dart';
 import '../../features/about/presentation/about/widget/app_update_dialog.dart';
@@ -81,7 +82,7 @@ class NavigationShellScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final serverHosted = ref.watch(serverHostedWebProvider);
+    final serverHosted = ref.watch(hostedWebProvider);
     final canManage = ref.watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.MANAGE_SETTINGS);
     useEffect(() {
@@ -114,12 +115,12 @@ class NavigationShellScreen extends HookConsumerWidget {
       });
       return null;
     }, const []);
+    final messenger = serverHosted ? ScaffoldMessenger.maybeOf(context) : null;
     useEffect(() {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;
         Future.microtask(() async {
-          await ref.read(startupWebRevisionProvider.future);
-          if (!context.mounted || ref.read(serverHostedWebProvider)) return;
+          if (!context.mounted) return;
           await checkForUpdate(
             title: ref.read(packageInfoProvider).appName,
             context: context,
@@ -133,14 +134,13 @@ class NavigationShellScreen extends HookConsumerWidget {
 
       // Widget subscriptions pause when About or Settings covers this shell.
       final container = ProviderScope.containerOf(context, listen: false);
-      final messenger = ScaffoldMessenger.of(context);
       ScaffoldFeatureController<MaterialBanner, MaterialBannerClosedReason>?
       banner;
       bool active = true;
       final reloadSubscription = container.listen(
         webBuildReloadRequiredProvider,
         (previous, required) {
-          if (!required || banner != null) return;
+          if (!required || banner != null || messenger == null) return;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (active && context.mounted && banner == null) {
               banner = messenger.showMaterialBanner(
@@ -162,9 +162,9 @@ class NavigationShellScreen extends HookConsumerWidget {
         active = false;
         removeListeners();
         reloadSubscription.close();
-        if (messenger.mounted) banner?.close();
+        if (messenger != null && messenger.mounted) banner?.close();
       };
-    }, [serverHosted]);
+    }, [serverHosted, messenger]);
     useEffect(() {
       Future.microtask(() {
         if (context.mounted) {

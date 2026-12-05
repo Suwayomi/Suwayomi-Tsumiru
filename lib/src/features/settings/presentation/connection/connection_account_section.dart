@@ -12,6 +12,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/fluent_expansion_tile.dart';
+import '../../../about/data/hosted_web_update.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/domain/account_access.dart';
@@ -28,6 +29,7 @@ class ConnectionAccountSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hosted = ref.watch(hostedWebProvider);
     final account = ref.watch(currentAccountProvider);
     final hasCredentials = ref.watch(hasStoredCredentialsProvider);
     final access = ref.watch(settledAccountAccessProvider);
@@ -54,61 +56,66 @@ class ConnectionAccountSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingsGroupHeading(label: context.l10n.accountTitle),
-        SettingsGroupCard(
-          children: [
-            if (hasCredentials && !verified)
-              ListTile(subtitle: Text(context.l10n.accountSettingsUnavailable)),
-            if (hasCredentials && account != null) ...[
-              ListTile(
-                title: Text(account.username),
-                subtitle: Text(roles ?? context.l10n.accountRoleUnknown),
-              ),
-              ListTile(
-                title: Text(context.l10n.accountChangePassword),
-                enabled: canChangePassword,
-                onTap: !canChangePassword
-                    ? null
-                    : () => showDialog<void>(
-                        context: context,
-                        builder: (_) => AccountPasswordDialog(
-                          onSubmit: actions.changePassword,
-                        ),
-                        animationStyle: context.motionStyle,
-                      ),
-              ),
-              FluentExpansionTile(
-                title: Text(context.l10n.accountPermissions),
-                subtitle: Text(
-                  !verified
-                      ? context.l10n.accountPermissionsUnavailable
-                      : allowedCount == permissions.length
-                      ? context.l10n.accountPermissionsFullAccess
-                      : context.l10n.accountPermissionsSummary(
-                          allowedCount,
-                          permissions.length,
+        SettingsGroupHeading(label: context.l10n.accountTitle, first: hosted),
+        if (!hosted || hasCredentials)
+          SettingsGroupCard(
+            children: [
+              if (hasCredentials && !verified)
+                ListTile(
+                  subtitle: Text(context.l10n.accountSettingsUnavailable),
+                ),
+              if (hasCredentials && account != null) ...[
+                ListTile(
+                  title: Text(account.username),
+                  subtitle: Text(roles ?? context.l10n.accountRoleUnknown),
+                ),
+                ListTile(
+                  title: Text(context.l10n.accountChangePassword),
+                  enabled: canChangePassword,
+                  onTap: !canChangePassword
+                      ? null
+                      : () => showDialog<void>(
+                          context: context,
+                          builder: (_) => AccountPasswordDialog(
+                            onSubmit: actions.changePassword,
+                          ),
+                          animationStyle: context.motionStyle,
                         ),
                 ),
-                children: [
-                  for (final entry in permissions.entries)
-                    ListTile(
-                      dense: true,
-                      title: Text(entry.value),
-                      trailing: Text(
-                        !verified
-                            ? context.l10n.accountPermissionsUnavailable
-                            : access.allows(entry.key)
-                            ? context.l10n.accountPermissionAllowed
-                            : context.l10n.accountPermissionRestricted,
+                FluentExpansionTile(
+                  title: Text(context.l10n.accountPermissions),
+                  subtitle: Text(
+                    !verified
+                        ? context.l10n.accountPermissionsUnavailable
+                        : allowedCount == permissions.length
+                        ? context.l10n.accountPermissionsFullAccess
+                        : context.l10n.accountPermissionsSummary(
+                            allowedCount,
+                            permissions.length,
+                          ),
+                  ),
+                  children: [
+                    for (final entry in permissions.entries)
+                      ListTile(
+                        dense: true,
+                        title: Text(entry.value),
+                        trailing: Text(
+                          !verified
+                              ? context.l10n.accountPermissionsUnavailable
+                              : access.allows(entry.key)
+                              ? context.l10n.accountPermissionAllowed
+                              : context.l10n.accountPermissionRestricted,
+                        ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+              ],
+              if (!hosted) ...[
+                const ConnectionAuthTypeTile(),
+                const ConnectionAuthWebHint(inCard: true),
+              ],
             ],
-            const ConnectionAuthTypeTile(),
-            const ConnectionAuthWebHint(inCard: true),
-          ],
-        ),
+          ),
         const InlineAuthSection(accountMode: true),
         const SizedBox(height: 16),
         SettingsGroupCard(

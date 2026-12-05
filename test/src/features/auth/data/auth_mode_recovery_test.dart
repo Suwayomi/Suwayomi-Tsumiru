@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
+import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
+import 'package:tsumiru/src/features/account/data/server_account_capability.dart';
 import 'package:tsumiru/src/features/account/data/signed_out.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
@@ -17,6 +19,7 @@ import 'package:tsumiru/src/features/auth/data/auth_recovery_target.dart';
 import 'package:tsumiru/src/features/auth/data/auth_state.dart';
 import 'package:tsumiru/src/features/auth/presentation/reauth_banner.dart';
 import 'package:tsumiru/src/features/onboarding/data/onboarding_complete.dart';
+import 'package:tsumiru/src/features/onboarding/data/server_resolver.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -357,5 +360,80 @@ void main() {
       find.byType(DropdownButtonFormField<AuthType>),
     );
     expect(dropdown.initialValue, AuthType.uiLogin);
+  });
+
+  testWidgets('hosted mode syncs sign-in mode and shows login page', (
+    tester,
+  ) async {
+    Future<ProviderContainer> make(Map<String, Object> initial) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(initial);
+      return ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          hostedWebProvider.overrideWithValue(true),
+          hostedWebProbeResultProvider.overrideWith(
+            () => HostedWebProbeResult(HostedProbeResult.hostedUiLogin),
+          ),
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unknown),
+          ),
+          accountProbeHttpClientProvider.overrideWithValue(
+            () => MockClient(
+              (_) async => http.Response('{"data":{"__typename":"Query"}}', 200),
+            ),
+          ),
+        ],
+      );
+    }
+
+    await tester.runAsync(() async {
+      for (final (probe, stored, expected) in [
+        (HostedProbeResult.hostedUiLogin, AuthType.basic, AuthType.none),
+        (HostedProbeResult.hostedUiLogin, AuthType.uiLogin, AuthType.uiLogin),
+        (HostedProbeResult.hostedOpen, AuthType.uiLogin, AuthType.none),
+        (HostedProbeResult.hostedBasic, AuthType.simpleLogin, AuthType.none),
+      ]) {
+        final c = await make({DBKeys.authType.name: stored.index});
+        await c.read(authCredentialsStoreProvider.future);
+        await c.read(credentialsProvider.future);
+        await c.read(credentialsProvider.notifier).set('Basic stale');
+        final store = c.read(authCredentialsStoreProvider.notifier);
+        await store.saveSimpleLoginCookie('JSESSIONID=stale');
+        await store.saveUiLoginTokens(accessToken: 'at', refreshToken: 'rt');
+        await applyHostedSignInMode(c, probe);
+        expect(c.read(authTypeKeyProvider), expected);
+        expect(await c.read(credentialsProvider.future), isNull);
+        final saved = await c.read(authCredentialsStoreProvider.future);
+        expect(saved.simpleLoginCookie, isNull);
+        expect(saved.uiAccessToken, 'at');
+        c.dispose();
+      }
+    });
+
+    final c = await make({DBKeys.onboardingComplete.name: true});
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp.router(
+          routerConfig: c.read(routerConfigProvider),
+          builder: (_, child) => ReauthBannerHost(child: child!),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        ),
+      ),
+    );
+    await tester.pump();
+    await c.read(authModeReconcilerProvider).reconcile(authFailure: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Username'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('This server needs a login'), findsNothing);
+    expect(find.text('Session expired. Sign in again.'), findsNothing);
+    expect(find.text('Credentials'), findsNothing);
   });
 }

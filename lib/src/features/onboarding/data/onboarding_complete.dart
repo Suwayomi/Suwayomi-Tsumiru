@@ -28,8 +28,27 @@ bool serverConfiguredForOnboarding(String? serverUrl) =>
     serverUrl != DBKeys.serverUrl.initial;
 
 /// Seeds only unset onboarding state; new installs default to Dark unless a theme is saved.
-Future<void> seedFirstRunPreferences(SharedPreferences prefs) async {
-  if (prefs.getBool(DBKeys.onboardingComplete.name) != null) return;
+Future<void> seedFirstRunPreferences(
+  SharedPreferences prefs, {
+  bool hosted = false,
+}) async {
+  final existing = prefs.getBool(DBKeys.onboardingComplete.name);
+  if (hosted) {
+    final firstRun =
+        existing == null &&
+        !serverConfiguredForOnboarding(prefs.getString(DBKeys.serverUrl.name));
+    if (existing != true) {
+      await prefs.setBool(DBKeys.onboardingComplete.name, true);
+    }
+    if (prefs.containsKey('onboarding.step')) {
+      await prefs.remove('onboarding.step');
+    }
+    if (firstRun && !prefs.containsKey(DBKeys.themeMode.name)) {
+      await prefs.setInt(DBKeys.themeMode.name, ThemeMode.dark.index);
+    }
+    return;
+  }
+  if (existing != null) return;
   final configured = serverConfiguredForOnboarding(
     prefs.getString(DBKeys.serverUrl.name),
   );

@@ -19,8 +19,8 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../data/about_repository.dart';
 import '../../../data/app_update.dart';
+import '../../../data/hosted_web_update.dart';
 import '../../../data/web_update_browser.dart';
 
 void appUpdateDialog({
@@ -36,7 +36,7 @@ void appUpdateDialog({
   if (!isServerUpdate && isGooglePlayBuild) return;
   if (kIsWeb &&
       !isServerUpdate &&
-      ProviderScope.containerOf(context).read(serverHostedWebProvider)) {
+      ProviderScope.containerOf(context).read(hostedWebProvider)) {
     return;
   }
   showDialog(

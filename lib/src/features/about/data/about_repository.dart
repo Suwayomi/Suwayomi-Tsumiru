@@ -17,15 +17,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/app_distribution.dart';
 import '../../../constants/db_keys.dart';
-import '../../../constants/endpoints.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/graphql_undefined_field.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../settings/presentation/server/data/web_interface_repository.dart';
-import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
-import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../domain/about/about_dto.dart';
 import '../domain/server_update/server_update.dart';
 import '../presentation/about/controllers/about_controller.dart';
@@ -118,10 +115,7 @@ AboutRepository aboutRepository(Ref ref) {
   return AboutRepository(
     client: ref.watch(graphQlClientProvider),
     packageInfo: ref.watch(packageInfoProvider),
-    isServerHosted: () async {
-      await container.read(startupWebRevisionProvider.future);
-      return container.read(serverHostedWebProvider);
-    },
+    isServerHosted: () async => container.read(hostedWebProvider),
   );
 }
 
@@ -147,29 +141,11 @@ class LastSeenWebUIVersion extends _$LastSeenWebUIVersion
   String? build() => initialize(DBKeys.webUIVersion);
 }
 
-final startupWebRevisionProvider = FutureProvider<String?>(
-  (ref) => kIsWeb ? readServedRevision() : null,
-);
-
-final serverHostedWebProvider = Provider<bool>(
-  (ref) => isServerHostedWeb(
-    isWeb: kIsWeb,
-    revision: ref.watch(startupWebRevisionProvider).value,
-    pageBase: kIsWeb ? webInitialServerUrl() : '',
-    serverUrl: Endpoints.baseApi(
-      baseUrl: ref.watch(serverUrlProvider),
-      port: ref.watch(serverPortProvider),
-      addPort: ref.watch(serverPortToggleProvider).ifNull(),
-      appendApiToUrl: false,
-    ),
-  ),
-);
-
 class WebBuildReloadRequired extends Notifier<bool> {
   @override
   bool build() => false;
   Future<void> check() async {
-    if (!ref.read(serverHostedWebProvider)) return;
+    if (!ref.read(hostedWebProvider)) return;
     final revision = await readServedRevision();
     String? flavor;
     try {

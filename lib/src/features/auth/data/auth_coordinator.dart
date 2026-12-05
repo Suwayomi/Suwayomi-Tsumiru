@@ -18,6 +18,7 @@ import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart'
     show Input$LoginInput, Input$RefreshTokenInput;
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/account_session_repository.dart';
@@ -29,6 +30,7 @@ import '../../onboarding/data/server_resolver.dart'
 import '../../settings/presentation/general/timeout_settings/timeout_settings_section.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'auth_credentials_store.dart';
+import 'auth_recovery_target.dart';
 import 'auth_state.dart';
 import 'basic_credentials_rejected.dart';
 import 'credential_snapshot.dart';
@@ -111,7 +113,8 @@ TestConnectionFailure classifyAuthError(Object e) {
       msg.contains(' ssl')) {
     return const TestConnectionFailure(TestConnectionFailureKind.tls);
   }
-  if (msg.contains('socket') ||
+  if (isConnectionError(e) ||
+      msg.contains('socket') ||
       msg.contains('timeout') ||
       msg.contains('host') ||
       msg.contains('connection')) {
@@ -536,6 +539,7 @@ class AuthCoordinator extends _$AuthCoordinator {
       );
       await ref.read(accountNoticeProvider.notifier).set(null);
       ref.read(needsReauthProvider.notifier).set(false);
+      ref.read(authRecoveryTargetProvider.notifier).set(null);
     }, expectedEpoch: forEpoch);
   }
 
