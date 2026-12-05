@@ -115,9 +115,16 @@ String appendUiLoginToken(String url, String? token) {
 /// unsized Image shrink to its own shape inside a fixed tile.
 ImageFrameBuilder coverFadeFrameBuilder(
   Duration duration,
-  WidgetBuilder placeholder,
-) => (context, child, frame, wasSynchronouslyLoaded) {
-  if (wasSynchronouslyLoaded) return child;
+  WidgetBuilder placeholder, {
+  bool Function()? hasShownFrame,
+  VoidCallback? onFrameShown,
+}) => (context, child, frame, wasSynchronouslyLoaded) {
+  if (wasSynchronouslyLoaded) {
+    onFrameShown?.call();
+    return child;
+  }
+  final showImage = frame != null || (hasShownFrame?.call() ?? false);
+  if (frame != null) onFrameShown?.call();
   return AnimatedSwitcher(
     duration: duration,
     layoutBuilder: (current, previous) => Stack(
@@ -125,12 +132,12 @@ ImageFrameBuilder coverFadeFrameBuilder(
       alignment: Alignment.center,
       children: [...previous, ?current],
     ),
-    child: frame == null
-        ? KeyedSubtree(
+    child: showImage
+        ? child
+        : KeyedSubtree(
             key: const ValueKey('loading'),
             child: placeholder(context),
-          )
-        : child,
+          ),
   );
 };
 
@@ -204,6 +211,7 @@ class ServerImage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final key = useState(UniqueKey());
+    final loadedCoverKey = useRef<Object?>(null);
     final failed = useRef(false);
     final reload = useRef<Future<void> Function()?>(null);
     final reloads =
@@ -601,6 +609,7 @@ class ServerImage extends HookConsumerWidget {
         imageBuilder == null &&
         cacheWidth != null &&
         cacheHeight != null) {
+      final imageKey = (key.value, cacheKey);
       final provider = TextureLimitedImageProvider(
         CoverDecodeImage(
           CachedNetworkImageProvider(
@@ -619,8 +628,9 @@ class ServerImage extends HookConsumerWidget {
       return KeyedSubtree(
         key: ValueKey(cacheManager),
         child: Image(
-          key: key.value,
+          key: ValueKey(imageKey),
           image: provider,
+          gaplessPlayback: true,
           width: size?.width,
           height: size?.height,
           fit: fit ?? BoxFit.cover,
@@ -631,6 +641,8 @@ class ServerImage extends HookConsumerWidget {
               fetchUrl,
               DownloadProgress(fetchUrl, null, 0),
             ),
+            hasShownFrame: () => loadedCoverKey.value == imageKey,
+            onFrameShown: () => loadedCoverKey.value = imageKey,
           ),
           errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
         ),
