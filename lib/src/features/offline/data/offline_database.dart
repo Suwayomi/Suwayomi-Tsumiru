@@ -427,6 +427,9 @@ class OfflineDatabase extends _$OfflineDatabase {
       }
       if (from < 22 && await _hasTable(offlineMangas)) {
         await _addColumnIfMissing(m, offlineMangas, offlineMangas.mirrorKey);
+        // A build from before keys existed writes series without clearing
+        // them, and may record version 21 again: drop what it left behind.
+        await customStatement('UPDATE offline_mangas SET mirror_key = NULL');
       }
     },
     beforeOpen: (details) async {
