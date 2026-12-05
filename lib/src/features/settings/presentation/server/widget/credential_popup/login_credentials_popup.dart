@@ -25,6 +25,7 @@ import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/platform/web_auth_mode.dart';
 import '../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../../widgets/popup_widgets/pop_button.dart';
+import '../../../../../about/data/hosted_web_update.dart';
 import '../../../../../account/data/account_actions.dart';
 import '../../../../../account/data/account_providers.dart';
 import '../../../../../account/data/server_account_capability.dart';
@@ -54,8 +55,9 @@ class LoginCredentialsPopup extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedMode = useState(this.authType);
-    final authType = selectedMode.value;
+    final hosted = ref.watch(hostedWebProvider);
+    final selectedMode = useState(hosted ? AuthType.uiLogin : this.authType);
+    final authType = hosted ? AuthType.uiLogin : selectedMode.value;
     final web = ref.watch(isWebProvider);
     final unsupported = web && isWebUnsupportedAuthMode(authType);
     final formKey = useMemoized(() => GlobalKey<FormState>());
@@ -215,7 +217,7 @@ class LoginCredentialsPopup extends HookConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (allowModeSelection)
+            if (allowModeSelection && !hosted)
               DropdownButtonFormField<AuthType>(
                 icon: const Icon(
                   FluentIcons.caret_down_24_filled,

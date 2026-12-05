@@ -137,16 +137,22 @@ Future<void> _startApp() async {
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   var hostedWeb = false;
+  var hostedProbeResult = HostedProbeResult.unknown;
+  Future<HostedProbeResult>? backgroundHostedProbe;
   if (kIsWeb) {
     final pageBase = webInitialServerUrl();
     if (sharedPreferences.getBool(kHostedWebKey) == true) {
       hostedWeb = true;
-      unawaited(probeHostedWeb(sharedPreferences, baseUrl: pageBase));
-    } else {
-      hostedWeb = (await probeHostedWeb(
+      backgroundHostedProbe = probeHostedWeb(
         sharedPreferences,
         baseUrl: pageBase,
-      )).isHosted;
+      );
+    } else {
+      hostedProbeResult = await probeHostedWeb(
+        sharedPreferences,
+        baseUrl: pageBase,
+      );
+      hostedWeb = hostedProbeResult.isHosted;
     }
   }
 
@@ -154,6 +160,7 @@ Future<void> _startApp() async {
     packageInfo,
     sharedPreferences,
     hostedWeb: hostedWeb,
+    hostedProbeResult: hostedProbeResult,
   );
 
   final secure = container.read(secureStorageProvider);
@@ -335,6 +342,13 @@ Future<void> _startApp() async {
     } catch (e, st) {
       debugPrint('hosted server address repair failed: $e\n$st');
     }
+    if (backgroundHostedProbe == null) {
+      try {
+        await applyHostedSignInMode(container, hostedProbeResult);
+      } catch (e, st) {
+        debugPrint('hosted sign-in sync failed: $e\n$st');
+      }
+    }
   }
 
   try {
@@ -362,6 +376,23 @@ Future<void> _startApp() async {
     container.read(serverEndpointResolverProvider.notifier);
   }
   var activeContainer = container;
+  if (backgroundHostedProbe != null) {
+    unawaited(
+      backgroundHostedProbe.then((result) async {
+        hostedProbeResult = result;
+        try {
+          activeContainer
+              .read(hostedWebProbeResultProvider.notifier)
+              .update(result);
+          if (hostedWeb) {
+            await applyHostedSignInMode(activeContainer, result);
+          }
+        } catch (e, st) {
+          debugPrint('hosted background probe sync failed: $e\n$st');
+        }
+      }),
+    );
+  }
   var startup = AccountSessionStartup(container)..start();
   _setupDeepLinkListener(() => activeContainer);
 
@@ -377,6 +408,7 @@ Future<void> _startApp() async {
       packageInfo,
       sharedPreferences,
       hostedWeb: hostedWeb,
+      hostedProbeResult: hostedProbeResult,
       coverCache: previous.read(coverCacheManagerProvider),
     );
     OfflineStorage? transferred;
@@ -478,6 +510,7 @@ ProviderContainer _createSessionContainer(
   PackageInfo packageInfo,
   SharedPreferences preferences, {
   required bool hostedWeb,
+  HostedProbeResult hostedProbeResult = HostedProbeResult.unknown,
   CacheManager? coverCache,
 }) => ProviderContainer(
   observers: [ProviderFailureLogger()],
@@ -488,6 +521,9 @@ ProviderContainer _createSessionContainer(
     packageInfoProvider.overrideWithValue(packageInfo),
     sharedPreferencesProvider.overrideWithValue(preferences),
     hostedWebProvider.overrideWithValue(hostedWeb),
+    hostedWebProbeResultProvider.overrideWith(
+      () => HostedWebProbeResult(hostedProbeResult),
+    ),
     if (coverCache != null)
       coverCacheManagerProvider.overrideWithValue(coverCache),
     authSessionTransitionProvider.overrideWith(

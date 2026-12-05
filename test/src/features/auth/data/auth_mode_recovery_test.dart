@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
+import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
 import 'package:tsumiru/src/features/account/data/signed_out.dart';
@@ -17,6 +18,7 @@ import 'package:tsumiru/src/features/auth/data/auth_recovery_target.dart';
 import 'package:tsumiru/src/features/auth/data/auth_state.dart';
 import 'package:tsumiru/src/features/auth/presentation/reauth_banner.dart';
 import 'package:tsumiru/src/features/onboarding/data/onboarding_complete.dart';
+import 'package:tsumiru/src/features/onboarding/data/server_resolver.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -357,5 +359,63 @@ void main() {
       find.byType(DropdownButtonFormField<AuthType>),
     );
     expect(dropdown.initialValue, AuthType.uiLogin);
+  });
+
+  test('hosted mode clears stale Basic/Simple creds and reloads once on mid-session Unauthorized', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      DBKeys.authType.name: AuthType.uiLogin.index,
+      DBKeys.onboardingComplete.name: true,
+    });
+    var reloads = 0;
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        hostedWebProvider.overrideWithValue(true),
+        hostedWebProbeResultProvider.overrideWith(
+          () => HostedWebProbeResult(HostedProbeResult.hostedOpen),
+        ),
+        hostedSessionReloadProvider.overrideWithValue(() => ++reloads == 1),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(authCredentialsStoreProvider.future);
+    await container.read(credentialsProvider.future);
+    await container.read(credentialsProvider.notifier).set('Basic stale');
+    await container
+        .read(authCredentialsStoreProvider.notifier)
+        .saveSimpleLoginCookie('JSESSIONID=stale');
+
+    await applyHostedSignInMode(container, HostedProbeResult.hostedUiLogin);
+    expect(container.read(authTypeKeyProvider), AuthType.uiLogin);
+    expect(await container.read(credentialsProvider.future), 'Basic stale');
+
+    await applyHostedSignInMode(container, HostedProbeResult.hostedOpen);
+    expect(container.read(authTypeKeyProvider), AuthType.none);
+    expect(await container.read(credentialsProvider.future), isNull);
+    expect(
+      (await container.read(authCredentialsStoreProvider.future))
+          .simpleLoginCookie,
+      isNull,
+    );
+
+    // Second run with nothing stored is a no-op.
+    await applyHostedSignInMode(container, HostedProbeResult.hostedOpen);
+    expect(container.read(authTypeKeyProvider), AuthType.none);
+
+    await container
+        .read(authModeReconcilerProvider)
+        .reconcile(authFailure: true);
+    expect(reloads, 1);
+    expect(container.read(needsReauthProvider), isFalse);
+
+    await container
+        .read(authModeReconcilerProvider)
+        .reconcile(authFailure: true);
+    expect(reloads, 2);
+    expect(container.read(needsReauthProvider), isTrue);
+    expect(container.read(authRecoveryTargetProvider), AuthType.uiLogin);
   });
 }

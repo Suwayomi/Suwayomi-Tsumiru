@@ -14,6 +14,7 @@ import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/signed_out.dart';
 import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
@@ -109,15 +110,19 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
             final navigatorContext =
                 rootNavigatorKey.currentState?.overlay?.context;
             if (navigatorContext == null) return;
-    final mode =
-        ref.read(authRecoveryTargetProvider) ??
-        ref.read(authTypeKeyProvider) ??
-        DBKeys.authType.initial;
+    final hosted = ref.read(hostedWebProvider);
+    final mode = hosted
+        ? AuthType.uiLogin
+        : ref.read(authRecoveryTargetProvider) ??
+              ref.read(authTypeKeyProvider) ??
+              DBKeys.authType.initial;
     _dialogOpen = true;
     showDialog<void>(
                 context: navigatorContext,
-      builder: (_) =>
-          LoginCredentialsPopup(authType: mode, allowModeSelection: true),
+      builder: (_) => LoginCredentialsPopup(
+        authType: mode,
+        allowModeSelection: !hosted,
+      ),
                 animationStyle: navigatorContext.motionStyle,
     ).whenComplete(() => _dialogOpen = false);
   }
