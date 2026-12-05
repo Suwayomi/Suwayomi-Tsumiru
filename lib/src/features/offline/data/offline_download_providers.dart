@@ -1903,7 +1903,8 @@ Future<ReconcilePreview> previewMangaReconcile({
   downloadProtectionWindow: downloadProtectionWindow,
 ).preview(mangaId);
 
-void logReconcileTiming(String event) => recordDiagnostic(
+// A timing line: written only when the detailed debug log is on.
+void logReconcileTiming(String event) => recordDetail(
   '[${DateTime.now().toIso8601String()}] offline-reconcile-timing: $event\n',
 );
 
