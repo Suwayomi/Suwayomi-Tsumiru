@@ -1090,6 +1090,21 @@ class OfflineDatabase extends _$OfflineDatabase {
     if (matched > 0) _ackGen[chapterId] = ++_pushGen;
   }
 
+  /// Whether a read state of [mangaId] was acknowledged after generation [gen].
+  Future<bool> acknowledgedSince(int mangaId, int gen) async {
+    final ids = [
+      for (final e in _ackGen.entries)
+        if (e.value > gen) e.key,
+    ];
+    if (ids.isEmpty) return false;
+    final hit =
+        await (select(offlineChapters)
+              ..where((t) => t.mangaId.equals(mangaId) & t.id.isIn(ids))
+              ..limit(1))
+            .getSingleOrNull();
+    return hit != null;
+  }
+
   /// Retires corrections only for clean rows acknowledged before [upToGen].
   /// Capture [upToGen] before fetching the aggregate; returns corrections needing a later fetch.
   Future<int> alignSyncedReadBaseline(

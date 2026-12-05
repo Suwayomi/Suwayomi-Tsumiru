@@ -27,10 +27,12 @@ class MyConsoleOutput extends ConsoleOutput {
     for (int i = 0; i < event.lines.length; i++) {
       debugPrint(event.lines[i]);
     }
-    // Persist warnings/errors so background and release failures appear in the copied crash log.
+    // Persist warnings/errors so background and release failures appear in the copied crash log;
+    // detailed diagnostics add info messages.
     if (event.level == l.Level.warning ||
         event.level == l.Level.error ||
-        event.level == l.Level.fatal) {
+        event.level == l.Level.fatal ||
+        (detailedDiagnostics && event.level == l.Level.info)) {
       final ts = DateTime.now().toIso8601String();
       for (final line in event.lines) {
         recordDiagnostic('[$ts] $line\n');

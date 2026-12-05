@@ -43,7 +43,25 @@ class OfflineSync {
   /// Capture before fetching metadata to order it against concurrent push acknowledgements.
   int get syncGeneration => _db.syncGeneration;
 
-  Future<void> syncManga(
+  // What was last mirrored per series (see _mirrorKey), with its fetch generation, kept
+  // per catalogue: sync instances come and go with their provider. Library
+  // refetches mostly return the same values, and every write takes the
+  // catalogue's writer.
+  Map<int, ({String key, int gen})> get _mirrored =>
+      _mirroredByCatalogue[_db] ??= {};
+
+  /// Forgets series whose rows are gone, such as after a catalog clear, so the
+  /// next mirror writes them again.
+  Future<void> forgetMissingMirrors() async {
+    if (_mirrored.isEmpty) return;
+    final present = {for (final m in await _db.libraryManga()) m.id};
+    _mirrored.removeWhere((id, _) => !present.contains(id));
+  }
+
+  /// False when the series was skipped: the same aggregate was already
+  /// mirrored and none of its read states was acknowledged since, so the
+  /// write would change nothing.
+  Future<bool> syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     bool isSettleRetry = false,
@@ -55,12 +73,24 @@ class OfflineSync {
     ),
   );
 
-  Future<void> _syncManga(
+  Future<bool> _syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
     required bool isSettleRetry,
   }) async {
-    if (!_current) return;
+    if (!_current) return false;
+    final last = _mirrored[manga.id];
+    final key = _mirrorKey(manga);
+    if (last != null && last.key == key) {
+      if (last.gen == fetchedAtGen) return false;
+      // A newer generation only matters through this series' own acknowledgements.
+      if (last.gen < fetchedAtGen &&
+          !await _db.acknowledgedSince(manga.id, last.gen)) {
+        _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
+        return false;
+      }
+    }
+    _mirrored.remove(manga.id);
     // Counts and baselines must commit together to avoid double-counting after a crash.
     var skippedLateAcks = 0;
     await _db.transaction(() async {
@@ -98,21 +128,26 @@ class OfflineSync {
       );
     });
     // One later fetch settles acknowledgements that raced this aggregate.
-    if (!_current) return;
+    if (!_current) return true;
     if (skippedLateAcks > 0 && !isSettleRetry && refetchManga != null) {
       final retryGen = _db.syncGeneration;
       final fresh = await refetchManga!(manga.id);
-      if (!_current) return;
+      if (!_current) return true;
       if (fresh != null && fresh.user.inLibrary) {
         await _syncManga(fresh, fetchedAtGen: retryGen, isSettleRetry: true);
-        return;
+        return true;
       }
     }
     await _db.replaceMangaCategories(
       manga.id,
       manga.categories.nodes.map((c) => c.id).toList(),
     );
+    // Only a complete mirror that settled every acknowledgement is reusable.
+    if (skippedLateAcks == 0) {
+      _mirrored[manga.id] = (key: key, gen: fetchedAtGen);
+    }
     if (_current) await onSynced?.call();
+    return true;
   }
 
   static bool _keepReadBaseline(OfflineChapter? row, ChapterDto server) {
@@ -290,3 +325,31 @@ class OfflineSync {
     if (_current) await onSynced?.call();
   }
 }
+
+final _mirroredByCatalogue = Expando<Map<int, ({String key, int gen})>>();
+
+// Only what the mirror writes: the aggregate also carries values the server
+// computes per request (age, chaptersAge), so two identical fetches never
+// compare equal as DTOs.
+String _mirrorKey(MangaDto manga) => jsonEncode([
+  manga.title,
+  manga.thumbnailUrl,
+  manga.thumbnailUrlLastFetched,
+  manga.source?.id,
+  manga.source?.name,
+  manga.source?.lang,
+  manga.source?.contentWarning.name,
+  manga.genre,
+  manga.status.name,
+  manga.user.unreadCount,
+  manga.user.downloadCount,
+  manga.user.bookmarkCount,
+  manga.user.inLibrary,
+  manga.user.inLibraryAt,
+  manga.latestFetchedChapter?.fetchedAt,
+  manga.latestUploadedChapter?.uploadDate,
+  manga.user.lastReadChapter?.user.lastReadAt,
+  [for (final e in manga.meta) [e.key, e.value]],
+  manga.chapters.totalCount,
+  [for (final c in manga.categories.nodes) c.id],
+]);
