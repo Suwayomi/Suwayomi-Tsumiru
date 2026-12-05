@@ -2989,6 +2989,8 @@
   "crashLogCleared": "Debug log cleared",
   "crashLogCopied": "Debug log copied to clipboard",
   "noCrashLog": "No debug log found",
+  "detailedDiagnostics": "Detailed debug log",
+  "detailedDiagnosticsSubtitle": "Also record timings and traces. Leave off unless you are investigating a problem",
   "serverUrl": "Server URL",
   "serverUrlHintText": "Server URL",
   "addLocalNetworkAddress": "Add a local network address",

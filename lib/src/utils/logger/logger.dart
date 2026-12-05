@@ -39,10 +39,12 @@ class MyConsoleOutput extends ConsoleOutput {
     for (final line in event.lines) {
       debugPrint(redactTokens(line));
     }
-    // Persist warnings/errors so background and release failures appear in the copied crash log.
+    // Persist warnings/errors so background and release failures appear in the copied crash log;
+    // detailed diagnostics add info messages.
     if (event.level == l.Level.warning ||
         event.level == l.Level.error ||
-        event.level == l.Level.fatal) {
+        event.level == l.Level.fatal ||
+        (detailedDiagnostics && event.level == l.Level.info)) {
       recordDiagnostic(_formatDiagnostic(event.origin));
     }
   }
