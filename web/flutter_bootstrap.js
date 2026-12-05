@@ -17,15 +17,18 @@
     if ('serviceWorker' in navigator) {
       const scope = new URL('.', document.baseURI).href;
       const registrations = await navigator.serviceWorker.getRegistrations();
-      const flutterRegistrations = registrations.filter(registration =>
+      const staleWorker = worker => {
+        if (!worker) return false;
+        const path = new URL(worker.scriptURL).pathname;
+        return path.endsWith('/flutter_service_worker.js') || path.endsWith('/sw.js');
+      };
+      const staleRegistrations = registrations.filter(registration =>
         registration.scope === scope &&
-        [registration.active, registration.waiting, registration.installing]
-          .some(worker => worker && new URL(worker.scriptURL).pathname.endsWith('/flutter_service_worker.js'))
+        [registration.active, registration.waiting, registration.installing].some(staleWorker)
       );
-      const controlledByFlutter = navigator.serviceWorker.controller &&
-        new URL(navigator.serviceWorker.controller.scriptURL).pathname.endsWith('/flutter_service_worker.js');
-      await Promise.all(flutterRegistrations.map(registration => registration.unregister()));
-      if (flutterRegistrations.length && controlledByFlutter) {
+      const controlledByStale = staleWorker(navigator.serviceWorker.controller);
+      await Promise.all(staleRegistrations.map(registration => registration.unregister()));
+      if (staleRegistrations.length && controlledByStale) {
         window.location.reload();
         return;
       }
