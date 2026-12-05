@@ -23,10 +23,13 @@ const _hostedReloadFlagKey = 'tsumiru.hostedAuthReloaded';
 
 bool reloadHostedSessionOnce() {
   try {
-    if (web.window.sessionStorage.getItem(_hostedReloadFlagKey) != null) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final raw = web.window.sessionStorage.getItem(_hostedReloadFlagKey);
+    final last = raw == null ? null : int.tryParse(raw);
+    if (last != null && now - last >= 0 && now - last < 60000) {
       return false;
     }
-    web.window.sessionStorage.setItem(_hostedReloadFlagKey, '1');
+    web.window.sessionStorage.setItem(_hostedReloadFlagKey, '$now');
   } catch (_) {
     return false;
   }
