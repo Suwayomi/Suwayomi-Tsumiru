@@ -58,6 +58,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     final watch = Stopwatch()..start();
     var written = 0;
     var skipped = 0;
+    // Covers warm after the mirror within the same run; time the mirror alone.
+    int? mirrorMs;
     Future<void>? forgetting;
     Future<void> mirrorManga(MangaDto manga) async {
       await (forgetting ??= mirror!.forgetMissingMirrors());
@@ -76,7 +78,10 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
           ? null
           : () => mirror.pruneRemovedLibraryManga(mangas),
       // Warm covers even for unopened series so they remain available offline.
-      warmCovers: () => coverWarmer.warmLibraryCovers(mangas),
+      warmCovers: () {
+        mirrorMs = watch.elapsedMilliseconds;
+        return coverWarmer.warmLibraryCovers(mangas);
+      },
     );
     unawaited(
       run.whenComplete(() {
@@ -84,7 +89,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
         recordDetail(
           '[${DateTime.now().toIso8601String()}] library-mirror: '
           'manga=${mangas.length} written=$written skipped=$skipped '
-          'ms=${watch.elapsedMilliseconds}\n',
+          'ms=${mirrorMs ?? watch.elapsedMilliseconds}\n',
         );
       }),
     );
