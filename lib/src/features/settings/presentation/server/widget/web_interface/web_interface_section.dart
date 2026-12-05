@@ -51,7 +51,10 @@ class _WebInterfaceSectionState extends ConsumerState<WebInterfaceSection> {
     final finished = status?.state == Enum$UpdateState.FINISHED;
     setState(() {
       _status = status;
-      _installing = !finished && status?.state != Enum$UpdateState.ERROR;
+      _installing =
+          !finished &&
+          status?.state != Enum$UpdateState.ERROR &&
+          status?.state != Enum$UpdateState.IDLE;
       if (finished) {
         _check = null;
         _originalFlavor = null;
@@ -279,8 +282,20 @@ class _WebInterfaceSectionState extends ConsumerState<WebInterfaceSection> {
                               await _write(
                                 Input$PartialSettingsTypeInput(
                                   webUIFlavor: value,
+                                  webUIChannel:
+                                      data.webUIChannel ==
+                                              Enum$WebUIChannel.BUNDLED &&
+                                          value != Enum$WebUIFlavor.WEBUI &&
+                                          value != Enum$WebUIFlavor.CUSTOM
+                                      ? Enum$WebUIChannel.STABLE
+                                      : null,
                                 ),
                               );
+                              if (mounted &&
+                                  _error == null &&
+                                  value != Enum$WebUIFlavor.CUSTOM) {
+                                await _install();
+                              }
                             },
                           )
                         : null,

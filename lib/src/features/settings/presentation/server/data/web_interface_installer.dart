@@ -36,7 +36,8 @@ class WebInterfaceInstaller {
       throw StateError('Missing web interface install response');
     }
     if (status.state == Enum$UpdateState.FINISHED ||
-        status.state == Enum$UpdateState.ERROR) {
+        status.state == Enum$UpdateState.ERROR ||
+        status.state == Enum$UpdateState.IDLE) {
       dispose();
     }
     onStatus(status);
