@@ -43,37 +43,67 @@ List<String> subnetHosts(String ip) {
   return <String>{ip, for (var i = 1; i < 255; i++) '$subnet.$i'}.toList();
 }
 
-/// Confirms TCP responders with at most 8 confirmations in flight; returns IP/port-sorted servers.
-/// Returns empty without a Wi-Fi IP; batches of 128 TCP probes stay below mobile socket limits.
+/// How a host answered one TCP connection attempt.
+enum PortProbe {
+  /// The port accepted the connection.
+  open,
+
+  /// The host answered but nothing accepted the connection on that port.
+  refused,
+
+  /// No answer before the timeout, or no route: most likely no host there.
+  silent,
+}
+
+typedef PortProber = Future<PortProbe> Function(String host, int port);
+
+/// Sweeps the /24 in two passes and confirms what answered; returns IP/port-sorted servers.
+///
+/// The first pass probes `ports.first` on every host. The other ports are
+/// probed only on hosts that answered it in any way, refusal included: a
+/// silent host is almost certainly absent. At most [maxInFlight] probes and
+/// 8 confirmations run at once. Returns empty without a Wi-Fi IP.
 Future<List<DiscoveredServer>> discoverServersOnLan({
   Future<String?> Function()? wifiIp,
-  Future<bool> Function(String host, int port)? ping,
+  PortProber? probe,
   ServerConfirmer? confirm,
   List<int> ports = kSuwayomiScanPorts,
-  int batchSize = 128,
+  int maxInFlight = 32,
 }) async {
+  if (ports.isEmpty) return const [];
   final ip = await (wifiIp ?? localLanIp)();
   if (ip == null || ip.isEmpty) return const [];
 
-  final doPing = ping ?? _ping;
-  final targets = <(String, int)>[
-    for (final host in subnetHosts(ip))
-      for (final port in ports) (host, port),
-  ];
+  final doProbe = probe ?? _probe;
+  final hosts = subnetHosts(ip);
+  final firstPort = ports.first;
+  final first = await _mapConcurrent(
+    hosts,
+    maxInFlight,
+    (host) => doProbe(host, firstPort),
+  );
 
   final open = <String>[];
-  for (var start = 0; start < targets.length; start += batchSize) {
-    final end = (start + batchSize) < targets.length
-        ? start + batchSize
-        : targets.length;
-    final batch = targets.sublist(start, end);
-    final results = await Future.wait(
-      batch.map(
-        (t) async =>
-            (await doPing(t.$1, t.$2)) ? 'http://${t.$1}:${t.$2}' : null,
-      ),
-    );
-    open.addAll(results.whereType<String>());
+  final answered = <String>[];
+  for (var i = 0; i < hosts.length; i++) {
+    if (first[i] == PortProbe.silent) continue;
+    answered.add(hosts[i]);
+    if (first[i] == PortProbe.open) open.add('http://${hosts[i]}:$firstPort');
+  }
+
+  final rest = <(String, int)>[
+    for (final host in answered)
+      for (final port in ports.skip(1)) (host, port),
+  ];
+  final second = await _mapConcurrent(
+    rest,
+    maxInFlight,
+    (target) => doProbe(target.$1, target.$2),
+  );
+  for (var i = 0; i < rest.length; i++) {
+    if (second[i] == PortProbe.open) {
+      open.add('http://${rest[i].$1}:${rest[i].$2}');
+    }
   }
   if (open.isEmpty) return const [];
 
@@ -141,7 +171,10 @@ int _byHostThenPort(DiscoveredServer a, DiscoveredServer b) {
   return a.port.compareTo(b.port);
 }
 
-Future<bool> _ping(String host, int port) async {
+// ECONNREFUSED and ECONNRESET on Linux/Android, Darwin and Windows.
+const _hostAnsweredErrors = {111, 104, 61, 54, 10061, 10054};
+
+Future<PortProbe> _probe(String host, int port) async {
   try {
     final socket = await Socket.connect(
       host,
@@ -149,9 +182,13 @@ Future<bool> _ping(String host, int port) async {
       timeout: const Duration(milliseconds: 1000),
     );
     socket.destroy();
-    return true;
+    return PortProbe.open;
+  } on SocketException catch (e) {
+    return _hostAnsweredErrors.contains(e.osError?.errorCode)
+        ? PortProbe.refused
+        : PortProbe.silent;
   } catch (_) {
-    return false;
+    return PortProbe.silent;
   }
 }
 
