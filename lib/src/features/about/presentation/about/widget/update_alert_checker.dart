@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import '../../../../../constants/urls.dart';
 import '../../../../../global_providers/global_providers.dart';
@@ -18,6 +20,43 @@ import '../../../data/hosted_web_update.dart';
 import '../../../data/server_update_alerts_repository.dart';
 import '../../../domain/server_update/server_update.dart';
 import 'update_alert_dialog.dart';
+
+bool isNewerServerVersion(String? candidate, String? current) {
+  final rawCandidate = candidate?.trim();
+  final rawCurrent = current?.trim();
+  if (rawCandidate == null ||
+      rawCandidate.isEmpty ||
+      rawCurrent == null ||
+      rawCurrent.isEmpty ||
+      rawCandidate == rawCurrent) {
+    return false;
+  }
+  final normalizedCandidate = rawCandidate.replaceFirst(RegExp(r'^[vV]'), '');
+  final normalizedCurrent = rawCurrent.replaceFirst(RegExp(r'^[vV]'), '');
+  try {
+    return Version.parse(normalizedCandidate).compareTo(
+          Version.parse(normalizedCurrent),
+        ) >
+        0;
+  } on FormatException {
+    final a = RegExp(r'\d+')
+        .allMatches(normalizedCandidate)
+        .map((m) => int.tryParse(m.group(0)!) ?? 0)
+        .toList();
+    final b = RegExp(r'\d+')
+        .allMatches(normalizedCurrent)
+        .map((m) => int.tryParse(m.group(0)!) ?? 0)
+        .toList();
+    if (a.isEmpty || b.isEmpty) return false;
+    final len = math.max(a.length, b.length);
+    for (var i = 0; i < len; i++) {
+      final av = i < a.length ? a[i] : 0;
+      final bv = i < b.length ? b[i] : 0;
+      if (av != bv) return av > bv;
+    }
+    return false;
+  }
+}
 
 class UpdateAlertChecker {
   UpdateAlertChecker(this.context, this.container);
@@ -159,7 +198,7 @@ class UpdateAlertChecker {
           settings.informAvailableUpdate &&
           about != null &&
           (update?.tag).isNotBlank &&
-          update!.tag != about.version &&
+          isNewerServerVersion(update!.tag, about.version) &&
           update.url != null &&
           serverReminder.show(update.tag!) &&
           GoRouter.of(context).routeInformationProvider.value.uri.path !=
