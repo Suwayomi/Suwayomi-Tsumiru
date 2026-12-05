@@ -103,12 +103,18 @@ Future<ChapterCommitResult> commitStagedChapterHoldingLock({
 /// Recovers from filesystem entries, bounded by downloaded content rather than library size.
 /// Deleted rows are removed; complete directories are adopted; partial staging resumes later.
 /// [onlyChapters] limits the pass to those chapters. Returns the directories
-/// found and checked, and the listing time, for diagnostics.
+/// found and checked, and the listing time, for diagnostics; all three are 0
+/// when an empty [onlyChapters] skipped the listing.
 Future<RecoveryStats> recoverChaptersOnDisk({
   required OfflineDatabase db,
   required OfflinePageStore store,
   Set<int>? onlyChapters,
 }) async {
+  // Nothing to check, as on most returns to the app: the listing reads every
+  // series directory.
+  if (onlyChapters != null && onlyChapters.isEmpty) {
+    return (dirs: 0, checked: 0, listMs: 0);
+  }
   final watch = Stopwatch()..start();
   final dirs = await store.chaptersOnDisk();
   final listMs = watch.elapsedMilliseconds;
