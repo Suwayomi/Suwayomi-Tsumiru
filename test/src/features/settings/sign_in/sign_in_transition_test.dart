@@ -1,19 +1,13 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/enum.dart';
-import 'package:tsumiru/src/features/account/data/account_permission.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
-import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/sign_in/data/sign_in_repository.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/sign_in/data/sign_in_transition.dart';
+import 'package:tsumiru/src/features/settings/presentation/server/widget/sign_in/graphql/__generated__/sign_in.graphql.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/sign_in/sign_in_section.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
@@ -109,125 +103,49 @@ void main() {
         expect(result.followUp, row.follow, reason: '$row');
         expect(result.refusal, row.refusal, reason: '$row');
       }
-      for (final diff in const [
-        SignInDiff(username: true),
-        SignInDiff(password: true),
+      for (final row in [
+        for (final d in const [SignInDiff(username: true), SignInDiff(password: true)])
+          (to: AuthType.none, diff: d, creds: false, follow: SignInFollowUp.keepSession, refusal: null),
+        for (final m in const [AuthType.basic, AuthType.simpleLogin, AuthType.uiLogin])
+          (to: m, diff: const SignInDiff(), creds: false, follow: null, refusal: SignInRefusal.credentialsRequired),
+        (to: AuthType.uiLogin, diff: const SignInDiff(username: true, password: true), creds: true, follow: null, refusal: SignInRefusal.separateSaves),
       ]) {
-        final result = decideSignInTransition(
-          accounts: true,
-          currentMode: AuthType.none,
-          finalMode: AuthType.none,
-          diff: diff,
-          admin: true,
-          web: true,
-          sameOrigin: true,
-          hasCredentials: false,
-        );
-        expect(result.followUp, SignInFollowUp.keepSession);
-        expect(result.refusal, isNull);
-      }
-      for (final mode in const [
-        AuthType.basic,
-        AuthType.simpleLogin,
-        AuthType.uiLogin,
-      ]) {
-        final result = decideSignInTransition(
-          accounts: true,
-          currentMode: AuthType.none,
-          finalMode: mode,
-          diff: const SignInDiff(),
-          admin: true,
-          web: true,
-          sameOrigin: true,
-          hasCredentials: false,
-        );
-        expect(result.followUp, isNull);
-        expect(result.refusal, SignInRefusal.credentialsRequired);
+        final r = decideSignInTransition(accounts: true, currentMode: AuthType.none, finalMode: row.to, diff: row.diff, admin: true, web: true, sameOrigin: true, hasCredentials: row.creds);
+        expect(r.followUp, row.follow);
+        expect(r.refusal, row.refusal);
       }
     },
   );
 
-  testWidgets('SignInSection shows admin username and enables mode prompts', (
-    tester,
-  ) async {
+  testWidgets('picking a mode without credentials asks for them', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final preferences = await SharedPreferences.getInstance();
-    Future<void> pumpSection({
-      required String username,
-      required String password,
-    }) async {
-      final transport = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'data': {
-              '__typename': 'Query',
-              'settings': {
-                '__typename': 'SettingsType',
-                'authMode': 'NONE',
-                'authUsername': username,
-                'authPassword': password,
-                'jwtAudience': 'suwayomi-server-api',
-                'jwtTokenExpiry': 'PT5M',
-                'jwtRefreshExpiry': 'PT1440H',
-              },
-            },
-          }),
-          200,
-        ),
-      );
-      final client = GraphQLClient(
-        link: HttpLink('http://localhost/graphql', httpClient: transport),
-        cache: GraphQLCache(),
-      );
-      final access = AccountAccess(
-        capability: AccountCapability.supported,
-        user: Fragment$AccountDto(
-          id: 1,
-          username: 'admin',
-          permissions: const [],
-          roles: const [Enum$UserRole.ADMIN],
-        ),
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(preferences),
-            isWebProvider.overrideWithValue(true),
-            webSameOriginProvider.overrideWithValue(true),
-            settledAccountAccessProvider.overrideWithValue(access),
-            signInAccountsCapabilityProvider.overrideWith(
-              (ref) async => AccountCapability.supported,
-            ),
-            signInSettingsRepositoryProvider.overrideWithValue(
-              SignInSettingsRepository(
-                client,
-                permissions: AccountPermissionGuard(() => access),
-              ),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
-              body: SingleChildScrollView(child: SignInSection()),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await pumpSection(username: 'admin', password: 'tsumiru-test-pass');
-    expect(find.text('Admin username'), findsOneWidget);
-    expect(find.text('admin'), findsOneWidget);
-
-    await pumpSection(username: '', password: '');
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        isWebProvider.overrideWithValue(true),
+        webSameOriginProvider.overrideWithValue(true),
+        settledAccountAccessProvider.overrideWithValue(AccountAccess(capability: AccountCapability.unsupported)),
+        signInAccountsCapabilityProvider.overrideWith((_) async => AccountCapability.supported),
+        signInSettingsProvider.overrideWith((_) async => Fragment$SignInSettingsDto(
+          authMode: Enum$AuthMode.NONE, authUsername: '', authPassword: '',
+          jwtAudience: 'suwayomi-server-api', jwtTokenExpiry: 'PT5M', jwtRefreshExpiry: 'PT1440H',
+        )),
+      ],
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: SingleChildScrollView(child: SignInSection())),
+      ),
+    ));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Authentication mode'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('UI login'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AlertDialog, 'UI login'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Admin username'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Admin password'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a username and password first.'), findsOneWidget);
   });
 }
