@@ -18,6 +18,7 @@ import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart'
     show Input$LoginInput, Input$RefreshTokenInput;
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/account_session_repository.dart';
@@ -112,7 +113,8 @@ TestConnectionFailure classifyAuthError(Object e) {
       msg.contains(' ssl')) {
     return const TestConnectionFailure(TestConnectionFailureKind.tls);
   }
-  if (msg.contains('socket') ||
+  if (isConnectionError(e) ||
+      msg.contains('socket') ||
       msg.contains('timeout') ||
       msg.contains('host') ||
       msg.contains('connection')) {

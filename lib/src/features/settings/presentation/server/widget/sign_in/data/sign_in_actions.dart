@@ -132,7 +132,8 @@ class SignInActions {
     ProviderContainer? scope,
   }) async {
     // The default Server tab can unmount this widget during the handover.
-    final container = scope ?? ProviderScope.containerOf(ref.context, listen: false);
+    final container =
+        scope ?? ProviderScope.containerOf(ref.context, listen: false);
     final sameOrigin = container.read(webSameOriginProvider);
     final access = container.read(settledAccountAccessProvider);
     final permissions = AccountPermissionGuard(() => access);

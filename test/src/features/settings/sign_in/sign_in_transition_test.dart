@@ -104,13 +104,47 @@ void main() {
         expect(result.refusal, row.refusal, reason: '$row');
       }
       for (final row in [
-        for (final d in const [SignInDiff(username: true), SignInDiff(password: true)])
-          (to: AuthType.none, diff: d, creds: false, follow: SignInFollowUp.keepSession, refusal: null),
-        for (final m in const [AuthType.basic, AuthType.simpleLogin, AuthType.uiLogin])
-          (to: m, diff: const SignInDiff(), creds: false, follow: null, refusal: SignInRefusal.credentialsRequired),
-        (to: AuthType.uiLogin, diff: const SignInDiff(username: true, password: true), creds: true, follow: null, refusal: SignInRefusal.separateSaves),
+        for (final d in const [
+          SignInDiff(username: true),
+          SignInDiff(password: true),
+        ])
+          (
+            to: AuthType.none,
+            diff: d,
+            creds: false,
+            follow: SignInFollowUp.keepSession,
+            refusal: null,
+          ),
+        for (final m in const [
+          AuthType.basic,
+          AuthType.simpleLogin,
+          AuthType.uiLogin,
+        ])
+          (
+            to: m,
+            diff: const SignInDiff(),
+            creds: false,
+            follow: null,
+            refusal: SignInRefusal.credentialsRequired,
+          ),
+        (
+          to: AuthType.uiLogin,
+          diff: const SignInDiff(username: true, password: true),
+          creds: true,
+          follow: null,
+          refusal: SignInRefusal.separateSaves,
+        ),
       ]) {
-        final r = decideSignInTransition(accounts: true, currentMode: AuthType.none, finalMode: row.to, diff: row.diff, admin: true, web: true, sameOrigin: true, hasCredentials: row.creds);
+        final r = decideSignInTransition(
+          accounts: true,
+          currentMode: AuthType.none,
+          finalMode: row.to,
+          diff: row.diff,
+          admin: true,
+          web: true,
+          sameOrigin: true,
+          hasCredentials: row.creds,
+        );
         expect(r.followUp, row.follow);
         expect(r.refusal, row.refusal);
       }

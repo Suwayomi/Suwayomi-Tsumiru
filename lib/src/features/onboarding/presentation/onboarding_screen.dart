@@ -1444,12 +1444,7 @@ String _friendlyOnboardingFailure(BuildContext context, Object? error) {
   if (error == null) {
     return authFailureText(context, TestConnectionFailureKind.unexpectedShape);
   }
-  final kind = classifyAuthError(error).kind;
-  if (kind == TestConnectionFailureKind.unexpectedShape &&
-      isConnectionError(error)) {
-    return authFailureText(context, TestConnectionFailureKind.network);
-  }
-  return authFailureText(context, kind);
+  return authFailureText(context, classifyAuthError(error).kind);
 }
 
 List<Widget> _buildTestStatus(

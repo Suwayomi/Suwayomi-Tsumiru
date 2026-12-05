@@ -80,14 +80,18 @@ Future<void> applyHostedSignInMode(
   final hasBasic =
       basic != null || prefs.containsKey(DBKeys.basicCredentials.name);
   final hasSimpleCookie = credentials.simpleLoginCookie != null;
+  final signedOut = isOpenOrBasic && container.read(signedOutProvider);
   final authType = container.read(authTypeKeyProvider) ?? AuthType.none;
   final resetAuthMode = isOpenOrBasic
       ? authType != AuthType.none
       : authType == AuthType.basic || authType == AuthType.simpleLogin;
-  if (!hasBasic && !hasSimpleCookie && !resetAuthMode) return;
+  if (!hasBasic && !hasSimpleCookie && !signedOut && !resetAuthMode) {
+    return;
+  }
   final store = container.read(authCredentialsStoreProvider.notifier);
   if (hasBasic) await store.clearBasicCredentials();
   if (hasSimpleCookie) await store.clearSimpleLoginCookie();
+  if (signedOut) await container.read(signedOutProvider.notifier).set(false);
   if (resetAuthMode) {
     container.read(authTypeKeyProvider.notifier).update(AuthType.none);
     container.read(needsReauthProvider.notifier).set(false);

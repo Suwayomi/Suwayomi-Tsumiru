@@ -448,48 +448,55 @@ class _SignInCredentialsDialogState extends State<_SignInCredentialsDialog> {
     final l = context.l10n;
     return AlertDialog(
       title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _userController,
-            autofocus: widget.initialUsername.trim().isEmpty,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: widget.usernameLabel,
-              border: const OutlineInputBorder(),
-            ),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _passController,
-            autofocus: widget.initialUsername.trim().isNotEmpty,
-            obscureText: _obscured,
-            decoration: InputDecoration(
-              labelText: widget.passwordLabel,
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscured
-                      ? FluentIcons.eye_24_regular
-                      : FluentIcons.eye_off_24_regular,
-                ),
-                onPressed: () => setState(() => _obscured = !_obscured),
+      content: AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _userController,
+              autofocus: widget.initialUsername.trim().isEmpty,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: const [AutofillHints.username],
+              decoration: InputDecoration(
+                labelText: widget.usernameLabel,
+                border: const OutlineInputBorder(),
               ),
+              textInputAction: TextInputAction.next,
             ),
-            onSubmitted: (_) => _submit(),
-          ),
-          if (_missing) ...[
-            const SizedBox(height: 8),
-            Text(
-              l.serverSignInCredentialsRequired,
-              style: TextStyle(color: context.theme.colorScheme.error),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _passController,
+              autofocus: widget.initialUsername.trim().isNotEmpty,
+              obscureText: _obscured,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: InputDecoration(
+                labelText: widget.passwordLabel,
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscured
+                        ? FluentIcons.eye_24_regular
+                        : FluentIcons.eye_off_24_regular,
+                  ),
+                  onPressed: () => setState(() => _obscured = !_obscured),
+                ),
+              ),
+              onSubmitted: (_) => _submit(),
             ),
+            if (_missing) ...[
+              const SizedBox(height: 8),
+              Text(
+                l.serverSignInCredentialsRequired,
+                style: TextStyle(color: context.theme.colorScheme.error),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(

@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -28,6 +30,7 @@ class HostedLoginScreen extends HookConsumerWidget {
       text: ref.read(authUsernameProvider) ?? '',
     );
     final password = useTextEditingController();
+    final obscured = useState(true);
     final busy = useState(false);
     final error = useState<String?>(null);
     final baseUrl = resolveSignInBaseUrl(ref, watch: true);
@@ -47,8 +50,11 @@ class HostedLoginScreen extends HookConsumerWidget {
           ref,
           authType: AuthType.uiLogin,
           serverBaseUrl: resolveSignInBaseUrl(ref),
-          username: username.text,
+          username: username.text.trim(),
           password: password.text,
+          onAuthenticated: () {
+            if (context.mounted) TextInput.finishAutofillContext();
+          },
         );
         if (failure != null && context.mounted) {
           error.value = authFailureText(context, failure);
@@ -68,6 +74,7 @@ class HostedLoginScreen extends HookConsumerWidget {
               child: Form(
                 key: formKey,
                 child: AutofillGroup(
+                  onDisposeAction: AutofillContextAction.cancel,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -78,6 +85,8 @@ class HostedLoginScreen extends HookConsumerWidget {
                         controller: username,
                         autofocus: true,
                         enabled: !busy.value,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         autofillHints: const [AutofillHints.username],
                         textInputAction: TextInputAction.next,
                         validator: (v) =>
@@ -91,7 +100,9 @@ class HostedLoginScreen extends HookConsumerWidget {
                       TextFormField(
                         controller: password,
                         enabled: !busy.value,
-                        obscureText: true,
+                        obscureText: obscured.value,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         autofillHints: const [AutofillHints.password],
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => doLogin(),
@@ -100,6 +111,16 @@ class HostedLoginScreen extends HookConsumerWidget {
                         decoration: InputDecoration(
                           labelText: context.l10n.password,
                           border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscured.value
+                                  ? FluentIcons.eye_24_regular
+                                  : FluentIcons.eye_off_24_regular,
+                            ),
+                            onPressed: busy.value
+                                ? null
+                                : () => obscured.value = !obscured.value,
+                          ),
                         ),
                       ),
                       const Gap(16),
