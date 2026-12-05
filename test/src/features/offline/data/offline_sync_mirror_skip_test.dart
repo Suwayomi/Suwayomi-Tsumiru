@@ -84,8 +84,19 @@ void main() {
     expect(await titleOf(1), 'Server title');
   });
 
-  test('a new sync instance starts empty', () async {
+  test('the memory follows the catalogue, not the sync instance', () async {
     await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0);
-    expect(await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0), isTrue);
+    expect(
+      await OfflineSync(db).syncManga(_manga(1), fetchedAtGen: 0),
+      isFalse,
+      reason: 'providers recreate sync instances between refetches',
+    );
+
+    final other = testOfflineDatabase();
+    addTearDown(other.close);
+    expect(
+      await OfflineSync(other).syncManga(_manga(1), fetchedAtGen: 0),
+      isTrue,
+    );
   });
 }
