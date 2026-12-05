@@ -58,8 +58,9 @@ class OfflineSync {
     _mirrored.removeWhere((id, _) => !present.contains(id));
   }
 
-  /// False when the series was skipped: the same aggregate at the same
-  /// generation was already mirrored, so the write would change nothing.
+  /// False when the series was skipped: the same aggregate was already
+  /// mirrored and none of its read states was acknowledged since, so the
+  /// write would change nothing.
   Future<bool> syncManga(
     MangaDto manga, {
     required int fetchedAtGen,
@@ -79,8 +80,14 @@ class OfflineSync {
   }) async {
     if (!_current) return false;
     final last = _mirrored[manga.id];
-    if (last != null && last.gen == fetchedAtGen && last.manga == manga) {
-      return false;
+    if (last != null && last.manga == manga) {
+      if (last.gen == fetchedAtGen) return false;
+      // A newer generation only matters through this series' own acknowledgements.
+      if (last.gen < fetchedAtGen &&
+          !await _db.acknowledgedSince(manga.id, last.gen)) {
+        _mirrored[manga.id] = (manga: manga, gen: fetchedAtGen);
+        return false;
+      }
     }
     _mirrored.remove(manga.id);
     // Counts and baselines must commit together to avoid double-counting after a crash.
