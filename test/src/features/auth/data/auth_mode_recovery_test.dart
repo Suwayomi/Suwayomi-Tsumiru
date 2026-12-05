@@ -11,6 +11,7 @@ import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
+import 'package:tsumiru/src/features/account/data/server_account_capability.dart';
 import 'package:tsumiru/src/features/account/data/signed_out.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
@@ -361,7 +362,7 @@ void main() {
     expect(dropdown.initialValue, AuthType.uiLogin);
   });
 
-  testWidgets('hosted mode syncs sign-in mode and first-visit banner', (
+  testWidgets('hosted mode syncs sign-in mode and shows login page', (
     tester,
   ) async {
     Future<ProviderContainer> make(Map<String, Object> initial) async {
@@ -378,6 +379,11 @@ void main() {
           ),
           settledAccountAccessProvider.overrideWithValue(
             AccountAccess(capability: AccountCapability.unknown),
+          ),
+          accountProbeHttpClientProvider.overrideWithValue(
+            () => MockClient(
+              (_) async => http.Response('{"data":{"__typename":"Query"}}', 200),
+            ),
           ),
         ],
       );
@@ -412,10 +418,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
-        child: MaterialApp(
-          navigatorKey: rootNavigatorKey,
+        child: MaterialApp.router(
+          routerConfig: c.read(routerConfigProvider),
+          builder: (_, child) => ReauthBannerHost(child: child!),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const Scaffold(body: ReauthBannerHost(child: Text('library'))),
         ),
       ),
     );
@@ -423,7 +429,11 @@ void main() {
     await c.read(authModeReconcilerProvider).reconcile(authFailure: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('This server needs a login'), findsOneWidget);
+    expect(find.text('Username'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('This server needs a login'), findsNothing);
     expect(find.text('Session expired. Sign in again.'), findsNothing);
+    expect(find.text('Credentials'), findsNothing);
   });
 }

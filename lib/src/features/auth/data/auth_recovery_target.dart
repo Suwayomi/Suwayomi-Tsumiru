@@ -21,6 +21,7 @@ import '../../settings/presentation/server/widget/client/server_url_tile/server_
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../../settings/presentation/server/widget/sign_in/graphql/__generated__/sign_in.graphql.dart';
 import 'auth_credentials_store.dart';
+import 'auth_session_status.dart';
 import 'auth_state.dart';
 import 'custom_headers_store.dart';
 
@@ -36,6 +37,25 @@ class AuthRecoveryTarget extends Notifier<AuthType?> {
 
 final authRecoveryTargetProvider =
     NotifierProvider<AuthRecoveryTarget, AuthType?>(AuthRecoveryTarget.new);
+
+final hostedUiLoginRequiredProvider = Provider<bool>((ref) {
+  if (!ref.watch(hostedWebProvider)) return false;
+  final probe = ref.watch(hostedWebProbeResultProvider);
+  final authType = ref.watch(authTypeKeyProvider) ?? AuthType.none;
+  final hasCredentials = ref.watch(hasStoredCredentialsProvider);
+  final signedOut = ref.watch(signedOutProvider);
+  final needsReauth = ref.watch(needsReauthProvider);
+  final recoveryTarget = ref.watch(authRecoveryTargetProvider);
+  final isUiServer =
+      probe == HostedProbeResult.hostedUiLogin ||
+      authType == AuthType.uiLogin ||
+      recoveryTarget == AuthType.uiLogin;
+  if (!isUiServer) return false;
+  return !hasCredentials ||
+      signedOut ||
+      needsReauth ||
+      recoveryTarget == AuthType.uiLogin;
+});
 
 final authModeProbeHttpClientProvider = Provider<http.Client Function()>(
   (ref) => http.Client.new,

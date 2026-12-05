@@ -29,6 +29,7 @@ import '../../onboarding/data/server_resolver.dart'
 import '../../settings/presentation/general/timeout_settings/timeout_settings_section.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'auth_credentials_store.dart';
+import 'auth_recovery_target.dart';
 import 'auth_state.dart';
 import 'basic_credentials_rejected.dart';
 import 'credential_snapshot.dart';
@@ -536,6 +537,7 @@ class AuthCoordinator extends _$AuthCoordinator {
       );
       await ref.read(accountNoticeProvider.notifier).set(null);
       ref.read(needsReauthProvider.notifier).set(false);
+      ref.read(authRecoveryTargetProvider.notifier).set(null);
     }, expectedEpoch: forEpoch);
   }
 

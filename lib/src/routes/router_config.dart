@@ -9,8 +9,11 @@ import '../constants/db_keys.dart';
 import '../constants/enum.dart';
 import '../features/about/data/hosted_web_update.dart';
 import '../features/about/presentation/about/about_screen.dart';
+import '../features/account/data/signed_out.dart';
 import '../features/account/presentation/account_codes_screen.dart';
 import '../features/account/presentation/manage_users_screen.dart';
+import '../features/auth/data/auth_recovery_target.dart';
+import '../features/auth/presentation/hosted_login_screen.dart';
 import '../features/browse_center/domain/source/source_model.dart';
 import '../features/browse_center/presentation/browse/browse_screen.dart';
 import '../features/browse_center/presentation/extension/extension_info_screen.dart';
@@ -157,6 +160,7 @@ abstract class Routes {
   static const recommends = '/recommends/:mangaId';
   static const recommendsBrowse = '/recommends/:mangaId/:providerName';
   static const onboarding = '/onboarding';
+  static const login = '/login';
 
   static const migrationGlobalSearch = '/migration/global-search';
   static const migrationBulkConfig = '/migration/bulk-config';
@@ -176,8 +180,24 @@ void routeAfterIdentityChange(String location) {
 GoRouter routerConfig(Ref ref) {
   final shellState = ref.read(navigationShellStateProvider);
   ref.onDispose(() => shellState.shell = null);
+  final hostedLoginRefresh = ValueNotifier<bool>(
+    ref.read(hostedUiLoginRequiredProvider),
+  );
+  ref.listen<bool>(
+    hostedUiLoginRequiredProvider,
+    (_, next) => hostedLoginRefresh.value = next,
+  );
+  ref.onDispose(hostedLoginRefresh.dispose);
   final router = GoRouter(
-    routes: $appRoutes,
+    routes: [
+      ...$appRoutes,
+      GoRoute(
+        path: Routes.login,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const HostedLoginScreen(),
+      ),
+    ],
+    refreshListenable: hostedLoginRefresh,
     debugLogDiagnostics: true,
     initialLocation: const LibraryRoute(categoryId: 0).location,
     navigatorKey: rootNavigatorKey,
@@ -191,10 +211,25 @@ GoRouter routerConfig(Ref ref) {
       if (complete && atOnboarding) {
         return const LibraryRoute(categoryId: 0).location;
       }
+      final needsHostedLogin = ref.read(hostedUiLoginRequiredProvider);
+      final atLogin = state.matchedLocation == Routes.login;
+      if (needsHostedLogin) {
+        if (ref.read(signedOutProvider)) {
+          _pendingRouteAfterIdentityChange = null;
+        } else if (!atLogin) {
+          _pendingRouteAfterIdentityChange ??= state.uri.toString();
+        }
+        return atLogin ? null : Routes.login;
+      }
       final pending = _pendingRouteAfterIdentityChange;
       if (pending != null) {
         _pendingRouteAfterIdentityChange = null;
-        if (state.matchedLocation != pending) return pending;
+        if (state.matchedLocation != pending && pending != Routes.login) {
+          return pending;
+        }
+      }
+      if (atLogin) {
+        return const LibraryRoute(categoryId: 0).location;
       }
       // Redirect /more only when the desktop sidebar shows its Settings foot.
       if (state.matchedLocation == const MoreRoute().location &&

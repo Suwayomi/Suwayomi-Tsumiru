@@ -45,8 +45,10 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
       if (!mounted) return;
       if (ref.read(needsReauthProvider) ||
           ref.read(accountNoticeProvider) != null) {
-        _showBanner();
-        if (ref.read(authRecoveryTargetProvider) != null) _openSignIn();
+        if (!ref.read(hostedWebProvider)) {
+          _showBanner();
+          if (ref.read(authRecoveryTargetProvider) != null) _openSignIn();
+        }
       } else {
         ref.read(authModeReconcilerProvider).reconcile();
       }
@@ -130,21 +132,27 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(needsReauthProvider, (prev, next) {
+      if (next) {
+        ref.read(authModeReconcilerProvider).reconcile(authFailure: true);
+      }
+      if (ref.read(hostedWebProvider)) {
+        _clearBanner();
+        return;
+      }
       if (next || ref.read(accountNoticeProvider) != null) {
         _showBanner();
-        if (next) {
-          ref.read(authModeReconcilerProvider).reconcile(authFailure: true);
-        }
       } else {
         _clearBanner();
       }
     });
     ref.listen<AccountNoticeKind?>(accountNoticeProvider, (previous, next) {
       _clearBanner();
+      if (ref.read(hostedWebProvider)) return;
       if (next != null || ref.read(needsReauthProvider)) _showBanner();
     });
     ref.listen<AuthType?>(authRecoveryTargetProvider, (previous, next) {
       _clearBanner();
+      if (ref.read(hostedWebProvider)) return;
       if (next != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;

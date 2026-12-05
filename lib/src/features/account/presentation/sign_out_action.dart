@@ -12,6 +12,7 @@ import '../../../utils/misc/app_utils.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/popup_widgets/pop_button.dart';
+import '../../about/data/hosted_web_update.dart';
 import '../../settings/presentation/connection/prompt_sign_in.dart';
 import '../data/account_actions.dart';
 
@@ -39,5 +40,7 @@ Future<void> confirmAndSignOutAccount(
     ref.read(accountActionsProvider).signOut,
     ref.read(toastProvider),
   );
-  stayOnConnectionAfterIdentityChange();
+  if (!ref.read(hostedWebProvider)) {
+    stayOnConnectionAfterIdentityChange();
+  }
 }

@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../constants/db_keys.dart';
-import '../../../../../../constants/endpoints.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../features/auth/data/auth_coordinator.dart';
 import '../../../../../../features/auth/presentation/auth_failure_text.dart';
@@ -26,13 +25,7 @@ import '../../../../../../utils/platform/web_auth_mode.dart';
 import '../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../../about/data/hosted_web_update.dart';
-import '../../../../../account/data/account_actions.dart';
-import '../../../../../account/data/account_providers.dart';
-import '../../../../../account/data/server_account_capability.dart';
-import '../../../../../account/domain/account_access.dart';
 import '../../../../../account/presentation/account_code_dialog.dart';
-import '../client/server_port_tile/server_port_tile.dart';
-import '../client/server_url_tile/server_url_tile.dart';
 
 part 'login_credentials_popup.g.dart';
 
@@ -68,39 +61,17 @@ class LoginCredentialsPopup extends HookConsumerWidget {
     final testing = useState(false);
     final testResult = useState<String?>(null);
     final testResultIsError = useState(false);
-    final probeBaseUrl = Endpoints.baseApi(
-      baseUrl: ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: ref.watch(serverPortProvider),
-      addPort: ref.watch(serverPortToggleProvider).ifNull(),
-      appendApiToUrl: false,
-    );
-    final serverAccountCapability = useServerAccountCapability(
+    final probeBaseUrl = resolveSignInBaseUrl(ref, watch: true);
+    final showAccountCodes = useShowAccountCodes(
       ref,
-      probeBaseUrl,
-      authType,
+      baseUrl: probeBaseUrl,
+      authType: authType,
     );
-    final showAccountCodes =
-        authType == AuthType.uiLogin &&
-        (ref.watch(authTypeKeyProvider) != AuthType.uiLogin ||
-            ref.watch(settledAccountAccessProvider).capability !=
-                AccountCapability.unsupported) &&
-        serverAccountCapability != AccountCapability.unsupported;
 
     Future<void> openCodeDialog(AccountCodeMode mode) async {
-      final redeem = ref.read(accountActionsProvider).redeemCode;
-      var completed = false;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => AccountCodeDialog(
-          mode: mode,
-          onSubmit: ({required code, username, required password}) async {
-            await redeem(code: code, username: username, password: password);
-            completed = true;
-          },
-        ),
-        animationStyle: context.motionStyle,
-      );
-      if (completed && context.mounted) Navigator.pop(context);
+      if (await openAccountCodeDialog(context, ref, mode) && context.mounted) {
+        Navigator.pop(context);
+      }
     }
 
     Future<bool> confirmInsecureIfNeeded(String resolvedUrl) async {
@@ -132,23 +103,12 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       return proceed == true;
     }
 
-    String resolveBaseUrl() {
-      final baseUrl = ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial;
-      // Sign-in paths are appended to the server root.
-      return Endpoints.baseApi(
-        baseUrl: baseUrl,
-        port: ref.read(serverPortProvider),
-        addPort: ref.read(serverPortToggleProvider).ifNull(),
-        appendApiToUrl: false,
-      );
-    }
-
     Future<void> doTest() async {
       if (!(formKey.currentState?.validate()).ifNull()) return;
       testing.value = true;
       testResult.value = null;
       try {
-        final resolvedUrl = resolveBaseUrl();
+        final resolvedUrl = resolveSignInBaseUrl(ref);
         if (!await confirmInsecureIfNeeded(resolvedUrl)) {
           if (!context.mounted) return;
           testing.value = false;
@@ -183,27 +143,29 @@ class LoginCredentialsPopup extends HookConsumerWidget {
       testing.value = true;
       testResult.value = null;
       try {
-        final resolvedUrl = resolveBaseUrl();
+        final resolvedUrl = resolveSignInBaseUrl(ref);
         if (!await confirmInsecureIfNeeded(resolvedUrl)) {
           if (!context.mounted) return;
           testing.value = false;
           return;
         }
-        await performSignIn(
+        final failure = await submitSignIn(
           ref,
           authType: authType,
-                serverBaseUrl: resolvedUrl,
-                username: username.text,
-                password: password.text,
+          serverBaseUrl: resolvedUrl,
+          username: username.text,
+          password: password.text,
           onAuthenticated: () {
             if (context.mounted) TextInput.finishAutofillContext();
           },
         );
-        if (context.mounted) Navigator.pop(context);
-      } catch (e) {
         if (!context.mounted) return;
-        testResultIsError.value = true;
-        testResult.value = authFailureText(context, classifyAuthError(e).kind);
+        if (failure == null) {
+          Navigator.pop(context);
+        } else {
+          testResultIsError.value = true;
+          testResult.value = authFailureText(context, failure);
+        }
       } finally {
         if (context.mounted) testing.value = false;
       }
