@@ -382,22 +382,15 @@ bool _isDifferentHost(String? a, String? b) {
 
 bool _isDifferentServerBase(String? a, String? b) {
   if (a == null || b == null || a == b) return false;
-  final ua = Uri.tryParse(a.trim());
-  final ub = Uri.tryParse(b.trim());
-  if (ua == null ||
-      ub == null ||
-      !ua.hasScheme ||
-      !ub.hasScheme ||
-      ua.host.isEmpty ||
-      ub.host.isEmpty) {
-    return true;
-  }
-  final pa = ua.path.replaceFirst(RegExp(r'/+$'), '');
-  final pb = ub.path.replaceFirst(RegExp(r'/+$'), '');
-  return ua.scheme.toLowerCase() != ub.scheme.toLowerCase() ||
-      ua.host.toLowerCase() != ub.host.toLowerCase() ||
-      ua.port != ub.port ||
-      pa != pb;
+  final na = normaliseServerUrl(a);
+  final nb = normaliseServerUrl(b);
+  if (na == nb) return false;
+  if (na == null || nb == null) return true;
+  if (_isDifferentHost(na, nb)) return true;
+  final ua = Uri.tryParse(na);
+  final ub = Uri.tryParse(nb);
+  if (ua == null || ub == null) return true;
+  return ua.path != ub.path;
 }
 
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.

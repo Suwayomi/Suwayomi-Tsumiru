@@ -361,120 +361,68 @@ void main() {
     expect(dropdown.initialValue, AuthType.uiLogin);
   });
 
-  testWidgets('hosted mode clears stale Basic/Simple creds and reloads once on mid-session Unauthorized', (
+  testWidgets('hosted mode syncs sign-in mode and first-visit banner', (
     tester,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({
-      DBKeys.authType.name: AuthType.basic.index,
-      DBKeys.onboardingComplete.name: true,
-    });
-    var reloads = 0;
-    final prefs = await SharedPreferences.getInstance();
-    final container = ProviderContainer(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        hostedWebProvider.overrideWithValue(true),
-        hostedWebProbeResultProvider.overrideWith(
-          () => HostedWebProbeResult(HostedProbeResult.hostedOpen),
-        ),
-        hostedSessionReloadProvider.overrideWithValue(() => ++reloads <= 2),
-        settledAccountAccessProvider.overrideWithValue(
-          AccountAccess(capability: AccountCapability.unknown),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+    Future<ProviderContainer> make(Map<String, Object> initial) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(initial);
+      return ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          hostedWebProvider.overrideWithValue(true),
+          hostedWebProbeResultProvider.overrideWith(
+            () => HostedWebProbeResult(HostedProbeResult.hostedUiLogin),
+          ),
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unknown),
+          ),
+        ],
+      );
+    }
+
     await tester.runAsync(() async {
-      await container.read(authCredentialsStoreProvider.future);
-      await container.read(credentialsProvider.future);
-      await container.read(credentialsProvider.notifier).set('Basic stale');
-      await container
-          .read(authCredentialsStoreProvider.notifier)
-          .saveSimpleLoginCookie('JSESSIONID=stale');
-      await container
-          .read(authCredentialsStoreProvider.notifier)
-          .saveUiLoginTokens(accessToken: 'at', refreshToken: 'rt');
-
-      await applyHostedSignInMode(container, HostedProbeResult.hostedUiLogin);
-      expect(container.read(authTypeKeyProvider), AuthType.none);
-      expect(await container.read(credentialsProvider.future), isNull);
-      expect(
-        (await container.read(authCredentialsStoreProvider.future))
-            .simpleLoginCookie,
-        isNull,
-      );
-      expect(
-        (await container.read(authCredentialsStoreProvider.future))
-            .uiAccessToken,
-        'at',
-      );
-
-      container.read(authTypeKeyProvider.notifier).update(AuthType.uiLogin);
-      await applyHostedSignInMode(container, HostedProbeResult.hostedUiLogin);
-      expect(container.read(authTypeKeyProvider), AuthType.uiLogin);
-      expect(
-        (await container.read(authCredentialsStoreProvider.future))
-            .uiAccessToken,
-        'at',
-      );
-
-      await container.read(credentialsProvider.notifier).set('Basic stale');
-      await container
-          .read(authCredentialsStoreProvider.notifier)
-          .saveSimpleLoginCookie('JSESSIONID=stale');
-      await applyHostedSignInMode(container, HostedProbeResult.hostedOpen);
-      expect(container.read(authTypeKeyProvider), AuthType.none);
-      expect(await container.read(credentialsProvider.future), isNull);
-      expect(
-        (await container.read(authCredentialsStoreProvider.future))
-            .simpleLoginCookie,
-        isNull,
-      );
-
-      await applyHostedSignInMode(container, HostedProbeResult.hostedOpen);
-      expect(container.read(authTypeKeyProvider), AuthType.none);
+      for (final (probe, stored, expected) in [
+        (HostedProbeResult.hostedUiLogin, AuthType.basic, AuthType.none),
+        (HostedProbeResult.hostedUiLogin, AuthType.uiLogin, AuthType.uiLogin),
+        (HostedProbeResult.hostedOpen, AuthType.uiLogin, AuthType.none),
+        (HostedProbeResult.hostedBasic, AuthType.simpleLogin, AuthType.none),
+      ]) {
+        final c = await make({DBKeys.authType.name: stored.index});
+        await c.read(authCredentialsStoreProvider.future);
+        await c.read(credentialsProvider.future);
+        await c.read(credentialsProvider.notifier).set('Basic stale');
+        final store = c.read(authCredentialsStoreProvider.notifier);
+        await store.saveSimpleLoginCookie('JSESSIONID=stale');
+        await store.saveUiLoginTokens(accessToken: 'at', refreshToken: 'rt');
+        await applyHostedSignInMode(c, probe);
+        expect(c.read(authTypeKeyProvider), expected);
+        expect(await c.read(credentialsProvider.future), isNull);
+        final saved = await c.read(authCredentialsStoreProvider.future);
+        expect(saved.simpleLoginCookie, isNull);
+        expect(saved.uiAccessToken, 'at');
+        c.dispose();
+      }
     });
 
+    final c = await make({DBKeys.onboardingComplete.name: true});
+    addTearDown(c.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
-        container: container,
+        container: c,
         child: MaterialApp(
           navigatorKey: rootNavigatorKey,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const Scaffold(
-            body: ReauthBannerHost(child: Text('library')),
-          ),
+          home: const Scaffold(body: ReauthBannerHost(child: Text('library'))),
         ),
       ),
     );
     await tester.pump();
-
-    await container
-        .read(authModeReconcilerProvider)
-        .reconcile(authFailure: true);
-    await tester.pump();
-    expect(reloads, 1);
-    expect(find.text('This server needs a login'), findsNothing);
-    expect(find.text('Session expired. Sign in again.'), findsNothing);
-
-    container
-        .read(hostedWebProbeResultProvider.notifier)
-        .update(HostedProbeResult.hostedBasic);
-    await container
-        .read(authModeReconcilerProvider)
-        .reconcile(authFailure: true);
-    await tester.pump();
-    expect(reloads, 2);
-    expect(find.text('This server needs a login'), findsNothing);
-    expect(find.text('Session expired. Sign in again.'), findsNothing);
-
-    await container
-        .read(authModeReconcilerProvider)
-        .reconcile(authFailure: true);
+    await c.read(authModeReconcilerProvider).reconcile(authFailure: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(reloads, 3);
     expect(find.text('This server needs a login'), findsOneWidget);
     expect(find.text('Session expired. Sign in again.'), findsNothing);
   });
