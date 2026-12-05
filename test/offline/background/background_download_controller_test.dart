@@ -161,6 +161,7 @@ void main() {
   late bool offlineEnabled;
   late StreamController<List<ConnectivityResult>> connectionChanges;
   late WorkmanagerPlatform previousSchedule;
+  late Completer<String> identity;
 
   setUp(() async {
     Workmanager();
@@ -192,6 +193,7 @@ void main() {
     silentNotices = [];
     publishQueue = () async {};
     makeTimer = Timer.new;
+    identity = Completer<String>();
     network = [ConnectivityResult.wifi];
     android = true;
     offlineEnabled = true;
@@ -224,7 +226,7 @@ void main() {
         }),
         serverInstanceIdProvider.overrideWith((ref) {
           ref.watch(serverUrlProvider);
-          return Completer<String>().future;
+          return identity.future;
         }),
         offlinePathsProvider.overrideWith((ref) {
           if (!offlineEnabled) throw StateError('Offline storage unavailable');
@@ -296,6 +298,57 @@ void main() {
     }
     await pumpEventQueue();
   }
+
+  group('a burst of identity and queue changes', () {
+    late List<_ManualTimer> bursts;
+    late int publishes;
+
+    setUp(() {
+      bursts = [];
+      makeTimer = (duration, callback) {
+        final timer = _ManualTimer(callback);
+        if (duration == const Duration(milliseconds: 250)) bursts.add(timer);
+        return timer;
+      };
+      publishes = 0;
+      publishQueue = () async => publishes++;
+    });
+
+    List<_ManualTimer> pending() => [
+      for (final timer in bursts)
+        if (timer.isActive) timer,
+    ];
+
+    test('publishes once', () async {
+      controller.register();
+      await controller.startupSettled;
+      // Let launch work finish its own publications first.
+      await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      final before = publishes;
+      identity.complete('server-A');
+      await pumpUntil(() => bursts.length >= 2);
+
+      expect(publishes, before, reason: 'nothing published mid-burst');
+      expect(pending(), hasLength(1), reason: 'one timer serves both');
+      pending().single.fire();
+      await pumpUntil(() => publishes > before);
+      expect(publishes, before + 1);
+    });
+
+    test('keeps an identity change when storage detaches', () async {
+      controller.register();
+      await controller.startupSettled;
+      await pumpUntil(() => bursts.isNotEmpty);
+      await controller.detachStorage();
+      expect(pending(), isEmpty, reason: 'a detached queue has nothing new');
+
+      identity.complete('server-A');
+      await pumpUntil(() => pending().isNotEmpty);
+      await controller.detachStorage();
+      expect(pending(), hasLength(1));
+    });
+  });
 
   test('a LAN/external switch leaves the background state alone', () async {
     seedAttempt();
@@ -656,4 +709,27 @@ void main() {
     expect(notices.where((n) => n == 'background'), hasLength(1));
     expect(service.values, isEmpty);
   });
+}
+
+/// A timer the test fires by hand.
+class _ManualTimer implements Timer {
+  _ManualTimer(this._callback);
+
+  final void Function() _callback;
+  bool _cancelled = false;
+
+  void fire() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _callback();
+  }
+
+  @override
+  void cancel() => _cancelled = true;
+
+  @override
+  bool get isActive => !_cancelled;
+
+  @override
+  int get tick => 0;
 }
