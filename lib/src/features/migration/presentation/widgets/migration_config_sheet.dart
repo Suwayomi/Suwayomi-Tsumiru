@@ -146,18 +146,31 @@ class _FlagChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onSelected,
+    required this.width,
   });
 
   final String label;
   final bool selected;
   final ValueChanged<bool> onSelected;
+  final double width;
 
   @override
-  Widget build(BuildContext context) => FilterChip(
-    label: Text(label),
-    selected: selected,
-    onSelected: onSelected,
-    showCheckmark: true,
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: FilterChip(
+      label: SizedBox(
+        width: double.infinity,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      selected: selected,
+      onSelected: onSelected,
+      showCheckmark: true,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
   );
 }
 
@@ -185,7 +198,7 @@ class MigrationConfigOptions extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
               l10n.migrationDataToMigrateHeader,
               style: theme.textTheme.titleSmall?.copyWith(
@@ -195,46 +208,58 @@ class MigrationConfigOptions extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                _FlagChip(
-                  label: l10n.migrateChapters,
-                  selected: config.migrateChapters,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateChapters: v)),
-                ),
-                _FlagChip(
-                  label: l10n.migrateCategories,
-                  selected: config.migrateCategories,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateCategories: v)),
-                ),
-                _FlagChip(
-                  label: l10n.migrateTracking,
-                  selected: config.migrateTracking,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateTracking: v)),
-                ),
-                _FlagChip(
-                  label: l10n.migrateReaderSettings,
-                  selected: config.migrateReaderSettings,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateReaderSettings: v)),
-                ),
-                _FlagChip(
-                  label: l10n.migrateOfflineSettings,
-                  selected: config.migrateOfflineSettings,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateOfflineSettings: v)),
-                ),
-                _FlagChip(
-                  label: l10n.migrateDownloads,
-                  selected: config.migrateDownloads,
-                  onSelected: (v) =>
-                      onChanged(config.copyWith(migrateDownloads: v)),
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = (constraints.maxWidth - 8) / 2;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateChapters,
+                      selected: config.migrateChapters,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateChapters: v)),
+                    ),
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateCategories,
+                      selected: config.migrateCategories,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateCategories: v)),
+                    ),
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateTracking,
+                      selected: config.migrateTracking,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateTracking: v)),
+                    ),
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateReaderSettings,
+                      selected: config.migrateReaderSettings,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateReaderSettings: v)),
+                    ),
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateOfflineSettings,
+                      selected: config.migrateOfflineSettings,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateOfflineSettings: v)),
+                    ),
+                    _FlagChip(
+                      width: width,
+                      label: l10n.migrateDownloads,
+                      selected: config.migrateDownloads,
+                      onSelected: (v) =>
+                          onChanged(config.copyWith(migrateDownloads: v)),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           const SizedBox(height: 8),
