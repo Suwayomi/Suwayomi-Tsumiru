@@ -7,18 +7,39 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tsumiru/src/features/notifications/domain/new_chapter_detection.dart';
 
-NotifiableChapter ch(int id, int mangaId, double number, int fetchedAt) =>
-    (id: id, mangaId: mangaId, chapterNumber: number, fetchedAt: fetchedAt);
+NotifiableChapter ch(
+  int id,
+  int mangaId,
+  double number,
+  int fetchedAt, [
+  bool hiddenByScanlatorFilter = false,
+]) => (
+  id: id,
+  mangaId: mangaId,
+  chapterNumber: number,
+  fetchedAt: fetchedAt,
+  hiddenByScanlatorFilter: hiddenByScanlatorFilter,
+);
 
 void main() {
   group('detectNewChapters', () {
     test('groups fresh chapters by manga and advances the watermark', () {
       final r = detectNewChapters(
-        candidates: [ch(1, 10, 1, 100), ch(2, 10, 2, 110), ch(3, 20, 5, 120)],
+        candidates: [
+          ch(1, 10, 1, 100),
+          ch(2, 10, 2, 110),
+          ch(3, 20, 5, 120),
+          ch(4, 30, 7, 130, true),
+        ],
         watermark: const NewChapterWatermark(fetchedAt: 0),
       );
       expect(r.groups.length, 2);
-      expect(r.watermark.fetchedAt, 120);
+      expect(
+        r.groups.expand((g) => g.chapters).map((c) => c.id),
+        isNot(contains(4)),
+      );
+      expect(r.watermark.fetchedAt, 130);
+      expect(r.watermark.recent, containsPair(4, 130));
       final manga10 = r.groups.firstWhere((g) => g.mangaId == 10);
       expect(manga10.chapters.map((c) => c.id), [1, 2]);
 

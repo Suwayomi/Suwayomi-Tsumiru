@@ -95,6 +95,7 @@ class _Client extends NotificationBackgroundClient {
           thumbnailUrl: '/cover',
           coverVersion: null,
           categoryIds: <int>{},
+          hiddenByScanlatorFilter: false,
         ),
       ],
       hasNextPage: false,
