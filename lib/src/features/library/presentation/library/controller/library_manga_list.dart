@@ -81,7 +81,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     unawaited(
       run.whenComplete(() {
         if (mirror == null) return;
-        recordDiagnostic(
+        recordDetail(
           '[${DateTime.now().toIso8601String()}] library-mirror: '
           'manga=${mangas.length} written=$written skipped=$skipped '
           'ms=${watch.elapsedMilliseconds}\n',
