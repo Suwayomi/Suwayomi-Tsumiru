@@ -112,19 +112,15 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
             final navigatorContext =
                 rootNavigatorKey.currentState?.overlay?.context;
             if (navigatorContext == null) return;
-    final hosted = ref.read(hostedWebProvider);
-    final mode = hosted
-        ? AuthType.uiLogin
-        : ref.read(authRecoveryTargetProvider) ??
-              ref.read(authTypeKeyProvider) ??
-              DBKeys.authType.initial;
+    final mode =
+        ref.read(authRecoveryTargetProvider) ??
+        ref.read(authTypeKeyProvider) ??
+        DBKeys.authType.initial;
     _dialogOpen = true;
     showDialog<void>(
                 context: navigatorContext,
-      builder: (_) => LoginCredentialsPopup(
-        authType: mode,
-        allowModeSelection: !hosted,
-      ),
+      builder: (_) =>
+          LoginCredentialsPopup(authType: mode, allowModeSelection: true),
                 animationStyle: navigatorContext.motionStyle,
     ).whenComplete(() => _dialogOpen = false);
   }

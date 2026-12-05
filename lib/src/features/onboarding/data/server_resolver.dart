@@ -738,7 +738,7 @@ HostedProbeResult _classifyHostedProbe({
     }
     return HostedProbeResult.notHosted;
   }
-  if (statusCode == 404 &&
+  if ((statusCode == 401 || statusCode == 404) &&
       (wwwAuthenticate?.toLowerCase().startsWith('basic') ?? false)) {
     return HostedProbeResult.hostedBasic;
   }

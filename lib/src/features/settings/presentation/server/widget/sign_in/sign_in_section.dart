@@ -140,8 +140,8 @@ class _SignInSectionState extends ConsumerState<SignInSection> {
         final diff = proposed.difference(before);
         final credsStep =
             accounts &&
+                before.mode == AuthType.none &&
                 proposed.mode == AuthType.uiLogin &&
-                before.mode != AuthType.uiLogin &&
                 diff.credentials
             ? before.copyWith(
                 username: proposed.username,

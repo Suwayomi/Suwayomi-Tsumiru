@@ -152,8 +152,8 @@ class AuthModeReconciler {
     final hostedProbe = ref.read(hostedWebProbeResultProvider);
     if (hosted &&
         (hostedProbe == HostedProbeResult.hostedOpen ||
-            hostedProbe == HostedProbeResult.hostedBasic) &&
-        ref.read(hostedSessionReloadProvider)()) {
+            hostedProbe == HostedProbeResult.hostedBasic)) {
+      ref.read(hostedSessionReloadProvider)();
       return;
     }
     final store = ref.read(authCredentialsStoreProvider.notifier);

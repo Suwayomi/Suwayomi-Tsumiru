@@ -10,8 +10,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../constants/db_keys.dart';
-import '../../../../constants/endpoints.dart';
 import '../../../../constants/enum.dart';
 import '../../../../features/auth/data/auth_coordinator.dart';
 import '../../../../features/auth/data/auth_credentials_store.dart';
@@ -27,9 +25,6 @@ import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../about/data/hosted_web_update.dart';
 import '../../../account/data/account_actions.dart';
-import '../../../account/data/account_providers.dart';
-import '../../../account/data/server_account_capability.dart';
-import '../../../account/domain/account_access.dart';
 import '../../../account/presentation/account_code_dialog.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/presentation/auth_failure_text.dart';
@@ -37,8 +32,6 @@ import '../../../offline/data/background/background_download_controller_shim.dar
 import '../../../onboarding/data/server_resolver.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
-import '../server/widget/client/server_port_tile/server_port_tile.dart';
-import '../server/widget/client/server_url_tile/server_url_tile.dart';
 import '../server/widget/credential_popup/login_credentials_popup.dart';
 import 'prompt_sign_in.dart';
 
@@ -158,23 +151,12 @@ class InlineAuthSection extends HookConsumerWidget {
         storedAuthType != AuthType.none &&
         ref.watch(hasStoredCredentialsProvider) &&
         !needsReauth;
-    final probeBaseUrl = Endpoints.baseApi(
-      baseUrl: ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: ref.watch(serverPortProvider),
-      addPort: ref.watch(serverPortToggleProvider).ifNull(),
-      appendApiToUrl: false,
-    );
-    final serverAccountCapability = useServerAccountCapability(
+    final probeBaseUrl = resolveSignInBaseUrl(ref, watch: true);
+    final showAccountCodes = useShowAccountCodes(
       ref,
-      probeBaseUrl,
-      authType,
+      baseUrl: probeBaseUrl,
+      authType: authType,
     );
-    final showAccountCodes =
-        authType == AuthType.uiLogin &&
-        (storedAuthType != AuthType.uiLogin ||
-            ref.watch(settledAccountAccessProvider).capability !=
-                AccountCapability.unsupported) &&
-        serverAccountCapability != AccountCapability.unsupported;
 
     final username = useTextEditingController(text: storedUsername ?? '');
     final password = useTextEditingController();
@@ -184,12 +166,7 @@ class InlineAuthSection extends HookConsumerWidget {
     final isError = useState(false);
 
     // Use the server root: sign-in and probes append /login.html and api/graphql.
-    String resolvedBaseUrl() => Endpoints.baseApi(
-      baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-      port: ref.read(serverPortProvider),
-      addPort: ref.read(serverPortToggleProvider).ifNull(),
-      appendApiToUrl: false,
-    );
+    String resolvedBaseUrl() => resolveSignInBaseUrl(ref);
 
     Future<void> testConnection() async {
       if (username.text.trim().isEmpty || password.text.isEmpty) {

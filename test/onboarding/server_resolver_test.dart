@@ -260,6 +260,13 @@ void main() {
         HostedProbeResult.hostedBasic,
         true,
       ),
+      (
+        401,
+        'Unauthorized',
+        {'www-authenticate': 'Basic realm="Suwayomi"'},
+        HostedProbeResult.hostedBasic,
+        true,
+      ),
       (404, 'Not Found', <String, String>{}, HostedProbeResult.notHosted, null),
       (502, 'Bad Gateway', <String, String>{}, HostedProbeResult.unknown, true),
       (200, _authUnauthorized, <String, String>{}, HostedProbeResult.notHosted, null),
