@@ -292,7 +292,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       next,
     ) {
       if (next.hasValue && _identityAllowed) {
-        unawaited(_publishQueue().then((_) => ensureServiceRunning()));
+        unawaited(
+          _publishQueue('identity').then((_) => ensureServiceRunning()),
+        );
       }
     });
     _ref.listen(offlineWifiOnlyProvider, (_, next) {
@@ -319,7 +321,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       _queuePublishTimer?.cancel();
       _queuePublishTimer = _timer(const Duration(milliseconds: 250), () {
         unawaited(
-          _publishQueue().catchError((Object error) {
+          _publishQueue('queue').catchError((Object error) {
             logger.e('Offline: publishing download queue failed: $error');
           }),
         );
@@ -650,18 +652,25 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await withOwnership(() async {});
   }
 
-  Future<void> _publishQueue() {
+  /// [reason] names the trigger in the detailed debug log.
+  Future<void> _publishQueue(String reason) {
     _queuePublishPending = true;
+    _publishReasons.add(reason);
     return _queuePublishFlight ??= _flushQueue();
   }
+
+  // Triggers since the last publication started, for the detailed debug log.
+  final _publishReasons = <String>{};
 
   Future<void> _flushQueue() async {
     try {
       do {
         _queuePublishPending = false;
+        final reasons = _publishReasons.join(',');
+        _publishReasons.clear();
         if (_disposed) return;
         try {
-          await _writeQueueSnapshot();
+          await _writeQueueSnapshot(reasons);
         } catch (_) {
           if (!_queuePublishPending) rethrow;
         }
@@ -671,7 +680,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _writeQueueSnapshot() async {
+  Future<void> _writeQueueSnapshot(String reasons) async {
     if (_publishQueueOverride != null) return _publishQueueOverride();
     if (!_isAndroid() || !_ref.read(offlineEnabledProvider)) return;
     final watch = Stopwatch()..start();
@@ -684,7 +693,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await _ref.read(notificationsControllerProvider).sync();
     recordDetail(
       '[${DateTime.now().toIso8601String()}] offline-publish: spec=$spec '
-      'specMs=$specMs syncMs=${watch.elapsedMilliseconds - specMs}\n',
+      'specMs=$specMs syncMs=${watch.elapsedMilliseconds - specMs} '
+      'reasons=$reasons\n',
     );
   }
 
@@ -729,7 +739,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       checkSession();
       return await runZoned(() async {
         final result = await action();
-        await _publishQueue();
+        await _publishQueue('control');
         return result;
       }, zoneValues: {_controlZone: this, _storageRootZone: root});
     } finally {
@@ -817,7 +827,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> onWifiOnlyChanged(bool value) async {
     if (!_isAndroid()) return;
     try {
-      await _publishQueue();
+      await _publishQueue('wifi');
     } catch (error) {
       logger.e('Offline: publishing Wi-Fi policy failed: $error');
     }
