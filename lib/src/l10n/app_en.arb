@@ -2232,6 +2232,7 @@
   "mangaStatusPublishingFinished": "Publishing finished",
   "mangaStatusUnknown": "Unknown",
   "missingExtension": "Missing extensions",
+  "missingTrackers": "Trackers not logged into",
   "more": "More",
   "moveToBottom": "Move to bottom",
   "moveToTop": "Move to top",

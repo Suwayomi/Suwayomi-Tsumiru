@@ -84,6 +84,9 @@ query ValidateBackup($backup: Upload!) {
             name
             id
         }
+        missingTrackers {
+            name
+        }
     }
 }
 

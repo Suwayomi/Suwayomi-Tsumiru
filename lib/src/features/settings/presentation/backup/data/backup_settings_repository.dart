@@ -85,16 +85,25 @@ class BackupSettingsRepository {
         .getData((data) => data.setSettings.settings);
   });
 
-  Future<Set<String>?> validateBackup(MultipartFile file) => ferryClient
+  Future<({Set<String> sources, Set<String> trackers})?> validateBackup(
+    MultipartFile file,
+  ) => ferryClient
       .query$ValidateBackup(
         Options$Query$ValidateBackup(
           variables: Variables$Query$ValidateBackup(backup: file),
         ),
       )
       .getData(
-        (data) => data.validateBackup.missingSources
-            .map((value) => value.name)
-            .toSet(),
+        (data) => (
+          sources: data.validateBackup.missingSources
+              .map(
+                (value) => value.name.trim().isEmpty ? value.id : value.name,
+              )
+              .toSet(),
+          trackers: data.validateBackup.missingTrackers
+              .map((value) => value.name)
+              .toSet(),
+        ),
       );
 
   Future<RestoreStatusDto?> getRestoreStatus(String restoreId) => ferryClient
