@@ -27,6 +27,7 @@ import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../../../../about/data/hosted_web_update.dart';
 import '../../../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../connection/prompt_sign_in.dart';
 import '../../credential_popup/credentials_popup.dart';
@@ -197,6 +198,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   String? build() {
     final external =
         ref.watch(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial;
+    if (ref.watch(hostedWebProvider)) {
+      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      return external;
+    }
     ref.watch(serverLanUrlProvider);
     ref.watch(
       authCredentialsStoreProvider.select(
@@ -225,6 +230,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// Callers arriving during a probe await it, so a connection-failure
   /// handover reads the endpoint that probe selects rather than the stale one.
   Future<void> refresh({String trigger = 'connection-failure'}) {
+    if (ref.read(hostedWebProvider)) {
+      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      return Future<void>.value();
+    }
     var attemptTrigger = trigger;
     final run = _flight.run(() async {
       final rerun = await _refreshOnce(attemptTrigger);
@@ -365,6 +374,65 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
   ref.read(serverLanUrlProvider.notifier).update(null);
+}
+
+Future<void> repairHostedServerAddress(
+  ProviderContainer container, {
+  String? pageBase,
+}) async {
+  final target =
+      _normaliseUrl(pageBase ?? webInitialServerUrl()) ?? webInitialServerUrl();
+  final prefs = container.read(sharedPreferencesProvider);
+  final currentExternal = container.read(serverExternalUrlProvider);
+  final currentUrl = container.read(serverUrlProvider);
+  final currentLan = container.read(serverLanUrlProvider);
+  final hasLan = prefs.containsKey(DBKeys.serverLanUrl.name);
+  final portToggleOn = prefs.getBool(DBKeys.serverPortToggle.name) == true;
+  if (currentExternal == target &&
+      currentUrl == target &&
+      !hasLan &&
+      !portToggleOn) {
+    return;
+  }
+  final differentExternal = _isDifferentHost(currentExternal, target);
+  final staleActiveLan =
+      !differentExternal && currentLan != null && currentUrl == currentLan;
+  final differentHost =
+      differentExternal ||
+      (_isDifferentHost(currentUrl, target) && !staleActiveLan);
+  if (differentHost) {
+    if (currentExternal != target) {
+      await container.read(serverExternalUrlProvider.notifier).update(target);
+    }
+    if (container.read(serverUrlProvider) != target) {
+      await container.read(serverUrlProvider.notifier).update(target);
+    }
+  } else {
+    if (currentExternal != target) {
+      await prefs.setString(DBKeys.serverExternalUrl.name, target);
+      container
+          .read(serverExternalUrlProvider.notifier)
+          .updateWithPreviousState((_) => target);
+    }
+    if (currentUrl != target) {
+      await prefs.setString(DBKeys.serverUrl.name, target);
+      container
+          .read(serverUrlProvider.notifier)
+          .updateWithPreviousState((_) => target);
+    }
+  }
+  if (prefs.containsKey(DBKeys.serverLanUrl.name)) {
+    await prefs.remove(DBKeys.serverLanUrl.name);
+    container
+        .read(serverLanUrlProvider.notifier)
+        .updateWithPreviousState((_) => null);
+  }
+  if (portToggleOn) {
+    await prefs.setBool(DBKeys.serverPortToggle.name, false);
+    container
+        .read(serverPortToggleProvider.notifier)
+        .updateWithPreviousState((_) => false);
+  }
 }
 
 class ServerUrlTile extends ConsumerWidget {

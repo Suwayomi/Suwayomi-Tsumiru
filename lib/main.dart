@@ -229,7 +229,11 @@ Future<void> _startApp() async {
           const Duration(seconds: 2),
           onTimeout: () => null,
         );
-        await applyEinkDetectionResult(sharedPreferences, info);
+        await applyEinkDetectionResult(
+          sharedPreferences,
+          info,
+          hosted: hostedWeb,
+        );
       }
     }
   } catch (e, st) {
@@ -237,7 +241,7 @@ Future<void> _startApp() async {
   }
 
   try {
-    await seedFirstRunPreferences(sharedPreferences);
+    await seedFirstRunPreferences(sharedPreferences, hosted: hostedWeb);
   } catch (e, st) {
     debugPrint('onboarding migration failed: $e\n$st');
   }
@@ -325,6 +329,14 @@ Future<void> _startApp() async {
     debugPrint('auth coordinator preload failed: $e\n$st');
   }
 
+  if (hostedWeb) {
+    try {
+      await repairHostedServerAddress(container);
+    } catch (e, st) {
+      debugPrint('hosted server address repair failed: $e\n$st');
+    }
+  }
+
   try {
     await _seedTestConfig(container);
   } catch (e, st) {
@@ -346,7 +358,9 @@ Future<void> _startApp() async {
     );
   }
   container.read(authCredentialsStoreProvider.notifier).activateSession();
-  container.read(serverEndpointResolverProvider.notifier);
+  if (!hostedWeb) {
+    container.read(serverEndpointResolverProvider.notifier);
+  }
   var activeContainer = container;
   var startup = AccountSessionStartup(container)..start();
   _setupDeepLinkListener(() => activeContainer);
@@ -389,7 +403,9 @@ Future<void> _startApp() async {
           .replace(drain: () async {}, open: () async => transferred);
       next.read(authCredentialsStoreProvider.notifier).activateSession();
       next.read(authCoordinatorProvider.notifier);
-      next.read(serverEndpointResolverProvider.notifier);
+      if (!hostedWeb) {
+        next.read(serverEndpointResolverProvider.notifier);
+      }
       nextStartup = AccountSessionStartup(next);
       nextStartup.start();
       startup = nextStartup;
