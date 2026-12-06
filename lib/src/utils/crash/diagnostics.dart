@@ -12,3 +12,17 @@ DiagnosticSink? _sink;
 void setDiagnosticSink(DiagnosticSink? sink) => _sink = sink;
 
 void recordDiagnostic(String line) => _sink?.call(line);
+
+bool _detailed = false;
+
+/// Whether [recordDetail] lines reach the sink. Each isolate sets it from the
+/// crash-log marker when it installs its sink.
+bool get detailedDiagnostics => _detailed;
+
+void setDetailedDiagnostics(bool enabled) => _detailed = enabled;
+
+/// Timings and fine-grained traces, kept only while detailed diagnostics are
+/// on; [recordDiagnostic] is for what a bug report always needs.
+void recordDetail(String line) {
+  if (_detailed) _sink?.call(line);
+}
