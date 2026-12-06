@@ -1826,6 +1826,7 @@ Future<void> _reconcileAccountManga(
         await downloads.addChaptersBatchToDownloadQueue(ids);
         if (!current()) throw StateError('Authentication session changed');
         awaitingServerDownloads.add(mangaId);
+        offlineCatchUpActivity.changed();
         await preferences.setStringList(awaitingKey, [
           for (final id in awaitingServerDownloads) '$id',
         ]);
