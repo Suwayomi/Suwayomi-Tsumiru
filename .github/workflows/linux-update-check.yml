@@ -1,0 +1,274 @@
+name: Linux update check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/src/features/about/**"
+      - "linux/packaging/appimage/**"
+      - ".github/workflows/release-fork.yml"
+      - ".github/workflows/linux-update-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Install Linux build deps
+        run: |
+          opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25"
+          sudo apt-get $opts update
+          sudo apt-get $opts install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev libx11-dev libblkid-dev liblzma-dev \
+            libsecret-1-dev libjsoncpp-dev libavif-dev \
+            plocate zsync
+          sudo updatedb || true
+
+      - run: flutter config --enable-linux-desktop
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Build and verify Linux AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          TSUMIRU_BUNDLE_AVIF_DEPS: "1"
+        run: |
+          set -euo pipefail
+          sudo wget -q https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /usr/local/bin/appimagetool" | sha256sum -c -
+          sudo chmod +x /usr/local/bin/appimagetool
+
+          dart pub global activate fastforge
+          export PATH="$PATH:$HOME/.pub-cache/bin"
+          fastforge package --platform linux --targets appimage --build-dart-define TSUMIRU_SELF_UPDATE=true
+
+          libapp="$(find build/linux -name 'libapp.so' | head -1)"
+          if [ -z "$libapp" ] || ! grep -Fqa '.tsumiru-update-probe-' "$libapp"; then
+            echo "::error::TSUMIRU_SELF_UPDATE=true did not reach libapp.so"
+            exit 1
+          fi
+          sqlite="$(find build/linux -iname 'libsqlite3*.so' | head -1)"
+          avif_shim="$(find build/linux -name 'libtsumiru_avif.so' | head -1)"
+          avif_lib="$(find build/linux -name 'libavif.so.*' | head -1)"
+          if [ -z "$sqlite" ] || [ -z "$avif_shim" ] || [ -z "$avif_lib" ]; then
+            echo "::error::Missing bundled native library (sqlite=$sqlite avif_shim=$avif_shim avif_lib=$avif_lib)"
+            exit 1
+          fi
+
+          work="$RUNNER_TEMP/linux-update-check"
+          mkdir -p "$work"
+          built="$(find dist -name '*.AppImage' | head -1)"
+          if [ -z "$built" ]; then
+            echo "::error::fastforge produced no AppImage"
+            exit 1
+          fi
+          cp "$built" "$work/fastforge.AppImage"
+          (
+            cd "$work"
+            ./fastforge.AppImage --appimage-extract > /dev/null
+            chmod -R a+rX squashfs-root
+            chmod a+rx squashfs-root/AppRun
+            appimagetool -u "gh-releases-zsync|Suwayomi|Suwayomi-Tsumiru|latest|tsumiru-*-linux-x86_64.AppImage.zsync" \
+              squashfs-root "$work/old.AppImage"
+            test -f "$work/old.AppImage.zsync"
+            echo "v2" > squashfs-root/update-check-marker
+            appimagetool squashfs-root "$work/new.AppImage"
+            rm -rf squashfs-root fastforge.AppImage
+          )
+
+      - name: Run AppImage swap and relaunch checks
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          ARCH: "x86_64"
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/linux-update-check"
+
+          build_probe() {
+            local name="$1"
+            local run_body="$2"
+            local dir="$work/probe-$name"
+            mkdir -p "$dir/usr/bin"
+            cp "$(command -v sleep)" "$dir/usr/bin/tsumiru-probe"
+            printf '[Desktop Entry]\nName=Probe\nExec=tsumiru-probe\nIcon=probe\nType=Application\nCategories=Utility;\n' > "$dir/probe.desktop"
+            cp assets/icons/launcher/tsumiru_icon_desktop.png "$dir/probe.png"
+            printf '#!/bin/sh\n%s\n' "$run_body" > "$dir/AppRun"
+            chmod 755 "$dir/AppRun" "$dir/usr/bin/tsumiru-probe"
+            appimagetool "$dir" "$work/probe-$name.AppImage" > /dev/null
+            chmod 755 "$work/probe-$name.AppImage"
+            rm -rf "$dir"
+          }
+
+          build_probe old '
+            export LD_LIBRARY_PATH="$APPDIR/usr/lib:/usr/local/lib"
+            printf "%s\n%s\n%s\n" "$$" "$APPIMAGE" "$APPDIR" > "$PROBE_STATE.tmp"
+            mv "$PROBE_STATE.tmp" "$PROBE_STATE"
+            exec "$APPDIR/usr/bin/tsumiru-probe" 60
+          '
+          build_probe new '
+            printf "NEW|%s|%s|%s\n" "$APPIMAGE" "$APPDIR" "$LD_LIBRARY_PATH" > "$PROBE_MARKER.tmp"
+            mv "$PROBE_MARKER.tmp" "$PROBE_MARKER"
+          '
+
+          cat > test/_ci_linux_update_check_test.dart <<'DART'
+          import 'dart:io';
+
+          import 'package:crypto/crypto.dart';
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:path/path.dart' as p;
+          import 'package:tsumiru/src/features/about/data/app_update.dart';
+
+          Map<String, String> _procEnv(int pid) {
+            final raw = File('/proc/$pid/environ').readAsBytesSync();
+            final out = <String, String>{};
+            var start = 0;
+            for (var i = 0; i <= raw.length; i++) {
+              if (i == raw.length || raw[i] == 0) {
+                if (i > start) {
+                  final entry = String.fromCharCodes(raw.sublist(start, i));
+                  final eq = entry.indexOf('=');
+                  if (eq > 0) {
+                    out[entry.substring(0, eq)] = entry.substring(eq + 1);
+                  }
+                }
+                start = i + 1;
+              }
+            }
+            return out;
+          }
+
+          void main() {
+            final work = Platform.environment['LINUX_UPDATE_WORK']!;
+
+            test('swaps real built AppImages with digest and mode checks', () async {
+              final oldImg = File(p.join(work, 'old.AppImage'));
+              final newImg = File(p.join(work, 'new.AppImage'));
+              final liveDir = await Directory(p.join(work, 'live-real')).create();
+              final live = await oldImg.copy(p.join(liveDir.path, 'tsumiru.AppImage'));
+              await Process.run('chmod', ['700', live.path]);
+
+              final oldDigest =
+                  'sha256:${await sha256.bind(oldImg.openRead()).first}';
+              final newDigest =
+                  'sha256:${await sha256.bind(newImg.openRead()).first}';
+              expect(newDigest, isNot(oldDigest));
+
+              expect(
+                await installLinuxAppImageUpdate(newImg, live, 'sha256:${'0' * 64}'),
+                isFalse,
+              );
+              expect(
+                'sha256:${await sha256.bind(live.openRead()).first}',
+                oldDigest,
+              );
+
+              expect(
+                await installLinuxAppImageUpdate(newImg, live, newDigest),
+                isTrue,
+              );
+              expect(
+                'sha256:${await sha256.bind(live.openRead()).first}',
+                newDigest,
+              );
+              expect((await live.stat()).mode & 0x1FF, 0x1C0);
+              expect(
+                liveDir
+                    .listSync()
+                    .where((e) => p.basename(e.path).startsWith('.tsumiru-update-')),
+                isEmpty,
+              );
+            });
+
+            test('replaces a running AppImage and relaunches with clean env', () async {
+              final liveDir = await Directory(p.join(work, 'live-probe')).create();
+              final live = await File(p.join(work, 'probe-old.AppImage'))
+                  .copy(p.join(liveDir.path, 'tsumiru.AppImage'));
+              await Process.run('chmod', ['755', live.path]);
+              final next = File(p.join(work, 'probe-new.AppImage'));
+              final nextDigest =
+                  'sha256:${await sha256.bind(next.openRead()).first}';
+              final state = File(p.join(work, 'probe.state'));
+              final marker = File(p.join(work, 'probe.marker'));
+
+              final proc = await Process.start(
+                live.path,
+                const [],
+                environment: {
+                  ...Platform.environment,
+                  'APPIMAGE_EXTRACT_AND_RUN': '1',
+                  'PROBE_STATE': state.path,
+                  'PROBE_MARKER': marker.path,
+                },
+              );
+              addTearDown(() => proc.kill());
+              proc.stdout.drain<void>();
+              proc.stderr.drain<void>();
+
+              for (var i = 0; i < 100 && !await state.exists(); i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 50));
+              }
+              expect(await state.exists(), isTrue);
+              final lines = (await state.readAsString()).trim().split('\n');
+              final oldPid = int.parse(lines[0]);
+              final oldAppDir = lines[2];
+
+              String? realExe;
+              for (var i = 0; i < 60; i++) {
+                final candidate = await Link('/proc/$oldPid/exe').target();
+                if (candidate.endsWith('/tsumiru-probe')) {
+                  realExe = candidate;
+                  break;
+                }
+                await Future<void>.delayed(const Duration(milliseconds: 50));
+              }
+              expect(realExe, isNotNull);
+
+              final realEnv = _procEnv(oldPid);
+              final resolved = await linuxAppImageFile(
+                environment: realEnv,
+                resolvedExecutable: realExe,
+              );
+              expect(resolved?.path, await live.resolveSymbolicLinks());
+
+              expect(
+                await installLinuxAppImageUpdate(next, resolved!, nextDigest),
+                isTrue,
+              );
+              await launchLinuxAppImageAfterExit(
+                resolved,
+                waitPid: oldPid,
+                environment: realEnv,
+              );
+
+              Process.killPid(oldPid);
+              await proc.exitCode;
+
+              for (var i = 0; i < 120 && !await marker.exists(); i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 50));
+              }
+              expect(await marker.exists(), isTrue);
+              final parts = (await marker.readAsString()).trim().split('|');
+              expect(parts[0], 'NEW');
+              expect(parts[1], resolved.path);
+              expect(parts[2], isNot(oldAppDir));
+              expect(parts[3], isNot(contains(oldAppDir)));
+            });
+          }
+          DART
+
+          trap 'rm -f test/_ci_linux_update_check_test.dart' EXIT
+          LINUX_UPDATE_WORK="$work" flutter test \
+            test/src/features/about/linux_update_test.dart \
+            test/_ci_linux_update_check_test.dart
