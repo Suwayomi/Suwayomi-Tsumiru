@@ -13,6 +13,8 @@ import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
+import '../../offline/data/offline_awaiting_server_downloads.dart';
+import '../../offline/data/offline_chapter_catchup.dart';
 
 /// Pauses the subscription socket once nothing needs it.
 ///
@@ -20,20 +22,32 @@ import '../../manga_book/presentation/downloads/controller/downloads_controller.
 /// background only two of its events are used: the end of a library update,
 /// which starts the keep-rule catch-up, and the server download queue
 /// emptying, which pulls the chapters the server fetched. The socket stays
-/// open while either is pending and pauses, after [grace], once both are
-/// done; it resumes when the app comes back. An update that runs while it
-/// is paused is left to the background worker's next catch-up.
+/// open while a library update or server downloads run, while a catch-up
+/// waits or runs, and while chapters wait for the server to download them;
+/// it pauses, after [grace], once all are done. When the app comes back
+/// after a pause, it resumes and runs a catch-up, which picks up what the
+/// paused socket missed and waits for running downloads instead of
+/// interrupting them.
 class SubscriptionSocketIdle {
   SubscriptionSocketIdle(
     this.container, {
     this.grace = const Duration(seconds: 30),
     @visibleForTesting AppLifecycleState? initialState,
+    @visibleForTesting Listenable? catchUpActivity,
+    @visibleForTesting bool Function()? catchUpPending,
+    @visibleForTesting Future<void> Function()? runCatchUp,
   }) : _foreground = _isForeground(
          initialState ?? WidgetsBinding.instance.lifecycleState,
-       );
+       ),
+       _catchUpActivity = catchUpActivity ?? offlineCatchUpActivity,
+       _catchUpPending = catchUpPending ?? (() => catchUpNeedsSocket),
+       _runCatchUp = runCatchUp ?? (() => runKeepRuleCatchUp(container));
 
   final ProviderContainer container;
   final Duration grace;
+  final Listenable _catchUpActivity;
+  final bool Function() _catchUpPending;
+  final Future<void> Function() _runCatchUp;
   final _subscriptions = <ProviderSubscription<Object?>>[];
   AppLifecycleListener? _lifecycle;
   Timer? _timer;
@@ -57,13 +71,17 @@ class SubscriptionSocketIdle {
         container.listen(updateRunningSocketProvider, (_, _) => _evaluate()),
       )
       ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()));
+    _catchUpActivity.addListener(_evaluate);
     _evaluate();
   }
 
-  /// A library update the catch-up waits for, or server downloads to pull.
+  /// Work that needs the socket's events: a library update the catch-up
+  /// waits for, server downloads to pull, or a catch-up waiting, running or
+  /// with chapters left to pull.
   bool get _pending =>
       (container.read(updateRunningSocketProvider).value ?? false) ||
-      container.read(downloadsMapProvider).isNotEmpty;
+      container.read(downloadsMapProvider).isNotEmpty ||
+      _catchUpPending();
 
   void _evaluate() {
     if (_foreground || _pending) {
@@ -73,6 +91,11 @@ class SubscriptionSocketIdle {
         _paused = false;
         _log('resumed reason=${_foreground ? 'foreground' : 'pending'}');
         container.read(subscriptionSocketPauseProvider).resume();
+        // Events the paused socket missed, such as a library update that
+        // ended meanwhile, would have started this pass.
+        if (_foreground) {
+          unawaited(Future(_runCatchUp).catchError((Object _) {}));
+        }
       }
       return;
     }
@@ -93,6 +116,7 @@ class SubscriptionSocketIdle {
   void dispose() {
     _timer?.cancel();
     _lifecycle?.dispose();
+    _catchUpActivity.removeListener(_evaluate);
     for (final subscription in _subscriptions) {
       subscription.close();
     }

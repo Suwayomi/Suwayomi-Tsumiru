@@ -13,6 +13,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:tsumiru/src/features/account/data/subscription_socket_idle.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
+import 'package:tsumiru/src/features/offline/data/offline_chapter_catchup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/utils/network/subscription_socket_pause.dart';
 
@@ -36,6 +37,22 @@ class _RecordingPause extends SubscriptionSocketPause {
   void resume() {
     calls.add('resume');
     super.resume();
+  }
+}
+
+class _CatchUp extends ChangeNotifier {
+  bool _pending = false;
+  int runs = 0;
+
+  bool get pending => _pending;
+  set pending(bool value) {
+    _pending = value;
+    notifyListeners();
+  }
+
+  void reset() {
+    _pending = false;
+    runs = 0;
   }
 }
 
@@ -73,11 +90,17 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(grace * 3);
 
+  final catchUp = _CatchUp();
+  setUp(catchUp.reset);
+
   SubscriptionSocketIdle started(AppLifecycleState state) {
     final idle = SubscriptionSocketIdle(
       container,
       grace: grace,
       initialState: state,
+      catchUpActivity: catchUp,
+      catchUpPending: () => catchUp.pending,
+      runCatchUp: () async => catchUp.runs++,
     )..start();
     addTearDown(idle.dispose);
     return idle;
@@ -97,6 +120,70 @@ void main() {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle();
     expect(pause.calls, ['pause', 'resume']);
+    expect(catchUp.runs, 1, reason: 'a catch-up picks up what it missed');
+  });
+
+  test('coming back without a pause runs no catch-up', () async {
+    // The previous test left the app resumed.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    started(AppLifecycleState.paused);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle();
+    expect(pause.calls, isEmpty);
+    expect(catchUp.runs, 0);
+  });
+
+  test('a waiting or running catch-up keeps it open until it ends', () async {
+    catchUp.pending = true;
+    started(AppLifecycleState.paused);
+    await settle();
+    expect(pause.calls, isEmpty);
+
+    catchUp.pending = false;
+    await settle();
+    expect(pause.calls, ['pause']);
+  });
+
+  test('chapters awaiting server downloads keep it open', () async {
+    seedAwaitingServerDownloadsForTest([7]);
+    addTearDown(resetChapterCatchUpStateForTest);
+    final idle = SubscriptionSocketIdle(
+      container,
+      grace: grace,
+      initialState: AppLifecycleState.paused,
+      runCatchUp: () async {},
+    )..start();
+    addTearDown(idle.dispose);
+    await settle();
+    expect(pause.calls, isEmpty);
+
+    // Pulled: the obligation is gone.
+    resetChapterCatchUpStateForTest();
+    await settle();
+    expect(pause.calls, ['pause']);
+  });
+
+  test('catch-up work starting in a paused background resumes it', () async {
+    started(AppLifecycleState.paused);
+    await settle();
+    expect(pause.calls, ['pause']);
+
+    catchUp.pending = true;
+    await settle();
+    expect(pause.calls, ['pause', 'resume']);
+    expect(catchUp.runs, 0, reason: 'only a return to the app runs one');
   });
 
   test('a running library update keeps it open until it ends', () async {
