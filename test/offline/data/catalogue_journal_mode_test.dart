@@ -11,8 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:tsumiru/src/features/manga_book/domain/chapter/chapter_model.dart';
+import 'package:tsumiru/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/offline/data/offline_bootstrap.dart';
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
+import 'package:tsumiru/src/features/offline/data/offline_sync.dart';
 
 class _Support extends PathProviderPlatform {
   _Support(this.path);
@@ -69,6 +72,45 @@ void main() {
     release.complete();
     await writing;
     expect((await db.mangaById(1))!.title, 'During');
+  });
+
+  test('a chapter sync keeps a local progress write still in flight', () async {
+    final storage = (await initOfflineStorage(
+      accountId: 'A',
+      accountOwner: '2',
+    ))!;
+    final db = storage.db;
+    addTearDown(db.close);
+    ChapterDto chapter(int lastPageRead) => Fragment$ChapterDto(
+      id: 1,
+      mangaId: 1,
+      name: 'c1',
+      chapterNumber: 1,
+      sourceOrder: 1,
+      pageCount: 30,
+      fetchedAt: '0',
+      uploadDate: '0',
+      url: '',
+      meta: const <Fragment$ChapterDto$meta>[],
+      user: Fragment$ChapterDto$user(
+        isRead: false,
+        isBookmarked: false,
+        isDownloaded: false,
+        lastPageRead: lastPageRead,
+        lastReadAt: '0',
+      ),
+    );
+    final sync = OfflineSync(db);
+    await sync.syncChapters([chapter(0)]);
+
+    // Not awaited: the sync starts while the write is still queued.
+    final writing = db.setChapterProgress(1, lastPageRead: 12);
+    await sync.syncChapters([chapter(3)]);
+    await writing;
+
+    final row = (await db.chapterById(1))!;
+    expect(row.lastPageRead, 12, reason: 'the local page must survive');
+    expect(row.progressDirty, isTrue);
   });
 
   test('an unclaimed root catalogue keeps a single file', () async {
