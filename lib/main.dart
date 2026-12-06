@@ -68,6 +68,7 @@ import 'src/routes/router_config.dart';
 import 'src/tsumiru_app.dart';
 import 'src/utils/crash/crash_log.dart';
 import 'src/utils/crash/diagnostics.dart';
+import 'src/utils/crash/perf_timeline.dart';
 import 'src/utils/crash/provider_failure_logger.dart';
 import 'src/utils/crash/redact_tokens.dart';
 import 'src/utils/desktop/desktop_window.dart';
@@ -99,6 +100,7 @@ class _TsumiruWidgetsBinding extends WidgetsFlutterBinding {
 }
 
 void main() {
+  PerfTimeline.start();
   runZonedGuarded<Future<void>>(_startApp, _onFatalError);
 }
 
@@ -125,6 +127,10 @@ Future<void> _startApp() async {
     'start v${packageInfo.version}+${packageInfo.buildNumber} '
     '(${defaultTargetPlatform.name})',
   );
+  PerfTimeline.record('boot-start', {
+    'version': '${packageInfo.version}+${packageInfo.buildNumber}',
+    'platform': defaultTargetPlatform.name,
+  });
   final sharedPreferences = await SharedPreferences.getInstance();
   // Restore the desktop window before the first frame.
   await initDesktopWindow(sharedPreferences);
@@ -316,6 +322,7 @@ Future<void> _startApp() async {
     debugPrint('e-ink device check failed: $e\n$st');
   }
 
+  PerfTimeline.record('migrations-done');
   // Preload auth before image requests can cache tokenless 401s; sequential reads avoid repeated keychain prompts.
   try {
     await container.read(authCredentialsStoreProvider.future);
@@ -324,6 +331,7 @@ Future<void> _startApp() async {
   } catch (e, st) {
     debugPrint('auth preload failed, falling back to empty state: $e\n$st');
   }
+  PerfTimeline.record('auth-preloaded');
 
   if (hostedWeb) {
     try {
@@ -371,6 +379,7 @@ Future<void> _startApp() async {
       'account storage initialization failed: ${redactTokens('$error')}',
     );
   }
+  PerfTimeline.record('account-restored');
   container.read(authCredentialsStoreProvider.notifier).activateSession();
   if (!hostedWeb) {
     container.read(serverEndpointResolverProvider.notifier);
@@ -489,6 +498,7 @@ Future<void> _startApp() async {
   }
 
   _logBoot('runApp');
+  PerfTimeline.record('run-app');
   runApp(
     AccountSessionHost(
       initialContainer: container,
@@ -516,7 +526,14 @@ Future<void> _startApp() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     _appRendered = true;
     _logBoot('first frame');
+    PerfTimeline.record('first-frame');
   });
+  // Buffered timing lines reach the crash log before the app may be killed.
+  // The binding keeps the listener registered for the app's lifetime.
+  AppLifecycleListener(
+    onPause: PerfTimeline.flush,
+    onHide: PerfTimeline.flush,
+  );
 }
 
 ProviderContainer _createSessionContainer(
@@ -556,6 +573,7 @@ void _logBoot(String stage) {
 Future<void> _setUpCrashReporting() async {
   _crashLogPath = await initCrashLog();
   setDiagnosticSink((line) => writeCrashLog(_crashLogPath, line));
+  setDetailedDiagnostics(detailedCrashLogEnabled(_crashLogPath));
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     _logCrash(details.exception, details.stack);

@@ -34,6 +34,7 @@ import '../features/settings/presentation/server/widget/client/server_port_tile/
 import '../features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../utils/crash/diagnostics.dart';
+import '../utils/crash/perf_timeline.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/graphql/legacy_user_fields_link.dart';
 import '../utils/logger/logger_link.dart';
@@ -147,6 +148,45 @@ Link _sessionLink(bool Function() isCurrentSession) => Link.function((
     yield response;
   }
 });
+
+/// Times each operation end to end (auth and retries included) during the launch window.
+Link _perfLink(String Function() endpointLabel) =>
+    Link.function((request, [forward]) {
+      if (!PerfTimeline.inVerboseWindow) return forward!(request);
+      final op = request.operation.operationName ?? '?';
+      final endpoint = endpointLabel();
+      final startedAt = PerfTimeline.elapsedMs;
+      var reported = false;
+      void report(String result) {
+        if (reported) return;
+        reported = true;
+        PerfTimeline.recordRequest({
+          'op': op,
+          'ep': endpoint,
+          'start': startedAt,
+          'ms': PerfTimeline.elapsedMs - startedAt,
+          'result': result,
+        }, ok: !result.startsWith('error'));
+      }
+
+      return forward!(request)
+          .map((response) {
+            report(
+              response.errors == null || response.errors!.isEmpty
+                  ? 'ok'
+                  : 'gql-error',
+            );
+            return response;
+          })
+          .handleError((Object error) {
+            report('error=${error.runtimeType}');
+            throw error;
+          });
+    });
+
+/// `lan` when the active endpoint is the configured LAN address.
+String perfEndpointLabel(String? active, String? lan) =>
+    lan != null && active != null && active == lan ? 'lan' : 'external';
 
 final _legacyUserFieldsDetectionProvider =
     Provider.autoDispose<LegacyUserFieldsDetection>((ref) {
@@ -380,8 +420,19 @@ GraphQLClient graphQlClient(Ref ref) {
       detection: ref.watch(_legacyUserFieldsDetectionProvider),
     ),
   );
+  final perfLink = _perfLink(
+    () => ref.mounted
+        ? perfEndpointLabel(
+            ref.read(serverUrlProvider),
+            ref.read(serverLanUrlProvider),
+          )
+        : 'disposed',
+  );
   return GraphQLClient(
-    link: _sessionLink(isCurrentSession).concat(loggerLink).concat(link),
+    link: perfLink
+        .concat(_sessionLink(isCurrentSession))
+        .concat(loggerLink)
+        .concat(link),
     defaultPolicies: DefaultPolicies(
       query: Policies(fetch: FetchPolicy.noCache),
     ),

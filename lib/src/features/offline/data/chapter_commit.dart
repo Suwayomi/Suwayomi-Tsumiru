@@ -129,7 +129,8 @@ Future<void> recoverChaptersOnDisk({
         if (!hasFinal && !dir.hasStaging && dir.hasSuperseded) {
           hasFinal = await store.restoreSuperseded(dir.mangaId, dir.chapterId);
           if (hasFinal) {
-            logger.i(
+            // Only an interrupted replacement leaves a set-aside copy alone.
+            logger.w(
               'Offline: restored the set-aside copy of ${dir.chapterId}',
             );
           }
@@ -144,7 +145,8 @@ Future<void> recoverChaptersOnDisk({
             case ChapterDirState.complete
                 when committed.generation != row.downloadGeneration:
               // An older generation belongs to deleted content, even if the row was re-queued.
-              logger.i(
+              // Only a delete interrupted before its files went leaves one.
+              logger.w(
                 'Offline: dropping superseded committed chapter '
                 '${dir.chapterId} (generation ${committed.generation} '
                 'vs ${row.downloadGeneration})',
