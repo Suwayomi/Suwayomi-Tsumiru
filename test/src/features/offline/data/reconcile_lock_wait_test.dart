@@ -98,6 +98,7 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           offlineEnabledProvider.overrideWithValue(true),
           offlineActiveProvider.overrideWithValue(true),
+          offlineServerAccessProvider.overrideWithValue(true),
           offlineDatabaseProvider.overrideWithValue(db),
           offlinePathsProvider.overrideWithValue(const OfflinePaths('/tmp/x')),
           offlinePageStoreProvider.overrideWithValue(store),
@@ -145,14 +146,24 @@ void main() {
   Future<OfflineDeviceState> reconcileWhileWaiting(
     WidgetTester tester, {
     required bool openInReader,
+    bool atLaunch = false,
   }) async {
     final ref = await harness(tester);
     return (await tester.runAsync(() async {
       // Built here so its completers belong to the real async zone.
       final lock =
           ref.read(backgroundDownloadControllerProvider) as _GatedOwnership;
-      // Read on the server: delete-while-reading plans to evict chapter 10.
-      final running = reconcileMangaWidget(ref, 1, newlyReadChapterIds: {10});
+      final Future<void> running;
+      if (atLaunch) {
+        // Keeping only unread chapters plans to evict the read chapter 10.
+        await db.setKeepRule(1, OfflineKeepRule.allUnread, 0);
+        running = reconcileAllAtLaunch(
+          ProviderScope.containerOf(ref.context, listen: false),
+        );
+      } else {
+        // Read on the server: delete-while-reading plans to evict chapter 10.
+        running = reconcileMangaWidget(ref, 1, newlyReadChapterIds: {10});
+      }
       await Future.any([
         lock.waiting.future,
         running,
@@ -187,6 +198,25 @@ void main() {
         await reconcileWhileWaiting(tester, openInReader: true),
         OfflineDeviceState.downloaded,
         reason: 'the locked reconcile must read the session protection again',
+      );
+    },
+  );
+
+  testWidgets('the launch reconcile evicts by rule once the lock is held', (
+    tester,
+  ) async {
+    expect(
+      await reconcileWhileWaiting(tester, openInReader: false, atLaunch: true),
+      OfflineDeviceState.none,
+    );
+  });
+
+  testWidgets(
+    'a chapter opened while the launch reconcile waits for the lock is kept',
+    (tester) async {
+      expect(
+        await reconcileWhileWaiting(tester, openInReader: true, atLaunch: true),
+        OfflineDeviceState.downloaded,
       );
     },
   );

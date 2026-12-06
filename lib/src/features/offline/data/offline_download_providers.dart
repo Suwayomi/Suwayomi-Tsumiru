@@ -1944,6 +1944,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
         db: db,
         nets: nets,
         mangaId: m.id,
+        sessionProtected: container.read(sessionReadChaptersProvider),
         deleteWhileReadingSlots: container
             .read(localDeleteSettingsProvider)
             .deleteWhileReading,
@@ -1971,8 +1972,11 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
         repo: repo,
         manager: manager,
         coordinator: coordinator,
-        nets: nets,
+        // Read under the lock: the launch can wait for it while the user
+        // opens a chapter or changes a setting.
+        nets: container.read(safetyNetConfigProvider),
         mangaId: mangaId,
+        sessionProtected: container.read(sessionReadChaptersProvider),
         deleteWhileReadingSlots: container
             .read(localDeleteSettingsProvider)
             .deleteWhileReading,
