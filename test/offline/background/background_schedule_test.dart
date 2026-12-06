@@ -306,4 +306,39 @@ void main() {
     expect(schedule.registrations, hasLength(1));
     expect(schedule.cancellations, [kNewChapterPeriodicName]);
   });
+
+  test('an unchanged schedule is not applied again', () async {
+    await config();
+    await writeCatchupWorkSpec(container.read);
+    await reconcileBackgroundSchedule();
+    await reconcileBackgroundSchedule();
+    expect(schedule.registrations, hasLength(1));
+
+    await config(notices: true, charging: true);
+    await reconcileBackgroundSchedule();
+    expect(
+      schedule.registrations,
+      hasLength(1),
+      reason: 'download demand ignores charging, so nothing changed',
+    );
+
+    await prefs.setBool(DBKeys.offlineDownloadsPaused.name, true);
+    await reconcileBackgroundSchedule();
+    expect(schedule.registrations, hasLength(2));
+    expect(schedule.registrations.last.requiresCharging, isTrue);
+  });
+
+  test('an unchanged spec is not written again', () async {
+    final store = CatchupStateStore(prefs);
+    var changes = <bool>[];
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    expect(changes, [true, false]);
+
+    changes = [];
+    await db.setChapterDeviceState(5, OfflineDeviceState.downloaded);
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    expect(changes, [true]);
+    expect(store.readSpec()!.queuedChapters, isEmpty);
+  });
 }
