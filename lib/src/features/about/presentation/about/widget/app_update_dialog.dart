@@ -54,7 +54,7 @@ void appUpdateDialog({
   );
 }
 
-bool _windowsInstallRunning = false;
+bool _desktopInstallRunning = false;
 
 enum _SelfUpdateStage { download, downloading, install, installing, failed }
 
@@ -181,9 +181,11 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
     final file = _file;
     if (file == null) return;
     final isWindows = !kIsWeb && Platform.isWindows;
-    if (isWindows && _windowsInstallRunning) return;
+    final isLinux = !kIsWeb && Platform.isLinux;
+    final isDesktopSwap = isWindows || isLinux;
+    if (isDesktopSwap && _desktopInstallRunning) return;
     _installing = true;
-    if (isWindows) _windowsInstallRunning = true;
+    if (isDesktopSwap) _desktopInstallRunning = true;
     var launched = false;
     try {
       if (isWindows) {
@@ -204,6 +206,22 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
         launched = true;
         return;
       }
+      if (isLinux) {
+        setState(() => _stage = _SelfUpdateStage.installing);
+        final target = await linuxAppImageFile();
+        if (target == null) throw StateError('AppImage path unavailable');
+        final replaced = await installLinuxAppImageUpdate(
+          file,
+          target,
+          widget.appUpdate!.asset!.digest!,
+        );
+        if (!replaced) throw StateError('AppImage install failed');
+        await deletePendingAppUpdate();
+        await launchLinuxAppImageAfterExit(target);
+        await windowManager.close();
+        launched = true;
+        return;
+      }
       await requestAppInstall(file.path);
     } catch (_) {
       await deletePendingAppUpdate();
@@ -211,7 +229,7 @@ class _AppUpdateDialogState extends ConsumerState<_AppUpdateDialog> {
     } finally {
       if (!launched) {
         _installing = false;
-        if (isWindows) _windowsInstallRunning = false;
+        if (isDesktopSwap) _desktopInstallRunning = false;
       }
     }
   }

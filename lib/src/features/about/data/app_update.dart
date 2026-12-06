@@ -54,6 +54,60 @@ Future<bool> _canWriteUpdateDir(Directory install) async {
   }
 }
 
+bool get isLinuxX64 =>
+    !kIsWeb && Platform.isLinux && Platform.version.contains('"linux_x64"');
+
+Future<bool> _canWriteExecutableInDir(Directory dir) async {
+  File? probe;
+  try {
+    probe = File(p.join(dir.path, '.tsumiru-update-probe-$pid'));
+    await probe.writeAsBytes(const [], flush: true);
+    final chmod = await Process.run('chmod', ['755', probe.path]);
+    return chmod.exitCode == 0;
+  } catch (_) {
+    return false;
+  } finally {
+    try {
+      if (probe != null && await probe.exists()) await probe.delete();
+    } catch (_) {}
+  }
+}
+
+Future<File?> linuxAppImageFile({
+  Map<String, String>? environment,
+  String? resolvedExecutable,
+}) async {
+  final env = environment ?? Platform.environment;
+  if (env['FLATPAK_ID'] != null) return null;
+  final raw = env['APPIMAGE'];
+  final rawAppDir = env['APPDIR'];
+  if (raw == null ||
+      raw.isEmpty ||
+      !p.isAbsolute(raw) ||
+      rawAppDir == null ||
+      rawAppDir.isEmpty ||
+      !p.isAbsolute(rawAppDir)) {
+    return null;
+  }
+  try {
+    final resolvedAppDir = await Directory(rawAppDir).resolveSymbolicLinks();
+    final resolvedExec = await File(
+      resolvedExecutable ?? Platform.resolvedExecutable,
+    ).resolveSymbolicLinks();
+    if (!p.isWithin(resolvedAppDir, resolvedExec)) return null;
+    final resolved = await File(raw).resolveSymbolicLinks();
+    if (await FileSystemEntity.type(resolved, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return null;
+    }
+    final dir = p.dirname(resolved);
+    if (p.rootPrefix(dir) == dir) return null;
+    return File(resolved);
+  } catch (_) {
+    return null;
+  }
+}
+
 final inAppSelfUpdateProvider = FutureProvider<bool>((ref) async {
   if (kIsWeb || isGooglePlayBuild) return false;
   if (Platform.isAndroid) {
@@ -70,6 +124,12 @@ final inAppSelfUpdateProvider = FutureProvider<bool>((ref) async {
     final install = windowsInstallDir();
     if (p.rootPrefix(install.path) == install.path) return false;
     return _canWriteUpdateDir(install);
+  }
+  if (isLinuxX64) {
+    if (!kReleaseMode || !isSelfUpdateBuild) return false;
+    final target = await linuxAppImageFile();
+    if (target == null) return false;
+    return _canWriteExecutableInDir(target.parent);
   }
   return false;
 });
@@ -135,8 +195,18 @@ AppUpdateAsset? pickWindowsAsset(dynamic assetsJson) {
   return _firstUsable(assets, '-windows-x64.zip');
 }
 
-String appUpdateFileName() =>
-    !kIsWeb && Platform.isWindows ? 'update.zip' : 'update.apk';
+AppUpdateAsset? pickLinuxAppImageAsset(dynamic assetsJson) {
+  if (assetsJson is! List) return null;
+  final assets = assetsJson.whereType<Map<String, dynamic>>().toList();
+  return _firstUsable(assets, '-linux-x86_64.AppImage');
+}
+
+String appUpdateFileName() {
+  if (kIsWeb) return 'update.apk';
+  if (Platform.isWindows) return 'update.zip';
+  if (Platform.isLinux) return 'update.AppImage';
+  return 'update.apk';
+}
 
 Future<Directory> appUpdateDir() async {
   Directory base;
@@ -203,7 +273,7 @@ Future<void> deletePendingAppUpdate() async {
 Future<void> pruneStaleAppUpdate(String installedVersion) async {
   if (isGooglePlayBuild ||
       kIsWeb ||
-      (!Platform.isAndroid && !Platform.isWindows)) {
+      (!Platform.isAndroid && !Platform.isWindows && !Platform.isLinux)) {
     return;
   }
   try {
@@ -366,6 +436,173 @@ Future<Directory?> stageWindowsUpdate(
     () => _extractWindowsUpdate(zipPath, updateRoot, expectedDigest),
   );
   return staged == null ? null : Directory(staged);
+}
+
+const _elfMagic = [0x7F, 0x45, 0x4C, 0x46];
+
+Future<bool> _hasElfHeader(File file) async {
+  final raf = await file.open();
+  try {
+    final bytes = await raf.read(_elfMagic.length);
+    if (bytes.length < _elfMagic.length) return false;
+    for (var i = 0; i < _elfMagic.length; i++) {
+      if (bytes[i] != _elfMagic[i]) return false;
+    }
+    return true;
+  } finally {
+    await raf.close();
+  }
+}
+
+Future<bool> _replaceLinuxAppImage(
+  String downloadedPath,
+  String targetPath,
+  String expectedDigest,
+) async {
+  Directory? stagingDir;
+  try {
+    final downloaded = File(downloadedPath);
+    if (!await downloaded.exists()) return false;
+    final wantHash = _digestHex(expectedDigest);
+    if (await _sha256File(downloaded) != wantHash) return false;
+    if (!await _hasElfHeader(downloaded)) return false;
+
+    if (await FileSystemEntity.type(targetPath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return false;
+    }
+    final targetStat = await File(targetPath).stat();
+    final modeBits = targetStat.mode == 0
+        ? 0x1ED
+        : ((targetStat.mode & 0x1FF) | 0x40);
+
+    stagingDir = await Directory(
+      p.dirname(targetPath),
+    ).createTemp('.tsumiru-update-');
+    final stagedPath = p.join(stagingDir.path, p.basename(targetPath));
+    final staged = File(stagedPath);
+    final out = staged.openWrite();
+    try {
+      await downloaded.openRead().pipe(out);
+    } catch (_) {
+      try {
+        await out.close();
+      } catch (_) {}
+      rethrow;
+    }
+    final raf = await staged.open(mode: FileMode.append);
+    try {
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
+    if (await _sha256File(staged) != wantHash) return false;
+
+    final chmod = await Process.run('chmod', [
+      modeBits.toRadixString(8),
+      stagedPath,
+    ]);
+    if (chmod.exitCode != 0) return false;
+
+    await staged.rename(targetPath);
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (stagingDir != null) {
+      try {
+        if (await stagingDir.exists()) await stagingDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+}
+
+Future<bool> installLinuxAppImageUpdate(
+  File downloaded,
+  File target,
+  String expectedDigest,
+) {
+  final downloadedPath = downloaded.path;
+  final targetPath = target.path;
+  return Isolate.run(
+    () => _replaceLinuxAppImage(downloadedPath, targetPath, expectedDigest),
+  );
+}
+
+const _appImageStrippedEnvKeys = {
+  'APPIMAGE',
+  'APPDIR',
+  'ARGV0',
+  'OWD',
+  'APPIMAGE_COMMAND',
+  'APPIMAGE_SILENT_INSTALL',
+};
+
+const _colonPathEnvKeys = {
+  'LD_LIBRARY_PATH',
+  'LD_PRELOAD',
+  'PATH',
+  'XDG_DATA_DIRS',
+  'GTK_PATH',
+  'GSETTINGS_SCHEMA_DIR',
+  'QT_PLUGIN_PATH',
+  'GI_TYPELIB_PATH',
+  'GST_PLUGIN_PATH',
+  'PYTHONPATH',
+  'PERLLIB',
+};
+
+Map<String, String> linuxAppImageRelaunchEnvironment(
+  Map<String, String> source,
+) {
+  final rawAppDir = source['APPDIR'];
+  final appDir = rawAppDir == null || rawAppDir.isEmpty
+      ? null
+      : p.normalize(rawAppDir);
+  bool pointsIntoAppDir(String value) =>
+      appDir != null && (value == appDir || value.startsWith('$appDir/'));
+
+  final cleaned = <String, String>{};
+  for (final entry in source.entries) {
+    final key = entry.key;
+    final value = entry.value;
+    if (_appImageStrippedEnvKeys.contains(key)) continue;
+    if (appDir != null && _colonPathEnvKeys.contains(key)) {
+      final kept = value
+          .split(':')
+          .where((segment) => segment.isNotEmpty && !pointsIntoAppDir(segment))
+          .toList();
+      if (kept.isNotEmpty) cleaned[key] = kept.join(':');
+      continue;
+    }
+    if (pointsIntoAppDir(value)) continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
+Future<void> launchLinuxAppImageAfterExit(
+  File target, {
+  int? waitPid,
+  Map<String, String>? environment,
+}) async {
+  final env = linuxAppImageRelaunchEnvironment(
+    environment ?? Platform.environment,
+  );
+  // Wait for the old process to close its window and SQLite handles before exec.
+  await Process.start(
+    '/bin/sh',
+    [
+      '-c',
+      r'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1 2>/dev/null || sleep 1; i=$((i+1)); done; exec "$2"',
+      '_',
+      '${waitPid ?? pid}',
+      target.path,
+    ],
+    mode: ProcessStartMode.detached,
+    environment: env,
+    includeParentEnvironment: false,
+  );
 }
 
 class AppUpdateCancelled implements Exception {

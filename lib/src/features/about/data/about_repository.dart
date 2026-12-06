@@ -95,6 +95,8 @@ class AboutRepository {
             asset = pickApkAsset(data?["assets"], abis);
           } else if (Platform.isWindows) {
             asset = pickWindowsAsset(data?["assets"]);
+          } else if (isLinuxX64) {
+            asset = pickLinuxAppImageAsset(data?["assets"]);
           }
         }
         return AppUpdateInfo(

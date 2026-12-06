@@ -264,7 +264,7 @@ jobs:
           dart pub global activate fastforge
           export PATH="$PATH:$HOME/.pub-cache/bin"
           # Builds `flutter build linux --release` + packages an AppImage.
-          fastforge package --platform linux --targets appimage
+          fastforge package --platform linux --targets appimage --build-dart-define TSUMIRU_SELF_UPDATE=true
           # Guard: the SQLite native lib must be bundled, or the app crashes on
           # DB open (the error-126 class we shipped on Windows in 0.9.0/0.9.1).
           sqlite="$(find build/linux -iname 'libsqlite3*.so' | head -1)"
