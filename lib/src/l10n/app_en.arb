@@ -2989,6 +2989,7 @@
   "crashLogCleared": "Debug log cleared",
   "crashLogCopied": "Debug log copied to clipboard",
   "noCrashLog": "No debug log found",
+  "verboseLogging": "Verbose logging",
   "serverUrl": "Server URL",
   "serverUrlHintText": "Server URL",
   "addLocalNetworkAddress": "Add a local network address",

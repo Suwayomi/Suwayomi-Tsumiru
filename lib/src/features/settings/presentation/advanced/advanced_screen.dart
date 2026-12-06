@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,7 @@ import '../../../manga_book/presentation/upcoming/controller/upcoming_controller
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'copy_crash_log_tile.dart';
+import 'verbose_logging_tile.dart';
 
 class AdvancedScreen extends ConsumerWidget {
   const AdvancedScreen({super.key});
@@ -150,6 +152,7 @@ class AdvancedScreen extends ConsumerWidget {
                     ),
                     ),
                     const CopyCrashLogTile(),
+                    if (!kIsWeb) const VerboseLoggingTile(),
                   ],
                 ),
               ],

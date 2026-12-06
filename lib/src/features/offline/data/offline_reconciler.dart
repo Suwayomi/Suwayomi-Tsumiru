@@ -53,14 +53,139 @@ class OfflineReconciler {
   /// Queues missing server copies; null skips them until the server downloads them independently.
   final Future<void> Function(Set<int> chapterIds)? onServerDownload;
 
+  /// Plans [mangaId] without writing, so a caller can skip the download lock
+  /// when a locked reconcile would change nothing.
+  Future<ReconcilePreview> preview(int mangaId) async {
+    final plan = await _plan(mangaId);
+    if (plan == null) return ReconcilePreview.idle;
+    return ReconcilePreview(effective: plan.effective, pending: plan.pending);
+  }
+
   Future<ReconcilePlan> reconcileManga(int mangaId) async {
+    final plan = await _plan(mangaId);
+    if (plan == null) return ReconcilePlan.empty;
+    final _Plan(
+      :manga,
+      :byId,
+      :desired,
+      :toEvict,
+      :evictReasons,
+      :toDownload,
+      :toServerDownload,
+    ) = plan;
+
+    for (final c in plan.giveUp) {
+      await db.transaction(() async {
+        final latest = await db.chapterById(c.id);
+        if (latest != null &&
+            latest.downloadGeneration == c.downloadGeneration &&
+            latest.deviceState != OfflineDeviceState.downloaded) {
+          await db.setChapterDeviceState(c.id, OfflineDeviceState.error);
+        }
+      });
+      recordDiagnostic(
+        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+        'giving-up-on-server-fetch mangaId=$mangaId chapterId=${c.id} '
+        'name="${c.name}" index=${c.chapterIndex} '
+        'attempts=${c.serverFetchAttempts}/$_maxServerFetchAttempts '
+        'serverIsDownloaded=false — excluded from further '
+        'server-download requests\n',
+      );
+    }
+    // A successful server fetch resets the budget so unrelated later failures get fresh attempts.
+    for (final id in plan.resetAttempts) {
+      await db.resetServerFetchAttempts(id);
+    }
+
+    if (toDownload.isNotEmpty || toServerDownload.isNotEmpty) {
+      var alreadyOnDevice = 0;
+      var errored = 0;
+      for (final id in desired) {
+        final st = byId[id]?.deviceState;
+        if (st == OfflineDeviceState.downloaded) {
+          alreadyOnDevice++;
+        } else if (st == OfflineDeviceState.error) {
+          errored++;
+        }
+      }
+      recordDiagnostic(
+        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+        'plan mangaId=$mangaId keepRule=${manga.keepRule.name} '
+        'keepN=${manga.keepUnreadCount} desired=${desired.length} '
+        'toDownload=[${toDownload.join(',')}] '
+        'toServerDownload=[${toServerDownload.join(',')}] '
+        'alreadyOnDevice=$alreadyOnDevice errored=$errored\n',
+      );
+    }
+
+    if (toEvict.isNotEmpty) {
+      final byReason = <String, List<int>>{};
+      for (final id in toEvict) {
+        (byReason[evictReasons[id] ?? 'unknown'] ??= []).add(id);
+      }
+      final byReasonStr = byReason.entries
+          .map((e) => '${e.key}=[${e.value.join(',')}]')
+          .join(' ');
+      recordDiagnostic(
+        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+        'evict mangaId=$mangaId keepRule=${manga.keepRule.name} '
+        'keepN=${manga.keepUnreadCount} $byReasonStr\n',
+      );
+    }
+    for (final id in toEvict) {
+      await onEvict(id);
+    }
+    for (final id in toDownload) {
+      await onDownload(id);
+    }
+    if (onServerDownload != null && toServerDownload.isNotEmpty) {
+      await _askServerToFetch(mangaId, toServerDownload);
+      for (final id in toServerDownload) {
+        await db.transaction(() async {
+          final chapter = await db.chapterById(id);
+          if (chapter?.downloadGeneration == byId[id]?.downloadGeneration) {
+            await db.incrementServerFetchAttempts(id);
+          }
+        });
+        final c = byId[id];
+        recordDiagnostic(
+          '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+          'asking-server-to-fetch mangaId=$mangaId chapterId=$id '
+          'name="${c?.name}" index=${c?.chapterIndex} '
+          'attempt=${(c?.serverFetchAttempts ?? 0) + 1}/'
+          '$_maxServerFetchAttempts\n',
+        );
+      }
+    }
+
+    return ReconcilePlan(
+      toDownload: toDownload,
+      toEvict: toEvict,
+      overCapWarning: plan.overCapWarning,
+    );
+  }
+
+  /// [preview] of a series already read: a pass over the whole library reads
+  /// series and chapters in batches rather than two queries per series.
+  /// [chapters] are ordered by chapter index, as
+  /// [OfflineDatabase.chaptersForManga] returns them.
+  ReconcilePreview previewLoaded(
+    OfflineManga manga,
+    List<OfflineChapter> chapters,
+  ) {
+    final plan = _planLoaded(manga, chapters);
+    return ReconcilePreview(effective: plan.effective, pending: plan.pending);
+  }
+
+  Future<_Plan?> _plan(int mangaId) async {
     final manga = await (db.select(
       db.offlineMangas,
     )..where((t) => t.id.equals(mangaId))).getSingleOrNull();
-    if (manga == null) return ReconcilePlan.empty;
+    if (manga == null) return null;
+    return _planLoaded(manga, await db.chaptersForManga(mangaId));
+  }
 
-    final chapters = await db.chaptersForManga(mangaId);
-
+  _Plan _planLoaded(OfflineManga manga, List<OfflineChapter> chapters) {
     final orphanedIds = {
       for (final c in chapters)
         if (c.deviceState == OfflineDeviceState.orphaned) c.id,
@@ -143,6 +268,8 @@ class OfflineReconciler {
     var projectedBytes = retainedBytes;
     final toDownload = <int>{};
     final toServerDownload = <int>{};
+    final giveUp = <OfflineChapter>[];
+    final resetAttempts = <int>{};
 
     for (final id in {...desired, ...protectionWindowIds}) {
       final c = byId[id];
@@ -151,32 +278,14 @@ class OfflineReconciler {
         if (onServerDownload != null &&
             c.deviceState != OfflineDeviceState.downloaded) {
           if (c.serverFetchAttempts >= _maxServerFetchAttempts) {
-            await db.transaction(() async {
-              final latest = await db.chapterById(id);
-              if (latest != null &&
-                  latest.downloadGeneration == c.downloadGeneration &&
-                  latest.deviceState != OfflineDeviceState.downloaded) {
-                await db.setChapterDeviceState(id, OfflineDeviceState.error);
-              }
-            });
-            recordDiagnostic(
-              '[${DateTime.now().toIso8601String()}] offline-reconcile: '
-              'giving-up-on-server-fetch mangaId=$mangaId chapterId=$id '
-              'name="${c.name}" index=${c.chapterIndex} '
-              'attempts=${c.serverFetchAttempts}/$_maxServerFetchAttempts '
-              'serverIsDownloaded=false — excluded from further '
-              'server-download requests\n',
-            );
+            giveUp.add(c);
           } else {
             toServerDownload.add(id);
           }
         }
         continue;
       }
-      // A successful server fetch resets the budget so unrelated later failures get fresh attempts.
-      if (c.serverFetchAttempts > 0) {
-        await db.resetServerFetchAttempts(id);
-      }
+      if (c.serverFetchAttempts > 0) resetAttempts.add(id);
       if (c.deviceState == OfflineDeviceState.downloaded) continue;
 
       if (nets.storageCapEnabled) {
@@ -194,70 +303,16 @@ class OfflineReconciler {
       toDownload.add(id);
     }
 
-    if (toDownload.isNotEmpty || toServerDownload.isNotEmpty) {
-      var alreadyOnDevice = 0;
-      var errored = 0;
-      for (final id in desired) {
-        final st = byId[id]?.deviceState;
-        if (st == OfflineDeviceState.downloaded) {
-          alreadyOnDevice++;
-        } else if (st == OfflineDeviceState.error) {
-          errored++;
-        }
-      }
-      recordDiagnostic(
-        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
-        'plan mangaId=$mangaId keepRule=${manga.keepRule.name} '
-        'keepN=${manga.keepUnreadCount} desired=${desired.length} '
-        'toDownload=[${toDownload.join(',')}] '
-        'toServerDownload=[${toServerDownload.join(',')}] '
-        'alreadyOnDevice=$alreadyOnDevice errored=$errored\n',
-      );
-    }
-
-    if (toEvict.isNotEmpty) {
-      final byReason = <String, List<int>>{};
-      for (final id in toEvict) {
-        (byReason[evictReasons[id] ?? 'unknown'] ??= []).add(id);
-      }
-      final byReasonStr = byReason.entries
-          .map((e) => '${e.key}=[${e.value.join(',')}]')
-          .join(' ');
-      recordDiagnostic(
-        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
-        'evict mangaId=$mangaId keepRule=${manga.keepRule.name} '
-        'keepN=${manga.keepUnreadCount} $byReasonStr\n',
-      );
-    }
-    for (final id in toEvict) {
-      await onEvict(id);
-    }
-    for (final id in toDownload) {
-      await onDownload(id);
-    }
-    if (onServerDownload != null && toServerDownload.isNotEmpty) {
-      await _askServerToFetch(mangaId, toServerDownload);
-      for (final id in toServerDownload) {
-        await db.transaction(() async {
-          final chapter = await db.chapterById(id);
-          if (chapter?.downloadGeneration == byId[id]?.downloadGeneration) {
-            await db.incrementServerFetchAttempts(id);
-          }
-        });
-        final c = byId[id];
-        recordDiagnostic(
-          '[${DateTime.now().toIso8601String()}] offline-reconcile: '
-          'asking-server-to-fetch mangaId=$mangaId chapterId=$id '
-          'name="${c?.name}" index=${c?.chapterIndex} '
-          'attempt=${(c?.serverFetchAttempts ?? 0) + 1}/'
-          '$_maxServerFetchAttempts\n',
-        );
-      }
-    }
-
-    return ReconcilePlan(
-      toDownload: toDownload,
+    return _Plan(
+      manga: manga,
+      byId: byId,
+      desired: desired,
       toEvict: toEvict,
+      evictReasons: evictReasons,
+      toDownload: toDownload,
+      toServerDownload: toServerDownload,
+      giveUp: giveUp,
+      resetAttempts: resetAttempts,
       overCapWarning: ev.overCapWarning,
     );
   }
@@ -291,4 +346,44 @@ bool _isChapterRejection(Object error) {
       cause.graphqlErrors.isNotEmpty &&
       !isPermissionDenied(cause) &&
       !isAuthenticationRequired(cause);
+}
+
+class _Plan {
+  _Plan({
+    required this.manga,
+    required this.byId,
+    required this.desired,
+    required this.toEvict,
+    required this.evictReasons,
+    required this.toDownload,
+    required this.toServerDownload,
+    required this.giveUp,
+    required this.resetAttempts,
+    required this.overCapWarning,
+  });
+
+  final OfflineManga manga;
+  final Map<int, OfflineChapter> byId;
+  final Set<int> desired;
+  final Set<int> toEvict;
+  final Map<int, String> evictReasons;
+  final Set<int> toDownload;
+  final Set<int> toServerDownload;
+  final List<OfflineChapter> giveUp;
+  final Set<int> resetAttempts;
+  final bool overCapWarning;
+
+  /// Chapters already queued or downloading are no-ops for queueChapter.
+  bool get effective =>
+      toEvict.isNotEmpty ||
+      toServerDownload.isNotEmpty ||
+      giveUp.isNotEmpty ||
+      resetAttempts.isNotEmpty ||
+      toDownload.any((id) => !_inFlight(byId[id]?.deviceState));
+
+  bool get pending => byId.values.any((c) => _inFlight(c.deviceState));
+
+  static bool _inFlight(OfflineDeviceState? state) =>
+      state == OfflineDeviceState.queued ||
+      state == OfflineDeviceState.downloading;
 }

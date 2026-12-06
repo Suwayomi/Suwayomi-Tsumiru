@@ -593,55 +593,90 @@ Future<bool> _reconcileTracked(
   final manager = container.read(offlineDownloadManagerProvider);
   final coordinator = container.read(offlineDownloadCoordinatorProvider);
   if (manager == null || coordinator == null) return false;
-  return container.read(backgroundDownloadControllerProvider).withOwnership(
-    () async {
-      if (!current()) return false;
-      if (!await adoptWorkerObligations(container.read)) return false;
-      var enqueueFailed = false;
-      await reconcileMangaCore(
-        verifyPermission: () => verifyDownloadPermission(container.read),
-        onPermissionDenied: () async {
-          if (current()) await pauseDownloadsForPermission(container.read);
-        },
-        isCurrent: current,
-        db: container.read(offlineDatabaseProvider),
-        repo: container.read(offlineRepositoryProvider),
-        manager: manager,
-        coordinator: coordinator,
-        nets: container.read(safetyNetConfigProvider),
-        mangaId: mangaId,
-        sessionProtected: container.read(sessionReadChaptersProvider),
-        deleteWhileReadingSlots: container
-            .read(localDeleteSettingsProvider)
-            .deleteWhileReading,
-        newlyReadChapterIds: newlyReadChapterIds,
-        downloadProtectionWindow:
-            container.read(localDownloadProtectionWindowProvider) ?? false,
-        enqueueServerDownload: (ids) async {
-          if (!current()) throw StateError('Authentication session changed');
-          try {
-            await container
-                .read(downloadsRepositoryProvider)
-                .addChaptersBatchToDownloadQueue(ids);
-            // Failed enqueues create no drain edge to retry an obligation.
-            if (!current()) throw StateError('Authentication session changed');
-            awaitingServerDownloads.add(mangaId);
-          } catch (_) {
-            enqueueFailed = true;
-            rethrow;
-          }
-        },
-        removeFromWorker: (id, gen) async {
-          if (!current()) throw StateError('Authentication session changed');
-          final ctrl = container.read(backgroundDownloadControllerProvider);
-          await ctrl.onRemoved(id);
-          if (!current()) throw StateError('Authentication session changed');
-          await ctrl.recordChapterDeleted(id, gen);
-        },
+  final watch = Stopwatch()..start();
+  // Worker obligations can change the chapter states the plan reads.
+  if (await adoptWorkerObligations(container.read)) {
+    if (!current()) return false;
+    // The plan only decides whether to wait for the lock; the locked
+    // reconcile reads the settings and protections again.
+    final preview = await previewMangaReconcile(
+      db: container.read(offlineDatabaseProvider),
+      nets: container.read(safetyNetConfigProvider),
+      mangaId: mangaId,
+      serverDownloads: true,
+      sessionProtected: container.read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: container
+          .read(localDeleteSettingsProvider)
+          .deleteWhileReading,
+      newlyReadChapterIds: newlyReadChapterIds,
+      downloadProtectionWindow:
+          container.read(localDownloadProtectionWindowProvider) ?? false,
+    );
+    if (!preview.effective) {
+      logReconcileTiming(
+        'skip mangaId=$mangaId from=catch-up '
+        'planMs=${watch.elapsedMilliseconds}',
       );
-      if (!current()) return false;
-      await persistAwaitingServerDownloads(container.read);
-      return current() && !enqueueFailed;
-    },
+      return current();
+    }
+  }
+  final planMs = watch.elapsedMilliseconds;
+  final reconciled = await container
+      .read(backgroundDownloadControllerProvider)
+      .withOwnership(() async {
+        if (!current()) return false;
+        if (!await adoptWorkerObligations(container.read)) return false;
+        var enqueueFailed = false;
+        await reconcileMangaCore(
+          verifyPermission: () => verifyDownloadPermission(container.read),
+          onPermissionDenied: () async {
+            if (current()) await pauseDownloadsForPermission(container.read);
+          },
+          isCurrent: current,
+          db: container.read(offlineDatabaseProvider),
+          repo: container.read(offlineRepositoryProvider),
+          manager: manager,
+          coordinator: coordinator,
+          nets: container.read(safetyNetConfigProvider),
+          mangaId: mangaId,
+          sessionProtected: container.read(sessionReadChaptersProvider),
+          deleteWhileReadingSlots: container
+              .read(localDeleteSettingsProvider)
+              .deleteWhileReading,
+          newlyReadChapterIds: newlyReadChapterIds,
+          downloadProtectionWindow:
+              container.read(localDownloadProtectionWindowProvider) ?? false,
+          enqueueServerDownload: (ids) async {
+            if (!current()) throw StateError('Authentication session changed');
+            try {
+              await container
+                  .read(downloadsRepositoryProvider)
+                  .addChaptersBatchToDownloadQueue(ids);
+              // Failed enqueues create no drain edge to retry an obligation.
+              if (!current()) {
+                throw StateError('Authentication session changed');
+              }
+              awaitingServerDownloads.add(mangaId);
+            } catch (_) {
+              enqueueFailed = true;
+              rethrow;
+            }
+          },
+          removeFromWorker: (id, gen) async {
+            if (!current()) throw StateError('Authentication session changed');
+            final ctrl = container.read(backgroundDownloadControllerProvider);
+            await ctrl.onRemoved(id);
+            if (!current()) throw StateError('Authentication session changed');
+            await ctrl.recordChapterDeleted(id, gen);
+          },
+        );
+        if (!current()) return false;
+        await persistAwaitingServerDownloads(container.read);
+        return current() && !enqueueFailed;
+      });
+  logReconcileTiming(
+    'locked mangaId=$mangaId from=catch-up planMs=$planMs '
+    'totalMs=${watch.elapsedMilliseconds}',
   );
+  return reconciled;
 }
