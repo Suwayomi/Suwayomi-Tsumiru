@@ -31,9 +31,15 @@ Future<T> _boundedFetch<T>(
   Future<bool> Function() canServe,
   Duration fetchTimeout,
 ) async {
+  // Send the request first: canServe reads the catalog, whose single
+  // connection can be busy for seconds with other work.
+  final request = fetch();
+  // Errors still reach the awaits below; this only keeps an early failure
+  // from being reported as uncaught while canServe runs.
+  unawaited(request.then<void>((_) {}, onError: (Object _) {}));
   // Without a cached fallback, a slow working fetch needs the full client timeout.
-  if (!await canServe()) return fetch();
-  return fetch().timeout(fetchTimeout);
+  if (!await canServe()) return request;
+  return request.timeout(fetchTimeout);
 }
 
 void _refreshInBackground<T extends Object>({
