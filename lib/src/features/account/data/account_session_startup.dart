@@ -36,6 +36,7 @@ import '../domain/account_access.dart';
 import 'account_bootstrap.dart';
 import 'account_providers.dart';
 import 'account_session_storage.dart';
+import 'subscription_socket_idle.dart';
 
 class AccountSessionStartup {
   AccountSessionStartup(this.container)
@@ -47,6 +48,7 @@ class AccountSessionStartup {
   final bool Function() _sessionCurrent;
   final _subscriptions = <ProviderSubscription<dynamic>>[];
   AppLifecycleListener? _lifecycle;
+  SubscriptionSocketIdle? _socketIdle;
   BackgroundDownloadController? _background;
   Future<void>? _flight;
   bool _started = false;
@@ -139,6 +141,11 @@ class AccountSessionStartup {
       onHide: _snapshot,
       onResume: _retryFailedLaunch,
     );
+    // Backgrounded, the subscription socket only pings to stay open once
+    // nothing needs it; pausing it spares the radio.
+    if (isAndroidNative) {
+      _socketIdle = SubscriptionSocketIdle(container)..start();
+    }
     return _request(restoreUnbound: false);
   }
 
@@ -570,6 +577,7 @@ class AccountSessionStartup {
     }
     _subscriptions.clear();
     _lifecycle?.dispose();
+    _socketIdle?.dispose();
     _background?.dispose();
     if (_catchupStarted) detachChapterCatchUp();
   }
