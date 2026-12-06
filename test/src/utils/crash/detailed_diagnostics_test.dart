@@ -33,13 +33,10 @@ void main() {
     expect(lines, ['always\n', 'timing\n']);
   });
 
-  test('detailed diagnostics add info messages to the log', () {
-    logger.i('info message');
-    expect(lines, isEmpty);
-
+  test('verbose logging leaves logger info messages out of the log', () {
     setDetailedDiagnostics(true);
     logger.i('info message');
-    expect(lines.join(), contains('info message'));
+    expect(lines, isEmpty);
   });
 
   test('the choice is a marker beside the log and survives a clear', () {

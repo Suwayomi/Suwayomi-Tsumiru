@@ -11,17 +11,16 @@ import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 
-/// Adds timings and traces to the debug log; background work picks the
-/// choice up on its next start.
-class DetailedDiagnosticsTile extends HookWidget {
-  const DetailedDiagnosticsTile({super.key});
+/// Adds timings and traces to the debug log; background work
+/// picks the choice up on its next start. Not shown on web, which keeps no log.
+class VerboseLoggingTile extends HookWidget {
+  const VerboseLoggingTile({super.key});
 
   @override
   Widget build(BuildContext context) {
     final enabled = useState(detailedDiagnostics);
     return SwitchListTile(
-      title: Text(context.l10n.detailedDiagnostics),
-      subtitle: Text(context.l10n.detailedDiagnosticsSubtitle),
+      title: Text(context.l10n.verboseLogging),
       value: enabled.value,
       onChanged: (value) async {
         enabled.value = value;
