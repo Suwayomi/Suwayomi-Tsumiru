@@ -28,6 +28,7 @@ import '../../../../../widgets/server_image.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/presentation/series_offline_button.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
+import '../../../../settings/presentation/appearance/widgets/show_series_rating/show_series_rating_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_thumbnail_viewer/cover_viewer.dart';
@@ -546,7 +547,8 @@ class MangaDescription extends HookConsumerWidget {
             );
           },
         ),
-        if (!twoColumn) MangaRatingBar(mangaId: manga.id),
+        if (!twoColumn && ref.watch(showSeriesRatingProvider).ifNull(true))
+          MangaRatingBar(mangaId: manga.id),
         if (expansion == null)
           descriptionSection(expanded, true)
         else

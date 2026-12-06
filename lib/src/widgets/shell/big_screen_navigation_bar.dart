@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/theme/brand.dart';
@@ -54,7 +55,17 @@ class BigScreenNavigationBar extends ConsumerWidget {
     final downloadsPaused = ref.watch(downloadsPausedBadgeProvider);
     final extensionUpdates =
         ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
-    final navList = NavigationBarData.getNavList(context);
+    final showUpdates = ref.watch(showNavUpdatesProvider).ifNull(true);
+    final showDownloads = ref.watch(showNavDownloadsProvider).ifNull(true);
+    final alwaysShowLabels =
+        ref.watch(alwaysShowNavLabelsProvider).ifNull(true);
+    final navList = NavigationBarData.visibleNavList(
+      context,
+      showUpdates: showUpdates,
+      showDownloads: showDownloads,
+    );
+    final matched = navList.indexWhere((d) => d.branchIndex == selectedIndex);
+    final activeIndex = matched >= 0 ? matched : null;
     // Landscape phones omit the header to leave room for destinations.
     final isPhone = !context.usesDesktopShell;
 
@@ -75,20 +86,23 @@ class BigScreenNavigationBar extends ConsumerWidget {
               useIndicator: true,
               elevation: BrandColors.of(context).flat ? null : 5,
               extended: false,
-              labelType: NavigationRailLabelType.all,
+              labelType: alwaysShowLabels
+                  ? NavigationRailLabelType.all
+                  : NavigationRailLabelType.selected,
               leading: isPhone ? null : leadingIcon,
               destinations: [
                 for (var i = 0; i < navList.length; i++)
                   getNavigationRailDestination(
                     context,
                     navList[i],
-                    i == selectedIndex,
+                    i == activeIndex,
                     downloadsPaused,
                     extensionUpdates,
                   ),
               ],
-              selectedIndex: selectedIndex,
-              onDestinationSelected: onDestinationSelected,
+              selectedIndex: activeIndex,
+              onDestinationSelected: (i) =>
+                  onDestinationSelected(navList[i].branchIndex),
             ),
           ),
         ),

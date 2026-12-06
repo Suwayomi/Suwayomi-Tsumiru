@@ -25,6 +25,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
@@ -1245,6 +1246,7 @@ class UpdatesScreen extends HookConsumerWidget {
           : topBar
           ? null
           : AppBar(
+              leading: detailNavigationBackButton(context),
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,

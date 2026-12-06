@@ -22,7 +22,9 @@ import 'widgets/eink_mode/eink_mode_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
+import 'widgets/navigation_bar/navigation_bar_settings.dart';
 import 'widgets/show_recommendations/show_recommendations_tile.dart';
+import 'widgets/show_series_rating/show_series_rating_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
@@ -100,6 +102,10 @@ class AppearanceScreen extends ConsumerWidget {
                         child: MangaThumbnailBackdropTile(),
                       ),
                     const SettingsHighlightTarget(
+                      id: 'showSeriesRating',
+                      child: ShowSeriesRatingTile(),
+                    ),
+                    const SettingsHighlightTarget(
                       id: 'showRecommendations',
                       child: ShowRecommendationsTile(),
                     ),
@@ -110,6 +116,25 @@ class AppearanceScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+                if (!context.usesDesktopShell) ...[
+                  SettingsGroupHeading(label: context.l10n.navigationBar),
+                  const SettingsGroupCard(
+                    children: [
+                      SettingsHighlightTarget(
+                        id: 'showNavUpdates',
+                        child: ShowNavUpdatesTile(),
+                      ),
+                      SettingsHighlightTarget(
+                        id: 'showNavDownloads',
+                        child: ShowNavDownloadsTile(),
+                      ),
+                      SettingsHighlightTarget(
+                        id: 'alwaysShowNavLabels',
+                        child: AlwaysShowNavLabelsTile(),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

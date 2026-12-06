@@ -2354,6 +2354,26 @@
   "@showRecommendationsSubtitle": {
     "description": "Subtitle for the show recommendations setting"
   },
+  "showRating": "Show rating",
+  "@showRating": {
+    "description": "Appearance setting toggling the star rating selector on the series page"
+  },
+  "navigationBar": "Navigation bar",
+  "@navigationBar": {
+    "description": "Appearance settings section heading for navigation bar toggles"
+  },
+  "showUpdatesInNav": "Show Updates in navigation bar",
+  "@showUpdatesInNav": {
+    "description": "Appearance setting toggling the Updates tab in the navigation bar"
+  },
+  "showDownloadsInNav": "Show Downloads in navigation bar",
+  "@showDownloadsInNav": {
+    "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+  },
+  "alwaysShowNavLabels": "Always show navigation labels",
+  "@alwaysShowNavLabels": {
+    "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
+  },
   "noPropFound": "No {prop} found",
   "noResultFound": "No results found",
   "noServerFound": "No server found on your local network",

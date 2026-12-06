@@ -12,6 +12,7 @@ import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../browse_center/domain/source/source_model.dart';
+import '../../../../settings/presentation/appearance/widgets/show_series_rating/show_series_rating_tile.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/manga_details_controller.dart';
 import 'manga_rating_bar.dart';
@@ -73,6 +74,7 @@ class SeriesHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = context.windowSizeClass >= WindowSizeClass.expanded;
+    final showRating = ref.watch(showSeriesRatingProvider).ifNull(true);
     final coverWidth = desktop ? 180.0 : 140.0;
     final next = desktop
         ? ref.watch(firstUnreadInFilteredChapterListProvider(mangaId: manga.id))
@@ -235,10 +237,12 @@ class SeriesHeader extends ConsumerWidget {
                           ],
                           if (desktop) ...[
                             const Spacer(),
-                            const SizedBox(height: 10),
-                            MangaRatingBar(mangaId: manga.id, compact: true),
+                            if (showRating) ...[
+                              const SizedBox(height: 10),
+                              MangaRatingBar(mangaId: manga.id, compact: true),
+                            ],
                             if (!stackControls) ...[
-                              const SizedBox(height: 4),
+                              SizedBox(height: showRating ? 4 : 10),
                               controls,
                             ],
                           ],
