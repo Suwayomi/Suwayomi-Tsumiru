@@ -101,11 +101,11 @@ jobs:
             local run_body="$2"
             local dir="$work/probe-$name"
             mkdir -p "$dir/usr/bin"
-            cp "$(command -v sleep)" "$dir/usr/bin/tsumiru-probe"
-            printf '[Desktop Entry]\nName=Probe\nExec=tsumiru-probe\nIcon=probe\nType=Application\nCategories=Utility;\n' > "$dir/probe.desktop"
+            cp -L "$(command -v sleep)" "$dir/usr/bin/sleep"
+            printf '[Desktop Entry]\nName=Probe\nExec=sleep\nIcon=probe\nType=Application\nCategories=Utility;\n' > "$dir/probe.desktop"
             cp assets/icons/launcher/tsumiru_icon_desktop.png "$dir/probe.png"
             printf '#!/bin/sh\n%s\n' "$run_body" > "$dir/AppRun"
-            chmod 755 "$dir/AppRun" "$dir/usr/bin/tsumiru-probe"
+            chmod 755 "$dir/AppRun" "$dir/usr/bin/sleep"
             appimagetool "$dir" "$work/probe-$name.AppImage" > /dev/null
             chmod 755 "$work/probe-$name.AppImage"
             rm -rf "$dir"
@@ -115,7 +115,7 @@ jobs:
             export LD_LIBRARY_PATH="$APPDIR/usr/lib:/usr/local/lib"
             printf "%s\n%s\n%s\n" "$$" "$APPIMAGE" "$APPDIR" > "$PROBE_STATE.tmp"
             mv "$PROBE_STATE.tmp" "$PROBE_STATE"
-            exec "$APPDIR/usr/bin/tsumiru-probe" 60
+            exec "$APPDIR/usr/bin/sleep" 60
           '
           build_probe new '
             printf "NEW|%s|%s|%s\n" "$APPIMAGE" "$APPDIR" "$LD_LIBRARY_PATH" > "$PROBE_MARKER.tmp"
@@ -227,7 +227,7 @@ jobs:
               String? realExe;
               for (var i = 0; i < 60; i++) {
                 final candidate = await Link('/proc/$oldPid/exe').target();
-                if (candidate.endsWith('/tsumiru-probe')) {
+                if (candidate.endsWith('/usr/bin/sleep')) {
                   realExe = candidate;
                   break;
                 }
