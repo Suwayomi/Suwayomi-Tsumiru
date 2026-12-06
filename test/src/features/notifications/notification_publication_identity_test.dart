@@ -138,6 +138,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    final previousPaths = PathProviderPlatform.instance;
+    addTearDown(() => PathProviderPlatform.instance = previousPaths);
     PathProviderPlatform.instance = _Directories(
       (await Directory.systemTemp.createTemp('notification-owner-')).path,
     );
