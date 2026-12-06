@@ -1799,24 +1799,24 @@ Future<void> _reconcileAccountManga(
     read,
     DBKeys.offlineCatchUpAwaitingPull,
   );
-  final db = read(offlineDatabaseProvider);
-  final nets = read(safetyNetConfigProvider);
-  final sessionProtected = read(sessionReadChaptersProvider);
-  final deleteSlots = read(localDeleteSettingsProvider).deleteWhileReading;
-  final protectionWindow = read(localDownloadProtectionWindowProvider) ?? false;
   final watch = Stopwatch()..start();
   // Worker obligations can change the chapter states the plan reads.
   if (await adoptWorkerObligations(read)) {
     if (!current()) return;
+    // The plan only decides whether to wait for the lock; the locked
+    // reconcile reads the settings and protections again.
     final preview = await previewMangaReconcile(
-      db: db,
-      nets: nets,
+      db: read(offlineDatabaseProvider),
+      nets: read(safetyNetConfigProvider),
       mangaId: mangaId,
       serverDownloads: true,
-      sessionProtected: sessionProtected,
-      deleteWhileReadingSlots: deleteSlots,
+      sessionProtected: read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: read(
+        localDeleteSettingsProvider,
+      ).deleteWhileReading,
       newlyReadChapterIds: newlyReadChapterIds,
-      downloadProtectionWindow: protectionWindow,
+      downloadProtectionWindow:
+          read(localDownloadProtectionWindowProvider) ?? false,
     );
     if (!preview.effective) {
       logReconcileTiming(
@@ -1839,16 +1839,19 @@ Future<void> _reconcileAccountManga(
         if (current()) await pauseDownloadsForPermission(read);
       },
       isCurrent: current,
-      db: db,
+      db: read(offlineDatabaseProvider),
       repo: read(offlineRepositoryProvider),
       manager: manager,
       coordinator: coordinator,
-      nets: nets,
+      nets: read(safetyNetConfigProvider),
       mangaId: mangaId,
-      sessionProtected: sessionProtected,
-      deleteWhileReadingSlots: deleteSlots,
+      sessionProtected: read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: read(
+        localDeleteSettingsProvider,
+      ).deleteWhileReading,
       newlyReadChapterIds: newlyReadChapterIds,
-      downloadProtectionWindow: protectionWindow,
+      downloadProtectionWindow:
+          read(localDownloadProtectionWindowProvider) ?? false,
       enqueueServerDownload: (ids) async {
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);

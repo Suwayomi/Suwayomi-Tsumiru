@@ -593,27 +593,24 @@ Future<bool> _reconcileTracked(
   final manager = container.read(offlineDownloadManagerProvider);
   final coordinator = container.read(offlineDownloadCoordinatorProvider);
   if (manager == null || coordinator == null) return false;
-  final db = container.read(offlineDatabaseProvider);
-  final nets = container.read(safetyNetConfigProvider);
-  final sessionProtected = container.read(sessionReadChaptersProvider);
-  final deleteSlots = container
-      .read(localDeleteSettingsProvider)
-      .deleteWhileReading;
-  final protectionWindow =
-      container.read(localDownloadProtectionWindowProvider) ?? false;
   final watch = Stopwatch()..start();
   // Worker obligations can change the chapter states the plan reads.
   if (await adoptWorkerObligations(container.read)) {
     if (!current()) return false;
+    // The plan only decides whether to wait for the lock; the locked
+    // reconcile reads the settings and protections again.
     final preview = await previewMangaReconcile(
-      db: db,
-      nets: nets,
+      db: container.read(offlineDatabaseProvider),
+      nets: container.read(safetyNetConfigProvider),
       mangaId: mangaId,
       serverDownloads: true,
-      sessionProtected: sessionProtected,
-      deleteWhileReadingSlots: deleteSlots,
+      sessionProtected: container.read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: container
+          .read(localDeleteSettingsProvider)
+          .deleteWhileReading,
       newlyReadChapterIds: newlyReadChapterIds,
-      downloadProtectionWindow: protectionWindow,
+      downloadProtectionWindow:
+          container.read(localDownloadProtectionWindowProvider) ?? false,
     );
     if (!preview.effective) {
       logReconcileTiming(
@@ -636,16 +633,19 @@ Future<bool> _reconcileTracked(
             if (current()) await pauseDownloadsForPermission(container.read);
           },
           isCurrent: current,
-          db: db,
+          db: container.read(offlineDatabaseProvider),
           repo: container.read(offlineRepositoryProvider),
           manager: manager,
           coordinator: coordinator,
-          nets: nets,
+          nets: container.read(safetyNetConfigProvider),
           mangaId: mangaId,
-          sessionProtected: sessionProtected,
-          deleteWhileReadingSlots: deleteSlots,
+          sessionProtected: container.read(sessionReadChaptersProvider),
+          deleteWhileReadingSlots: container
+              .read(localDeleteSettingsProvider)
+              .deleteWhileReading,
           newlyReadChapterIds: newlyReadChapterIds,
-          downloadProtectionWindow: protectionWindow,
+          downloadProtectionWindow:
+              container.read(localDownloadProtectionWindowProvider) ?? false,
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
             try {
