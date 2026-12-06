@@ -88,3 +88,27 @@ void clearCrashLog(String? path) {
     if (file.existsSync()) file.deleteSync();
   } catch (_) {}
 }
+
+/// Whether detailed diagnostics are on: a marker beside the log, so every
+/// isolate that opens the log reads the same choice. Never throws.
+bool detailedCrashLogEnabled(String? path) {
+  if (path == null) return false;
+  try {
+    return File('$path.detailed').existsSync();
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Turns detailed diagnostics on or off; clearing the log keeps the choice.
+void setDetailedCrashLog(String? path, bool enabled) {
+  if (path == null) return;
+  try {
+    final marker = File('$path.detailed');
+    if (enabled) {
+      marker.writeAsStringSync('', flush: true);
+    } else if (marker.existsSync()) {
+      marker.deleteSync();
+    }
+  } catch (_) {}
+}
