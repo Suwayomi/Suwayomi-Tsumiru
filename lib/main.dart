@@ -556,6 +556,7 @@ void _logBoot(String stage) {
 Future<void> _setUpCrashReporting() async {
   _crashLogPath = await initCrashLog();
   setDiagnosticSink((line) => writeCrashLog(_crashLogPath, line));
+  setDetailedDiagnostics(detailedCrashLogEnabled(_crashLogPath));
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     _logCrash(details.exception, details.stack);
