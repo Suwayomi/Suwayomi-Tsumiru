@@ -305,14 +305,13 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Lock to portrait exists only on phone-sized screens.
+      // Lock to portrait and navigation bar settings exist only on compact/phone layouts.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),
         const GeneralScreen(),
         generalSettingsSearchEntries,
       );
-      tester.view.physicalSize = const Size(800, 10000);
 
       await pumpAndCheck(
         await _container(
@@ -321,6 +320,7 @@ void main() {
         const AppearanceScreen(),
         appearanceSettingsSearchEntries,
       );
+      tester.view.physicalSize = const Size(800, 10000);
 
       final dummyLink = HttpLink('http://localhost/');
       final dummyClient = GraphQLClient(link: dummyLink, cache: GraphQLCache());

@@ -174,35 +174,10 @@ class NavigationShellScreen extends HookConsumerWidget {
       return null;
     }, const []);
 
-    int getAdjustedIndex(int index) {
-      if (context.windowSizeClass >= WindowSizeClass.medium) {
-        return index;
-      } else {
-        // Phone navigation omits the History branch.
-        if (index >= 2) {
-          return index +
-              1; // Browse becomes 3, Downloads becomes 4, More becomes 5
-        }
-        return index;
-      }
-    }
-
-    int getReverseAdjustedIndex(int index) {
-      if (context.windowSizeClass >= WindowSizeClass.medium) {
-        return index;
-      } else {
-        if (index > 2) {
-          return index - 1;
-        }
-        return index;
-      }
-    }
-
     // goBranch builds no back stack; Back from a non-home root must select Library.
     const homeBranch = 0;
-    void switchTo(int navBarIndex) {
-      final target = getAdjustedIndex(navBarIndex);
-      child.goBranch(target, initialLocation: target == child.currentIndex);
+    void switchTo(int branch) {
+      child.goBranch(branch, initialLocation: branch == child.currentIndex);
     }
 
     // Use body context after Scaffold consumes keyboard insets; the banner already reserves the status bar.
@@ -277,7 +252,7 @@ class NavigationShellScreen extends HookConsumerWidget {
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         bottomNavigationBar: SmallScreenNavigationBar(
-          selectedIndex: getReverseAdjustedIndex(child.currentIndex),
+          selectedIndex: child.currentIndex,
           onDestinationSelected: switchTo,
         ),
       );

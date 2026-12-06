@@ -18,6 +18,7 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/desktop/desktop_view_switch.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
@@ -239,6 +240,7 @@ class DownloadsScreen extends HookConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(
+              leading: detailNavigationBackButton(context),
               title: desktop
                   ? Align(
                       alignment: Alignment.centerLeft,

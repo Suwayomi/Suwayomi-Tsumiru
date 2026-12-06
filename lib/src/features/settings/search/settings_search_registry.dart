@@ -171,6 +171,14 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (ref, _) => !ref.watch(eInkModeProvider).ifNull(),
   ),
   SettingsSearchEntry(
+    id: 'showSeriesRating',
+    title: (l) => l.showRating,
+    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'showSeriesRating').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'showRecommendations',
     title: (l) => l.showRecommendations,
     subtitle: (l) => l.showRecommendationsSubtitle,
@@ -188,6 +196,30 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
       highlight: 'recommendsInOverflow',
     ).push(c),
     visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
+  ),
+  SettingsSearchEntry(
+    id: 'showNavUpdates',
+    title: (l) => l.showUpdatesInNav,
+    breadcrumb: (l) => '${l.appearance} › ${l.navigationBar}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'showNavUpdates').push(c),
+    visible: (_, c) => !c.usesDesktopShell,
+  ),
+  SettingsSearchEntry(
+    id: 'showNavDownloads',
+    title: (l) => l.showDownloadsInNav,
+    breadcrumb: (l) => '${l.appearance} › ${l.navigationBar}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'showNavDownloads').push(c),
+    visible: (_, c) => !c.usesDesktopShell,
+  ),
+  SettingsSearchEntry(
+    id: 'alwaysShowNavLabels',
+    title: (l) => l.alwaysShowNavLabels,
+    breadcrumb: (l) => '${l.appearance} › ${l.navigationBar}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'alwaysShowNavLabels').push(c),
+    visible: (_, c) => !c.usesDesktopShell,
   ),
 ];
 

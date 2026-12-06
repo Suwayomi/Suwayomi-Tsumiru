@@ -18,13 +18,13 @@ import '../extensions/custom_extensions.dart';
 
 /// Call initialize in build; T must be non-nullable and initial may override the key default.
 mixin SharedPreferenceClientMixin<T extends Object> {
-  late final String _key;
-  late final SharedPreferences _client;
-  late final T? _initial;
+  late String _key;
+  late SharedPreferences _client;
+  T? _initial;
   set state(T? newState);
   T? get state;
-  late final dynamic Function(T)? _toJson;
-  late final T? Function(dynamic)? _fromJson;
+  dynamic Function(T)? _toJson;
+  T? Function(dynamic)? _fromJson;
   Ref get ref;
 
   void Function() listenSelf(
@@ -54,8 +54,9 @@ mixin SharedPreferenceClientMixin<T extends Object> {
 
   T? get _get {
     final value = _client.get(_key);
-    if (_fromJson != null) {
-      return _fromJson(jsonDecode(value.toString()));
+    final fromJson = _fromJson;
+    if (fromJson != null) {
+      return fromJson(jsonDecode(value.toString()));
     }
     if (value != null && value is List) {
       // SharedPreferences supports only string lists; narrow List<Object> before casting to T.
@@ -69,8 +70,9 @@ mixin SharedPreferenceClientMixin<T extends Object> {
   Future<bool> _set(T? value) async {
     if (value == null) return _client.remove(_key);
     final existing = _client.containsKey(_key) ? _client.get(_key) : null;
-    if (_toJson != null) {
-      final encoded = jsonEncode(_toJson(value));
+    final toJson = _toJson;
+    if (toJson != null) {
+      final encoded = jsonEncode(toJson(value));
       if (existing is String && existing == encoded) return true;
       return await _client.setString(_key, encoded);
     }
