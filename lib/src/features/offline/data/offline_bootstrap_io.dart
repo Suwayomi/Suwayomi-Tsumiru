@@ -36,7 +36,21 @@ openOfflineStorage({
     if (accountId == null && await rootAccountStorageId(root) != null) {
       baseDir = nonAccountStoragePath(root);
     }
-    if (accountId != null) {
+    // Storage that is already set up needs no migration, so opening it skips
+    // the download lock: taking it at every launch paused a running download
+    // until the launch had finished.
+    final settled =
+        accountId != null &&
+        recovery == null &&
+        await accountStorageSettled(
+          offlineRoot: root,
+          instanceId: accountId,
+          legacyInstanceId: legacyInstanceId,
+          accountOwner: accountOwner,
+        );
+    if (settled) {
+      baseDir = accountStoragePath(root, accountId);
+    } else if (accountId != null) {
       final target = accountStoragePath(root, accountId);
       await accountStorageComplete(offlineRoot: root, instanceId: accountId);
       for (final directory in {root, target}) {

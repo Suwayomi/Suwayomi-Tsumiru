@@ -353,7 +353,11 @@ Future<void> _startApp() async {
     debugPrint('test-config seed failed: $e\n$st');
   }
 
-  await CatchupStateStore(sharedPreferences).setIdentityAuthorized(false);
+  // Hold new background work until this launch verifies the server, without
+  // stopping work already running: the address cannot change while the app
+  // is closed, each background run verifies the server instance it reaches,
+  // and an identity change left halfway is still revoked by its own flag.
+  await CatchupStateStore(sharedPreferences).setLaunchHold(true);
   try {
     await restoreAccountSession(container);
     _logBoot(
@@ -422,6 +426,8 @@ Future<void> _startApp() async {
       next
           .read(needsReauthProvider.notifier)
           .set(previous.read(needsReauthProvider));
+      // A session restart follows a real account or server change, so
+      // running work must stop too: revoke and advance the epoch.
       await CatchupStateStore(sharedPreferences).setIdentityAuthorized(false);
       next
           .read(accountStorageRecoveryProvider.notifier)

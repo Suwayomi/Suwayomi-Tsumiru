@@ -161,6 +161,7 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
         identityAddress,
       );
       await controls.setIdentityAuthorized(true);
+      await controls.setLaunchHold(false);
     });
     if (!committed) throw StateError('Authentication session changed');
     return id;

@@ -480,6 +480,172 @@ void main() {
     });
   });
 
+  group('while downloads run', () {
+    BackgroundCompletionLog log() => BackgroundCompletionLog(
+      File('${container.read(offlinePathsProvider).baseDir}/.bg_completion.log'),
+    );
+    bool pauseSent() =>
+        service.messages.any((m) => m is Map && m['op'] == 'pause');
+
+    /// Stages chapter 5 as the service leaves a finished download.
+    Future<void> stageChapter() async {
+      await pageStore.beginChapter(
+        1,
+        5,
+        const ChapterManifest(generation: 0, indices: [0, 1]),
+      );
+      for (final i in [0, 1]) {
+        await pageStore.writePage(1, 5, i, List.filled(10, 0), 'jpg');
+      }
+    }
+
+    Future<void> startRunning() async {
+      service.running = true;
+      seedAttempt();
+      controller.register();
+      await controller.startupSettled;
+    }
+
+    test('a resume leaves the service alone', () async {
+      await startRunning();
+      await controller.replayOnResume();
+      expect(pauseSent(), isFalse);
+      expect(service.messages, isEmpty);
+    });
+
+    test('a resume replays the log once the service stops', () async {
+      await startRunning();
+      await log().appendChapter(
+        chapterId: 5,
+        status: 'failed',
+        pages: 0,
+        bytes: 0,
+        reason: 'test',
+      );
+
+      await controller.replayOnResume();
+      expect(pauseSent(), isFalse);
+      expect(await log().parse(), isNotEmpty);
+
+      // The run ends by itself: the full replay it skipped happens now.
+      service.running = false;
+      final deadline = DateTime.now().add(const Duration(seconds: 8));
+      while ((await log().parse()).isNotEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(await log().parse(), isEmpty);
+      expect(pauseSent(), isFalse);
+    });
+
+    test('a replay after the stop is not run twice', () async {
+      await startRunning();
+      await controller.replayOnResume();
+
+      // The run's own final replay reads the log first.
+      service.running = false;
+      await controller.replayAtLaunch();
+      await log().appendChapter(
+        chapterId: 5,
+        status: 'failed',
+        pages: 0,
+        bytes: 0,
+        reason: 'later',
+      );
+
+      // Past the idle poll: the waiting replay saw that one and stood down.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(await log().parse(), isNotEmpty);
+    });
+
+    test('logged completions show without the lock', () async {
+      await startRunning();
+      await stageChapter();
+      await log().appendChapter(
+        chapterId: 5,
+        status: 'downloaded',
+        pages: 2,
+        bytes: 0,
+      );
+
+      await controller.applyLoggedCompletions();
+
+      expect(
+        (await db.chapterById(5))!.deviceState,
+        OfflineDeviceState.downloaded,
+      );
+      expect(pauseSent(), isFalse);
+      // The replay after the service stops still reads it.
+      expect(await log().parse(), isNotEmpty);
+    });
+
+    test('a chapter ending while the app holds the lock is kept', () async {
+      await startRunning();
+      await stageChapter();
+
+      await controller.withOwnership(() async {
+        service.callback!({
+          'kind': 'chapterDone',
+          'chapterId': 5,
+          'mangaId': 1,
+          'gen': 0,
+          'status': 'downloaded',
+          'catalogServerId': 'catalog-A',
+          'identityEpoch': CatchupStateStore(prefs).identityEpoch,
+          'attemptId': 'attempt-A',
+        });
+        await pumpEventQueue();
+        // Not applied while the app holds the lock.
+        expect(
+          (await db.chapterById(5))!.deviceState,
+          OfflineDeviceState.queued,
+        );
+      });
+
+      // Published when it lets go, so no work order fetches it again.
+      expect(
+        (await db.chapterById(5))!.deviceState,
+        OfflineDeviceState.downloaded,
+      );
+    });
+
+    test('idle work waits for the service and goes before a new run', () async {
+      service.running = true;
+      var waiting = true;
+      final hold = controller
+          .holdWhenServiceIdle(reason: 'test')
+          .whenComplete(() => waiting = false);
+      await pumpEventQueue();
+      expect(waiting, isTrue);
+      expect(pauseSent(), isFalse);
+
+      service.running = false;
+      final release = await hold;
+      await controller.ensureServiceRunning();
+      expect(service.starts, 0);
+
+      release();
+      await pumpUntil(() => service.starts > 0);
+      expect(service.starts, 1);
+    });
+
+    test('idle work of a session that ended stops waiting', () async {
+      service.running = true;
+      var current = true;
+      var waiting = true;
+      final hold = controller
+          .holdWhenServiceIdle(reason: 'test', keepWaiting: () => current)
+          .whenComplete(() => waiting = false);
+      await pumpEventQueue();
+      expect(waiting, isTrue);
+
+      current = false;
+      final release = await hold;
+      expect(service.running, isTrue);
+      release();
+    });
+  });
+
   test('refusal persists and automatic force does not retry', () async {
     refuse();
     await controller.ensureServiceRunning();
