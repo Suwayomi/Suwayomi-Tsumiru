@@ -4611,5 +4611,22 @@
     "go": "Ves",
     "@go": {
         "description": "Confirm button label for jumping to a page"
+    },
+    "missingTrackers": "Serveis de seguiment sense sessió iniciada",
+    "@missingTrackers": {
+        "description": "Group title to show the Missing Trackers when restoring Backup"
+    },
+    "migrationDeleteOldDownloads": "Elimina les baixades de l'entrada actual després de la migració",
+    "migrationDeepSearch": "Mode de cerca avançada",
+    "migrationDeepSearchSubtitle": "Descompon el títol en paraules clau per fer una cerca més àmplia",
+    "accountUseInviteCode": "Utilitza un codi d'invitació",
+    "accountSignOutConfirmationWeb": "Voleu tancar la sessió d'aquest compte?",
+    "webInterfaceSwitched": "Ara se serveix {name}.",
+    "@webInterfaceSwitched": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
     }
 }
