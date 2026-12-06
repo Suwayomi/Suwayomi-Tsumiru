@@ -38,6 +38,7 @@ Future<bool> runNewChapterCheck() async {
   // Each WorkManager isolate needs its own diagnostic sink.
   final crashLogPath = await initCrashLog();
   setDiagnosticSink((line) => writeCrashLog(crashLogPath, line));
+  setDetailedDiagnostics(detailedCrashLogEnabled(crashLogPath));
   // Load the seal key before reading encrypted token records.
   await RecordSeal.load(kSecureStorage);
 

@@ -111,7 +111,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   String? _notifiedStall;
   bool _hasNotifiedStall = false;
   String? _pendingSignature;
-  Timer? _queuePublishTimer;
   Future<void>? _queuePublishFlight;
   bool _queuePublishPending = false;
   Timer? _handoffTimer;
@@ -292,7 +291,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       next,
     ) {
       if (next.hasValue && _identityAllowed) {
-        unawaited(_publishQueue().then((_) => ensureServiceRunning()));
+        _publishSoon('identity', thenStart: true);
       }
     });
     _ref.listen(offlineWifiOnlyProvider, (_, next) {
@@ -316,20 +315,43 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       final signature = pending.join(',');
       if (signature == _pendingSignature) return;
       _pendingSignature = signature;
-      _queuePublishTimer?.cancel();
-      _queuePublishTimer = _timer(const Duration(milliseconds: 250), () {
-        unawaited(
-          _publishQueue().catchError((Object error) {
-            logger.e('Offline: publishing download queue failed: $error');
-          }),
-        );
-      });
+      _publishSoon('queue');
       if (pending.isEmpty) unawaited(_clearStall());
     });
   }
 
+  /// Identity and queue changes come in bursts: an identity event per
+  /// endpoint check, the queue's first read at launch. A publication reads
+  /// the current state, so one serves every change of a burst; four
+  /// unchanged publications at launch took about 150 ms each.
+  void _publishSoon(String reason, {bool thenStart = false}) {
+    _burstReasons.add(reason);
+    _startAfterBurst |= thenStart;
+    _burstTimer?.cancel();
+    _burstTimer = _timer(const Duration(milliseconds: 250), () {
+      final reasons = _burstReasons.join(',');
+      final start = _startAfterBurst;
+      _burstReasons.clear();
+      _startAfterBurst = false;
+      unawaited(
+        _publishQueue(reasons).then(
+          (_) => start ? ensureServiceRunning() : null,
+          onError: (Object error) {
+            logger.e('Offline: publishing download queue failed: $error');
+          },
+        ),
+      );
+    });
+  }
+
+  Timer? _burstTimer;
+  final _burstReasons = <String>{};
+  bool _startAfterBurst = false;
+
   Future<void> detachStorage() async {
-    _queuePublishTimer?.cancel();
+    // A detached queue has nothing to publish; an identity change still does.
+    _burstReasons.remove('queue');
+    if (_burstReasons.isEmpty) _burstTimer?.cancel();
     _handoffTimer?.cancel();
     _parkTimer?.cancel();
     await _pendingSub?.cancel();
@@ -349,7 +371,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _disposed = true;
     _identitySubscription?.close();
     _activeAttemptId = null;
-    _queuePublishTimer?.cancel();
+    _burstTimer?.cancel();
     _handoffTimer?.cancel();
     unawaited(_pendingSub?.cancel());
     _parkTimer?.cancel();
@@ -650,18 +672,25 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await withOwnership(() async {});
   }
 
-  Future<void> _publishQueue() {
+  /// [reason] names the trigger in the detailed debug log.
+  Future<void> _publishQueue(String reason) {
     _queuePublishPending = true;
+    _publishReasons.add(reason);
     return _queuePublishFlight ??= _flushQueue();
   }
+
+  // Triggers since the last publication started, for the detailed debug log.
+  final _publishReasons = <String>{};
 
   Future<void> _flushQueue() async {
     try {
       do {
         _queuePublishPending = false;
+        final reasons = _publishReasons.join(',');
+        _publishReasons.clear();
         if (_disposed) return;
         try {
-          await _writeQueueSnapshot();
+          await _writeQueueSnapshot(reasons);
         } catch (_) {
           if (!_queuePublishPending) rethrow;
         }
@@ -671,11 +700,22 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _writeQueueSnapshot() async {
+  Future<void> _writeQueueSnapshot(String reasons) async {
     if (_publishQueueOverride != null) return _publishQueueOverride();
     if (!_isAndroid() || !_ref.read(offlineEnabledProvider)) return;
-    await writeCatchupWorkSpec(_ref.read);
+    final watch = Stopwatch()..start();
+    var spec = 'skipped';
+    await writeCatchupWorkSpec(
+      _ref.read,
+      onWrite: (changed) => spec = changed ? 'written' : 'unchanged',
+    );
+    final specMs = watch.elapsedMilliseconds;
     await _ref.read(notificationsControllerProvider).sync();
+    recordDetail(
+      '[${DateTime.now().toIso8601String()}] offline-publish: spec=$spec '
+      'specMs=$specMs syncMs=${watch.elapsedMilliseconds - specMs} '
+      'reasons=$reasons\n',
+    );
   }
 
   Future<T> withOwnership<T>(Future<T> Function() action) =>
@@ -719,7 +759,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       checkSession();
       return await runZoned(() async {
         final result = await action();
-        await _publishQueue();
+        await _publishQueue('control');
         return result;
       }, zoneValues: {_controlZone: this, _storageRootZone: root});
     } finally {
@@ -807,7 +847,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> onWifiOnlyChanged(bool value) async {
     if (!_isAndroid()) return;
     try {
-      await _publishQueue();
+      await _publishQueue('wifi');
     } catch (error) {
       logger.e('Offline: publishing Wi-Fi policy failed: $error');
     }
