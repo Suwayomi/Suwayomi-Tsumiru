@@ -102,14 +102,26 @@ Future<ChapterCommitResult> commitStagedChapterHoldingLock({
 
 /// Recovers from filesystem entries, bounded by downloaded content rather than library size.
 /// Deleted rows are removed; complete directories are adopted; partial staging resumes later.
-/// [onlyChapters] limits the pass to those chapters.
-Future<void> recoverChaptersOnDisk({
+/// [onlyChapters] limits the pass to those chapters. Returns the directories
+/// found and checked, and the listing time, for diagnostics; all three are 0
+/// when an empty [onlyChapters] skipped the listing.
+Future<RecoveryStats> recoverChaptersOnDisk({
   required OfflineDatabase db,
   required OfflinePageStore store,
   Set<int>? onlyChapters,
 }) async {
-  for (final dir in await store.chaptersOnDisk()) {
+  // Nothing to check, as on most returns to the app: the listing reads every
+  // series directory.
+  if (onlyChapters != null && onlyChapters.isEmpty) {
+    return (dirs: 0, checked: 0, listMs: 0);
+  }
+  final watch = Stopwatch()..start();
+  final dirs = await store.chaptersOnDisk();
+  final listMs = watch.elapsedMilliseconds;
+  var checked = 0;
+  for (final dir in dirs) {
     if (onlyChapters != null && !onlyChapters.contains(dir.chapterId)) continue;
+    checked++;
     try {
       await ChapterFileLock.run(dir.chapterId, () async {
         final row = await db.chapterById(dir.chapterId);
@@ -129,7 +141,8 @@ Future<void> recoverChaptersOnDisk({
         if (!hasFinal && !dir.hasStaging && dir.hasSuperseded) {
           hasFinal = await store.restoreSuperseded(dir.mangaId, dir.chapterId);
           if (hasFinal) {
-            logger.i(
+            // Only an interrupted replacement leaves a set-aside copy alone.
+            logger.w(
               'Offline: restored the set-aside copy of ${dir.chapterId}',
             );
           }
@@ -144,7 +157,8 @@ Future<void> recoverChaptersOnDisk({
             case ChapterDirState.complete
                 when committed.generation != row.downloadGeneration:
               // An older generation belongs to deleted content, even if the row was re-queued.
-              logger.i(
+              // Only a delete interrupted before its files went leaves one.
+              logger.w(
                 'Offline: dropping superseded committed chapter '
                 '${dir.chapterId} (generation ${committed.generation} '
                 'vs ${row.downloadGeneration})',
@@ -202,7 +216,10 @@ Future<void> recoverChaptersOnDisk({
       logger.e('Offline: recovery skipped for chapter ${dir.chapterId}: $e');
     }
   }
+  return (dirs: dirs.length, checked: checked, listMs: listMs);
 }
+
+typedef RecoveryStats = ({int dirs, int checked, int listMs});
 
 Future<void> _clearForRefetch(
   OfflineDatabase db,
