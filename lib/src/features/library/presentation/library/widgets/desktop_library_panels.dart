@@ -650,13 +650,20 @@ class _GroupColumn extends ConsumerWidget {
               ],
             ),
           ),
-          if (style == LibraryGroupStyle.tabs)
+          if (style == LibraryGroupStyle.tabs) ...[
             _PanelCheckRow(
               title: context.l10n.categoryTabs,
               provider: categoryTabsProvider,
               onChanged: ref.read(categoryTabsProvider.notifier).update,
-            )
-          else
+            ),
+            if (current == LibraryGroup.byDefault)
+              _PanelCheckRow(
+                title: context.l10n.showAllCategoryTab,
+                provider: showAllCategoryTabProvider,
+                onChanged:
+                    ref.read(showAllCategoryTabProvider.notifier).update,
+              ),
+          ] else
             _PanelCheckRow(
               title: context.l10n.sectionHeadersShowAllCategories,
               provider: sectionHeadersShowAllCategoriesProvider,

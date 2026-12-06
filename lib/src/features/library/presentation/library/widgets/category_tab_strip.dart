@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
-import '../../../domain/category/category_model.dart';
 import '../controller/library_controller.dart';
 import '../controller/library_grouping.dart';
 
@@ -479,12 +478,12 @@ class _MoreControl extends StatelessWidget {
 class DefaultCategoryTabStrip extends ConsumerWidget {
   const DefaultCategoryTabStrip({
     super.key,
-    required this.categories,
+    required this.tabs,
     this.trailing,
     this.trailingWidth = 0,
   });
 
-  final List<CategoryDto> categories;
+  final List<({int id, String name})> tabs;
   final Widget? trailing;
   final double trailingWidth;
 
@@ -495,14 +494,14 @@ class DefaultCategoryTabStrip extends ConsumerWidget {
       trailing: trailing,
       trailingWidth: trailingWidth,
       tabs: [
-        for (final category in categories)
+        for (final tab in tabs)
           (
-            name: category.name,
+            name: tab.name,
             count: showCount
                 ? ref
                       .watch(
                         categoryMangaListWithQueryAndFilterProvider(
-                          categoryId: category.id,
+                          categoryId: tab.id,
                         ),
                       )
                       .value
