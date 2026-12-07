@@ -34,6 +34,7 @@ import '../presentation/downloads/data/delete_chapters_settings_repository.dart'
 import '../presentation/downloads/data/downloads_settings_repository.dart';
 import '../presentation/general/timeout_settings/timeout_settings_section.dart';
 import '../presentation/general/widgets/force_portrait_tile.dart';
+import '../presentation/general/widgets/hide_status_bar_tile.dart';
 import '../presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import '../presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -74,6 +75,16 @@ List<SettingsSearchEntry> get generalSettingsSearchEntries => [
     open: (c) =>
         const GeneralSettingsRoute(highlight: 'lockToPortrait').push(c),
     visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
+  ),
+  SettingsSearchEntry(
+    id: 'hideStatusBarLargePortrait',
+    title: (l) => l.hideStatusBarLargePortrait,
+    subtitle: (l) => l.hideStatusBarLargePortraitSubtitle,
+    breadcrumb: (l) => l.general,
+    open: (c) => const GeneralSettingsRoute(
+      highlight: 'hideStatusBarLargePortrait',
+    ).push(c),
+    visible: (_, _) => canHideStatusBar(),
   ),
   SettingsSearchEntry(
     id: 'persistentSearchBar',
