@@ -39,6 +39,7 @@ import '../../../quick_open/presentation/unified_search/search_tips.dart';
 import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../data/default_category.dart';
 import '../../domain/category/category_model.dart';
 import '../../domain/library_group.dart';
 import '../category/controller/edit_category_controller.dart';
@@ -75,9 +76,31 @@ Widget _libraryBody(
   ],
 );
 
-List<LibrarySection> _categorySections(List<CategoryDto> categories) => [
-  for (final c in categories)
-    (id: c.id.getValueOnNullOrNegative(), name: c.name),
+typedef _LibraryTab = ({int id, String name, CategoryDto? category});
+
+List<_LibraryTab> _defaultLibraryTabs(
+  BuildContext context,
+  WidgetRef ref,
+  List<CategoryDto> shown, {
+  required LibraryGroupStyle style,
+}) {
+  final visibleCount =
+      (ref.watch(visibleCategoryListProvider).value ?? shown).length;
+  final includeAll = shouldShowAllCategoryTab(
+    enabled: ref.watch(showAllCategoryTabProvider).ifNull(false),
+    style: style,
+    visibleCount: visibleCount,
+  );
+  return [
+    if (includeAll)
+      (id: kAllCategoryId, name: context.l10n.all, category: null),
+    for (final c in shown)
+      (id: c.id.getValueOnNullOrNegative(), name: c.name, category: c),
+  ];
+}
+
+List<LibrarySection> _tabSections(List<_LibraryTab> tabs) => [
+  for (final t in tabs) (id: t.id, name: t.name),
 ];
 
 List<LibrarySection> _groupSections(List<GroupedTab> tabs) => [
@@ -105,7 +128,7 @@ Widget? _desktopLibraryStrip(
   BuildContext context,
   WidgetRef ref, {
   required bool showTabs,
-  List<CategoryDto>? categories,
+  List<({int id, String name})>? categoryTabs,
   List<GroupedTab>? groupedTabs,
 }) {
   final showSlider = showLibraryCoverSizeSlider(context, ref);
@@ -119,9 +142,9 @@ Widget? _desktopLibraryStrip(
       trailing: trailing,
       trailingWidth: trailingWidth,
     );
-  } else if (categories != null) {
+  } else if (categoryTabs != null) {
     strip = DefaultCategoryTabStrip(
-      categories: categories,
+      tabs: categoryTabs,
       trailing: trailing,
       trailingWidth: trailingWidth,
     );
@@ -194,24 +217,23 @@ class _TabScrollHost extends HookWidget {
 /// Remembers the selected category so a rebuilt tab bar keeps it when still shown.
 class _TabSelectionScope extends HookConsumerWidget {
   const _TabSelectionScope({
-    required this.categories,
+    required this.tabs,
     required this.selected,
     required this.child,
   });
 
-  final List<CategoryDto> categories;
+  final List<_LibraryTab> tabs;
   final ObjectRef<int> selected;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = DefaultTabController.of(context);
+    final tabKey = tabs.map((t) => t.id).join(',');
     useEffect(() {
       void onChange() {
-        if (controller.index < categories.length) {
-          selected.value = categories[controller.index]
-              .id
-              .getValueOnNullOrNegative();
+        if (controller.index < tabs.length) {
+          selected.value = tabs[controller.index].id;
           final id = selected.value;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
@@ -224,7 +246,7 @@ class _TabSelectionScope extends HookConsumerWidget {
       controller.addListener(onChange);
       onChange();
       return () => controller.removeListener(onChange);
-    }, [controller, categories]);
+    }, [controller, tabKey]);
     return child;
   }
 }
@@ -445,17 +467,24 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
             ),
           );
         } else {
+          final tabs = _defaultLibraryTabs(
+            context,
+            ref,
+            data!,
+            style: style,
+          );
+          final sections = _tabSections(tabs);
           return DefaultTabController(
             // Recreate the controller when categories change; active drags must not retain disposed animations.
-            key: ValueKey('categories-${data!.map((c) => c.id).join(',')}'),
-            length: data.length,
+            key: ValueKey('categories-${tabs.map((c) => c.id).join(',')}'),
+            length: tabs.length,
             animationDuration: context.reduceMotion
                 ? Duration.zero
                 : kTabScrollDuration,
             // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
             initialIndex: max(
               0,
-              data.indexWhere((c) => c.id == selectedId.value),
+              tabs.indexWhere((c) => c.id == selectedId.value),
             ),
             child: Scaffold(
               key: scaffoldKey,
@@ -463,7 +492,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   ? null
                   : AppBar(
                       title: phone || !showSearch
-                          ? _LibraryTitle(sections: _categorySections(data))
+                          ? _LibraryTitle(sections: sections)
                           : SizedBox(
                               width: context.windowSizeClass >=
                                       WindowSizeClass.expanded
@@ -514,12 +543,12 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                               Builder(
                                 builder: (context) {
                                   return UpdateStatusPopupMenu(
-                                    // Section headers have no current tab, so update the whole library.
+                                    // Section headers and All have no single category, so update the whole library.
                                     getCategory: () =>
-                                        useTabs && data.isNotBlank
-                                        ? data[DefaultTabController.of(
+                                        useTabs && tabs.isNotEmpty
+                                        ? tabs[DefaultTabController.of(
                                             context,
-                                          ).index]
+                                          ).index].category
                                         : null,
                                     showDuplicatesButton: true,
                                   );
@@ -544,9 +573,9 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       onSynced: () => _refreshLibraryAfterSync(ref),
                     ),
                     UpdateStatusPopupMenu(
-                      // Section headers have no current tab, so update the whole library.
-                      getCategory: () => useTabs && data.isNotBlank
-                          ? data[tabController.index]
+                      // Section headers and All have no single category, so update the whole library.
+                      getCategory: () => useTabs && tabs.isNotEmpty
+                          ? tabs[tabController.index].category
                           : null,
                       showDuplicatesButton: true,
                     ),
@@ -554,8 +583,8 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   final tabStrip = _desktopLibraryStrip(
                     bodyContext,
                     ref,
-                    showTabs: showTabBar && data.length.isGreaterThan(1),
-                    categories: data,
+                    showTabs: showTabBar && tabs.length.isGreaterThan(1),
+                    categoryTabs: sections,
                   );
                   final slot = TopBarSlot(
                     content: DesktopLibraryToolbar(
@@ -574,30 +603,29 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                             trailing: trailing,
                             tabStrip: tabStrip,
                           )
-                        : showTabBar && data.length.isGreaterThan(1)
+                        : showTabBar && tabs.length.isGreaterThan(1)
                         ? TabBar(
                             isScrollable: true,
-                            tabs: data
-                                .map((e) => _CategoryTab(category: e))
+                            tabs: tabs
+                                .map((e) => _CategoryTab(id: e.id, name: e.name))
                                 .toList(),
                             dividerColor: Colors.transparent,
                           )
                         : null,
                 _groupedBody(
                   useTabs: useTabs,
-                  sections: _categorySections(data),
+                  sections: sections,
                   byCategory: true,
                   showCounts: showCounts,
-                  tabViews: () => data.map((e) {
-                    final id = e.id.getValueOnNullOrNegative();
+                  tabViews: () => tabs.map((e) {
                     final content = CategoryMangaList(
-                      key: ValueKey(id),
-                      categoryId: id,
+                      key: ValueKey(e.id),
+                      categoryId: e.id,
                     );
                     return showInlineHeaders
                         ? _PagedSection(
-                            key: ValueKey(id),
-                            section: (id: id, name: e.name),
+                            key: ValueKey(e.id),
+                            section: (id: e.id, name: e.name),
                             byCategory: true,
                             showCount: showCounts,
                             child: content,
@@ -608,7 +636,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   ),
                 );
                   return _TabSelectionScope(
-                    categories: data,
+                    tabs: tabs,
                     selected: selectedId,
                     child: _libraryPageLayout(tabStrip, slot),
                   );
@@ -698,8 +726,15 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
         final showCounts = ref
             .watch(categoryNumberOfItemsProvider)
             .ifNull(false);
+        final tabs = _defaultLibraryTabs(
+          context,
+          ref,
+          data!,
+          style: style,
+        );
+        final sections = _tabSections(tabs);
         final showTabs =
-            data!.length > 1 &&
+            tabs.length > 1 &&
             (eInkTabs || _showTabBar(style, categoryTabsOn));
         final desktop = context.usesDesktopShell;
         final topBar = showsMergedTopBar(context);
@@ -708,15 +743,15 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
 
         return DefaultTabController(
           // Recreate the controller when categories change; active drags must not retain disposed animations.
-          key: ValueKey('categories-${data.map((c) => c.id).join(',')}'),
-          length: data.length,
+          key: ValueKey('categories-${tabs.map((c) => c.id).join(',')}'),
+          length: tabs.length,
           animationDuration: context.reduceMotion
               ? Duration.zero
               : kTabScrollDuration,
           // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
           initialIndex: max(
             0,
-            data.indexWhere((c) => c.id == selectedId.value),
+            tabs.indexWhere((c) => c.id == selectedId.value),
           ),
           child: Scaffold(
             key: scaffoldKey,
@@ -737,8 +772,8 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     onSynced: () => _refreshLibraryAfterSync(ref),
                   ),
                   UpdateStatusPopupMenu(
-                    getCategory: () => useTabs && data.isNotBlank
-                        ? data[tabController.index]
+                    getCategory: () => useTabs && tabs.isNotEmpty
+                        ? tabs[tabController.index].category
                         : null,
                     showDuplicatesButton: true,
                   ),
@@ -747,7 +782,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                   bodyContext,
                   ref,
                   showTabs: showTabs,
-                  categories: data,
+                  categoryTabs: sections,
                 );
                 final slot = TopBarSlot(
                   content: DesktopLibraryToolbar(
@@ -796,7 +831,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     pinned: true,
                     floating: false,
                     title: phone || !isSearchBarHidden
-                        ? _LibraryTitle(sections: _categorySections(data))
+                        ? _LibraryTitle(sections: sections)
                         : const _LibrarySearchBar(inAppBar: true),
                     bottom: phone
                         ? const PhoneSearchBoxBottom(
@@ -811,9 +846,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                       Builder(
                         builder: (context) {
                           return UpdateStatusPopupMenu(
-                            // Section headers have no current tab, so update the whole library.
-                            getCategory: () => useTabs && data.isNotBlank
-                                ? data[DefaultTabController.of(context).index]
+                            // Section headers and All have no single category, so update the whole library.
+                            getCategory: () => useTabs && tabs.isNotEmpty
+                                ? tabs[DefaultTabController.of(context).index]
+                                    .category
                                 : null,
                             showDuplicatesButton: true,
                           );
@@ -840,27 +876,26 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     header: !desktop && !topBar && showTabs
                         ? TabBar(
                             isScrollable: true,
-                            tabs: data
-                                .map((e) => _CategoryTab(category: e))
+                            tabs: tabs
+                                .map((e) => _CategoryTab(id: e.id, name: e.name))
                                 .toList(),
                             dividerColor: Colors.transparent,
                           )
                         : null,
                     _groupedBody(
                       useTabs: useTabs,
-                      sections: _categorySections(data),
+                      sections: sections,
                       byCategory: true,
                       showCounts: showCounts,
-                      tabViews: () => data.map((e) {
-                        final id = e.id.getValueOnNullOrNegative();
+                      tabViews: () => tabs.map((e) {
                         final content = CategoryMangaList(
-                          key: ValueKey(id),
-                          categoryId: id,
+                          key: ValueKey(e.id),
+                          categoryId: e.id,
                         );
                         return showInlineHeaders
                             ? _PagedSection(
-                                key: ValueKey(id),
-                                section: (id: id, name: e.name),
+                                key: ValueKey(e.id),
+                                section: (id: e.id, name: e.name),
                                 byCategory: true,
                                 showCount: showCounts,
                                 child: content,
@@ -874,7 +909,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
             ),
           );
                 return _TabSelectionScope(
-                  categories: data,
+                  tabs: tabs,
                   selected: selectedId,
                   child: _libraryPageLayout(tabStrip, slot),
                 );
@@ -1430,20 +1465,21 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
 
 /// Counts use the filtered list, including offline data, rather than server totalCount.
 class _CategoryTab extends ConsumerWidget {
-  const _CategoryTab({required this.category});
-  final CategoryDto category;
+  const _CategoryTab({required this.id, required this.name});
+  final int id;
+  final String name;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final showCount = ref.watch(categoryNumberOfItemsProvider).ifNull(false);
     if (!showCount) {
-      return Tab(text: category.name);
+      return Tab(text: name);
     }
     final mangaListAsync = ref.watch(
-      categoryMangaListWithQueryAndFilterProvider(categoryId: category.id),
+      categoryMangaListWithQueryAndFilterProvider(categoryId: id),
     );
     final count = mangaListAsync.value?.length;
-    final label = count != null ? '${category.name} ($count)' : category.name;
+    final label = count != null ? '$name ($count)' : name;
     return Tab(text: label);
   }
 }

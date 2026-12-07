@@ -1497,6 +1497,10 @@
   "@categoryTabs": {
     "description": "Library Group checkbox to show or hide the category tab bar in Tabs mode"
   },
+  "showAllCategoryTab": "Show All tab",
+  "@showAllCategoryTab": {
+    "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
+  },
   "categoryVisibilityDeviceOnly": "Changed on this device only until you reconnect",
   "@categoryVisibilityDeviceOnly": {
     "description": "Toast when hiding or showing a category offline: the change lives on the device mirror and the server setting returns on the next online sync"

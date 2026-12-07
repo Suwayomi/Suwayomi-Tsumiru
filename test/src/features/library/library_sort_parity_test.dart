@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/library/data/category_repository.dart';
+import 'package:tsumiru/src/features/library/data/default_category.dart';
 import 'package:tsumiru/src/features/library/domain/category/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/library/presentation/category/controller/edit_category_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/category_library_options.dart';
@@ -208,6 +209,58 @@ void main() {
       );
     });
   });
+  test(
+    'All tab keeps its own local sort and filters without writing to the server',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({
+        'libraryPerCategorySettings': true,
+        'showAllCategoryTab': true,
+      });
+      final repository = _MetaRepository();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          categoryControllerProvider.overrideWith(
+            () => _TwoCategories(repository),
+          ),
+          categoryRepositoryProvider.overrideWithValue(repository),
+          libraryShownCategoryListProvider.overrideWith(
+            (ref) => ref.watch(categoryControllerProvider),
+          ),
+          visibleCategoryListProvider.overrideWith(
+            (ref) => ref.watch(categoryControllerProvider),
+          ),
+          libraryMangaListProvider.overrideWith(
+            (ref) async => [_manga(1, title: 'A')],
+          ),
+          loggedInTrackersProvider.overrideWith((ref) async => []),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(categoryControllerProvider.future);
+      container.read(libraryActiveCategoryProvider.notifier).update(kAllCategoryId);
+      final active = container.listen(activeLibraryOptionsProvider, (_, _) {});
+      addTearDown(active.close);
+
+      expect(container.read(libraryOptionsCategoryIdProvider), kAllCategoryId);
+      container.read(activeLibraryOptionsProvider.notifier).sort(MangaSort.lastRead);
+      container.read(activeLibraryOptionsProvider.notifier).ascending(false);
+
+      expect(repository.writes, isEmpty);
+      final allOpts = container.read(
+        effectiveCategoryLibraryOptionsProvider(kAllCategoryId),
+      );
+      expect(allOpts.sort, MangaSort.lastRead);
+      expect(allOpts.ascending, false);
+      expect(
+        container.read(effectiveCategoryLibraryOptionsProvider(7)).sort,
+        MangaSort.unread,
+      );
+    },
+  );
 }
 
 class _MetaRepository extends CategoryRepository {
@@ -219,6 +272,7 @@ class _MetaRepository extends CategoryRepository {
         ),
       );
 
+  final writes = <int>[];
   final meta = <String, String>{
     'webUI_sortBy': 'unreadChapters',
     'webUI_sortDesc': 'true',
@@ -233,6 +287,7 @@ class _MetaRepository extends CategoryRepository {
     int categoryId,
     Map<String, String?> values,
   ) async {
+    writes.add(categoryId);
     await writeGate?.future;
     for (final e in values.entries) {
       if (e.value == null) {
@@ -242,6 +297,40 @@ class _MetaRepository extends CategoryRepository {
       }
     }
   }
+}
+
+class _TwoCategories extends CategoryController {
+  _TwoCategories(this.repository);
+  final _MetaRepository repository;
+
+  @override
+  Future<List<Fragment$CategoryDto>?> build() async => [
+    Fragment$CategoryDto.fromJson({
+      '__typename': 'CategoryType',
+      'id': 7,
+      'name': 'Default',
+      'order': 0,
+      'defaultCategory': true,
+      'includeInDownload': 'UNSET',
+      'includeInUpdate': 'UNSET',
+      'mangas': {'__typename': 'MangaNodeList', 'totalCount': 2},
+      'meta': [
+        for (final e in repository.meta.entries)
+          {'__typename': 'CategoryMetaType', 'key': e.key, 'value': e.value},
+      ],
+    }),
+    Fragment$CategoryDto.fromJson({
+      '__typename': 'CategoryType',
+      'id': 8,
+      'name': 'Complete',
+      'order': 1,
+      'defaultCategory': false,
+      'includeInDownload': 'UNSET',
+      'includeInUpdate': 'UNSET',
+      'mangas': {'__typename': 'MangaNodeList', 'totalCount': 1},
+      'meta': const [],
+    }),
+  ];
 }
 
 class _MetaCategories extends CategoryController {

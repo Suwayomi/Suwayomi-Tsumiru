@@ -28,9 +28,19 @@ VoidCallback randomLibraryEntryAction(BuildContext context, WidgetRef ref) {
     if (groupType == 0) {
       final categories =
           ref.read(libraryShownCategoryListProvider).value ?? const [];
-      for (var i = 0; i < categories.length; i++) {
+      final visibleCount =
+          (ref.read(visibleCategoryListProvider).value ?? categories).length;
+      final tabIds = allSections
+          ? [for (final c in categories) c.id]
+          : defaultLibraryTabIds(
+              categories,
+              visibleCount: visibleCount,
+              showAllTabEnabled: ref.read(showAllCategoryTabProvider) ?? false,
+              style: style,
+            );
+      for (var i = 0; i < tabIds.length; i++) {
         if (visibleSection != null
-            ? categories[i].id != visibleSection
+            ? tabIds[i] != visibleSection
             : i != (tabs?.index ?? 0)) {
           continue;
         }
@@ -38,7 +48,7 @@ VoidCallback randomLibraryEntryAction(BuildContext context, WidgetRef ref) {
           ref
                   .read(
                     categoryMangaListWithQueryAndFilterProvider(
-                      categoryId: categories[i].id,
+                      categoryId: tabIds[i],
                     ),
                   )
                   .value ??
