@@ -306,10 +306,54 @@ bool shouldRefreshLibraryOnResume({
     backgroundedAt != null &&
     now.difference(backgroundedAt) >= kLibraryResumeRefreshThreshold;
 
+bool shouldShowAllCategoryTab({
+  required bool enabled,
+  required LibraryGroupStyle style,
+  required int visibleCount,
+}) => enabled && style == LibraryGroupStyle.tabs && visibleCount > 1;
+
+List<int> defaultLibraryTabIds(
+  List<CategoryDto> shown, {
+  required int visibleCount,
+  required bool showAllTabEnabled,
+  required LibraryGroupStyle style,
+}) => [
+  if (shouldShowAllCategoryTab(
+    enabled: showAllTabEnabled,
+    style: style,
+    visibleCount: visibleCount,
+  ))
+    kAllCategoryId,
+  for (final c in shown) c.id,
+];
+
 @riverpod
 Future<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) async {
   final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  if (categoryId == kAllCategoryId) {
+    final showHidden = ref.watch(showHiddenCategoriesProvider).ifNull(false);
+    final categories = showHidden
+        ? null
+        : ref.watch(categoryControllerProvider).value;
+    final defaultId = await defaultIdFuture;
+    final all = await allFuture;
+    if (all == null) return null;
+    if (showHidden) return all;
+    if (categories == null) return const [];
+    final hiddenIds = {
+      for (final c in categories)
+        if (c.isHidden) c.id,
+    };
+    if (hiddenIds.isEmpty && defaultId != null) return all;
+    return all.where((m) {
+      final ids = m.categories.nodes.map((c) => c.id);
+      if (ids.isEmpty) {
+        return defaultId != null && !hiddenIds.contains(defaultId);
+      }
+      return ids.any((id) => !hiddenIds.contains(id));
+    }).toList();
+  }
   final defaultId = await defaultIdFuture;
   final all = await allFuture;
   if (all == null) return null;
@@ -720,6 +764,13 @@ class CategoryTabs extends _$CategoryTabs
     with SharedPreferenceClientMixin<bool> {
   @override
   bool? build() => initialize(DBKeys.categoryTabs);
+}
+
+@riverpod
+class ShowAllCategoryTab extends _$ShowAllCategoryTab
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.showAllCategoryTab);
 }
 
 @riverpod
