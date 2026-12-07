@@ -26,6 +26,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
+import '../../../auth/data/auth_state.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -229,6 +230,9 @@ class _TabSelectionScope extends HookConsumerWidget {
   }
 }
 
+@visibleForTesting
+DateTime Function() libraryResumeClock = DateTime.now;
+
 class LibraryScreen extends HookConsumerWidget {
   const LibraryScreen({super.key, required this.categoryId});
   final int categoryId;
@@ -252,6 +256,28 @@ class LibraryScreen extends HookConsumerWidget {
         ref.invalidate(libraryMangaListProvider);
       }
       lastRunning.value = running;
+    });
+
+    final backgroundedAt = useRef<DateTime?>(null);
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.paused ||
+          current == AppLifecycleState.hidden) {
+        backgroundedAt.value ??= libraryResumeClock();
+        return;
+      }
+      if (current != AppLifecycleState.resumed) return;
+      final since = backgroundedAt.value;
+      backgroundedAt.value = null;
+      if (shouldRefreshLibraryOnResume(
+        backgroundedAt: since,
+        now: libraryResumeClock(),
+        offline:
+            ref.read(viewOfflineNowProvider) ||
+            ref.read(serverUnreachableProvider),
+        needsReauth: ref.read(needsReauthProvider),
+      )) {
+        ref.invalidate(libraryMangaListProvider);
+      }
     });
 
     return groupType == LibraryGroup.byDefault
