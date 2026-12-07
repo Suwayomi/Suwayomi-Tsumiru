@@ -236,6 +236,42 @@ void main() {
     },
   );
 
+  test('sync adopts worker tokens once, then leaves the store alone', () async {
+    await login(jwt(2000000000, 'A'), 'refresh-A');
+    final controller = container.read(notificationsControllerProvider);
+    await controller.sync();
+    final store = NotificationStateStore(prefs);
+    final published = store.readTokenRecord()!;
+    // The worker refreshed in the background.
+    final refreshedAccess = jwt(2000000100, 'A');
+    await store.writeTokenRecord(
+      published.copyWith(
+        gen: published.gen + 1,
+        accessToken: refreshedAccess,
+        refreshToken: 'refresh-A2',
+      ),
+    );
+
+    await controller.sync();
+    final credentials = container.read(authCredentialsStoreProvider).value!;
+    expect(credentials.uiAccessToken, refreshedAccess);
+    expect(credentials.uiRefreshToken, 'refresh-A2');
+
+    // Writing the same tokens again would notify every credentials listener,
+    // the server identity among them, whose change publishes and syncs again.
+    var emissions = 0;
+    final sub = container.listen(
+      authCredentialsStoreProvider,
+      (_, _) => emissions++,
+    );
+    addTearDown(sub.close);
+    await controller.sync();
+    await controller.sync();
+    expect(emissions, 0);
+    expect(store.readTokenRecord()!.accessToken, refreshedAccess);
+    expect(store.readTokenRecord()!.gen, published.gen + 1);
+  });
+
   test(
     'the detection key survives a launch and a switch to the LAN address',
     () async {
