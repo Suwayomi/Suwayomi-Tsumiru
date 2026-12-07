@@ -656,4 +656,17 @@ void main() {
     expect(notices.where((n) => n == 'background'), hasLength(1));
     expect(service.values, isEmpty);
   });
+
+  test('a resume checks only the worker chapters; a launch checks all',
+      () async {
+    final baseDir = container.read(offlinePathsProvider).baseDir;
+    // A leftover directory no row authorizes, outside any worker run.
+    final stray = Directory('$baseDir/1/9')..createSync(recursive: true);
+
+    await controller.replayOnResume();
+    expect(stray.existsSync(), isTrue, reason: 'not the worker chapter');
+
+    await controller.replayAtLaunch();
+    expect(stray.existsSync(), isFalse, reason: 'a launch checks every one');
+  });
 }
