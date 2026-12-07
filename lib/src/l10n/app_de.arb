@@ -2267,5 +2267,93 @@
                 "type": "String"
             }
         }
+    },
+    "pageGap": "Seitenabstand",
+    "@pageGap": {
+        "description": "Slider title for the gap between pages in Long strip with gaps"
+    },
+    "showAllCategoryTab": "Zeige 'Alle'-Reiter",
+    "@showAllCategoryTab": {
+        "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
+    },
+    "downloadingWithProgress": "Wird heruntergeladen ({percent}%)",
+    "@downloadingWithProgress": {
+        "description": "Update download button while APK bytes arrive",
+        "placeholders": {
+            "percent": {
+                "type": "int"
+            }
+        }
+    },
+    "einkMode": "E-Ink Modus",
+    "einkModeTurnOnTitle": "E-Ink Modus aktivieren?",
+    "einkModeTurnOnMessage": "Dies ändert dein Design, Seitenübergänge, Leser-Hintergrund und Seiten-Aufleuchten. Wenn du es deaktivierst, werden sie wiederhergestellt.",
+    "einkModeTurnOn": "Aktivieren",
+    "einkModeTurnOff": "Deaktivieren",
+    "einkModeOnTitle": "E-Ink Modus ist aktiv",
+    "einkModeOnMessage": "Tsumiru hat einen E-Ink Bildschirm gefunden und zu einem Schwarz-Weiß Aussehen ohne Animationen gewechselt. Du kannst das in Einstellungen > Aussehen ändern.",
+    "einkModeOnBooxNote": "Auf Boox, deaktiviere Einfrieren für Tsumiru in den App-Einstellungen, sodass Bibliotheksaktualisierungen im Hintergrund laufen können.",
+    "einkOfferTitle": "E-Ink Modus aktivieren?",
+    "einkOfferMessage": "Dieses Gerät sieht wie ein E-Ink Lesegerät aus. E-Ink Modus wechselt zu einem Schwarz-Weiß Aussehen ohne Animationen und ändert den Leser-Hintergrund und Seiten-Aufleuchten. Du kannst das später unter Einstellungen > Aussehen ändern.",
+    "einkOfferTurnOn": "Aktivieren",
+    "inAppUpdateFailed": "Konnte Aktualisierung nicht holen. Versuche es erneut, oder hole es dir von GitHub.",
+    "@inAppUpdateFailed": {
+        "description": "Error line in the app update dialog when the in-app APK download or install fails"
+    },
+    "missingTrackers": "Tracker, bei denen du nicht angemeldet bist",
+    "@missingTrackers": {
+        "description": "Group title to show the Missing Trackers when restoring Backup"
+    },
+    "showRating": "Bewertung anzeigen",
+    "@showRating": {
+        "description": "Appearance setting toggling the star rating selector on the series page"
+    },
+    "navigationBar": "Navigationsleiste",
+    "@navigationBar": {
+        "description": "Appearance settings section heading for navigation bar toggles"
+    },
+    "showUpdatesInNav": "Zeige Aktualisierungen in Navigationsleiste",
+    "@showUpdatesInNav": {
+        "description": "Appearance setting toggling the Updates tab in the navigation bar"
+    },
+    "showDownloadsInNav": "Zeige Downloads in Navigationsleiste",
+    "@showDownloadsInNav": {
+        "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+    },
+    "alwaysShowNavLabels": "Navigationsbeschriftungen immer anzeigen",
+    "@alwaysShowNavLabels": {
+        "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
+    },
+    "pageNumber": "Seite {current}",
+    "@pageNumber": {
+        "description": "Current page label when total page count is unknown",
+        "placeholders": {
+            "current": {
+                "type": "int",
+                "example": "1"
+            }
+        }
+    },
+    "goToPage": "Gehe zu Seite",
+    "@goToPage": {
+        "description": "Title of the dialog to jump to a specific page"
+    },
+    "go": "Los",
+    "@go": {
+        "description": "Confirm button label for jumping to a page"
+    },
+    "migrationDeleteOldDownloads": "Downloads des aktuellen Eintrags nach Migration löschen",
+    "migrationDeepSearch": "Erweiterter Suchmodus",
+    "migrationDeepSearchSubtitle": "Zerlegt den Titel in Schlüsselwörter für eine erweiterte Suche",
+    "verboseLogging": "Ausführliches Protokoll",
+    "accountUseInviteCode": "Einladungscode verwenden",
+    "accountSignOutConfirmationWeb": "Von diesem Konto abmelden?",
+    "webInterfaceSwitched": "Zeige nun {name}.",
+    "@webInterfaceSwitched": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
     }
 }
