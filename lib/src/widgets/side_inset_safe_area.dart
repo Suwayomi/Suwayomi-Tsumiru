@@ -32,6 +32,9 @@ class SideInsetStyle {
   int get hashCode => Object.hash(fill, drawUnder);
 }
 
+/// Narrowest side inset that can hold a [NavigationRail] with labels.
+const kSideColumnMinWidth = 72.0;
+
 /// Keeps compact layouts out of side insets.
 ///
 /// iPhone Duo's outer display is a compact portrait window with the status
@@ -42,6 +45,9 @@ class SideInsetStyle {
 /// windows, and medium and wider layouts already apply [SafeArea] in the
 /// navigation shell, so this only changes anything where a compact window has
 /// side insets.
+///
+/// When that inset is wide enough, it also hosts a [SideColumnPortal]'s child
+/// below the status bar.
 ///
 /// A screen can change the inset's colour or take the insets over with
 /// [SideInsetStyler].
@@ -58,6 +64,8 @@ class SideInsetSafeArea extends StatefulWidget {
 }
 
 class _SideInsetSafeAreaState extends State<SideInsetSafeArea> {
+  final _slot = SideColumnSlot._();
+
   // Insertion ordered: the most recently mounted screen wins, and a screen
   // that updates its style keeps its place.
   final _styles = <Object, SideInsetStyle>{};
@@ -76,6 +84,12 @@ class _SideInsetSafeAreaState extends State<SideInsetSafeArea> {
   }
 
   @override
+  void dispose() {
+    _slot.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final style = _current;
     final padding = MediaQuery.paddingOf(context);
@@ -84,22 +98,153 @@ class _SideInsetSafeAreaState extends State<SideInsetSafeArea> {
         !(style?.drawUnder ?? false);
     final left = apply ? padding.left : 0.0;
     final right = apply ? padding.right : 0.0;
+    final columnOnRight = right >= left;
+    final hasColumn = (columnOnRight ? right : left) >= kSideColumnMinWidth;
+
+    Widget column(double width, bool hostsSlot) => SizedBox(
+      width: width,
+      child: hostsSlot && hasColumn
+          ? ListenableBuilder(
+              listenable: _slot,
+              builder: (context, _) => Padding(
+                padding: EdgeInsets.only(
+                  top: padding.top,
+                  bottom: padding.bottom,
+                ),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  removeTop: true,
+                  removeRight: true,
+                  removeBottom: true,
+                  child: _slot.child ?? const SizedBox.shrink(),
+                ),
+              ),
+            )
+          : null,
+    );
+
     return _SideInsetScope(
       state: this,
       child: ColoredBox(
         // Fills the inset with the page colour, not the bare window.
         color: style?.fill ?? Theme.of(context).scaffoldBackgroundColor,
-        child: Padding(
-          padding: EdgeInsets.only(left: left, right: right),
-          child: MediaQuery.removePadding(
-            context: context,
-            removeLeft: apply,
-            removeRight: apply,
-            child: widget.child,
+        child: _SideColumnScope(
+          slot: hasColumn ? _slot : null,
+          child: Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              column(left, !columnOnRight),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: apply,
+                  removeRight: apply,
+                  child: widget.child,
+                ),
+              ),
+              column(right, columnOnRight),
+            ],
           ),
         ),
       ),
     );
+  }
+}
+
+/// What a [SideInsetSafeArea] shows in its side column.
+class SideColumnSlot extends ChangeNotifier {
+  SideColumnSlot._();
+
+  Object? _owner;
+  Widget? _child;
+  bool _disposed = false;
+
+  Widget? get child => _child;
+
+  /// The slot of the nearest [SideInsetSafeArea], or null when the window has
+  /// no side column wide enough to use.
+  static SideColumnSlot? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SideColumnScope>()?.slot;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _owner = null;
+    _child = null;
+    super.dispose();
+  }
+
+  void _set(Object owner, Widget? child) {
+    // Only the current owner can clear the slot; anyone can claim it.
+    if (_disposed || (child == null && _owner != owner)) return;
+    _owner = child == null ? null : owner;
+    if (identical(_child, child)) return;
+    _child = child;
+    notifyListeners();
+  }
+}
+
+class _SideColumnScope extends InheritedWidget {
+  const _SideColumnScope({required this.slot, required super.child});
+
+  final SideColumnSlot? slot;
+
+  @override
+  bool updateShouldNotify(_SideColumnScope oldWidget) => slot != oldWidget.slot;
+}
+
+/// Shows [child] in the side column while this widget's route is visible.
+///
+/// Builds nothing in place. A route covered by an opaque route (the reader,
+/// for example) has its tickers disabled, which takes [child] out again.
+/// While a visible route is behind another route, [child] is excluded from
+/// hit testing and semantics because the column sits outside the navigator.
+class SideColumnPortal extends StatefulWidget {
+  const SideColumnPortal({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SideColumnPortal> createState() => _SideColumnPortalState();
+}
+
+class _SideColumnPortalState extends State<SideColumnPortal> {
+  SideColumnSlot? _slot;
+
+  @override
+  Widget build(BuildContext context) {
+    final slot = SideColumnSlot.maybeOf(context);
+    final visible = TickerMode.valuesOf(context).enabled;
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (_slot != slot) _release();
+    _slot = slot;
+    if (slot != null) {
+      final child = switch ((visible, isCurrent)) {
+        (false, _) => null,
+        (true, false) => IgnorePointer(
+          child: ExcludeSemantics(child: widget.child),
+        ),
+        (true, true) => widget.child,
+      };
+      // A slot update rebuilds another part of the tree.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _slot == slot) slot._set(this, child);
+      });
+    }
+    return const SizedBox.shrink();
+  }
+
+  void _release() {
+    final slot = _slot;
+    if (slot == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => slot._set(this, null));
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
   }
 }
 
