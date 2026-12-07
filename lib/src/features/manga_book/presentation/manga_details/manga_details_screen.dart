@@ -228,9 +228,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
     latestManga.value = manga;
     final libraryChecked = useRef(false);
     void refreshLibraryAfterExit() {
-      if (libraryChecked.value || categoryId == null) return;
+      if (libraryChecked.value) return;
       libraryChecked.value = true;
-      final id = categoryId!;
+      final id = categoryId;
       final current = latestManga.value;
       // Every action re-fetches the series; mid-refetch, assume it changed.
       final fresh = current.isLoading ? null : current.value;
@@ -242,9 +242,17 @@ class MangaDetailsScreen extends HookConsumerWidget {
             .value
             ?.where((m) => m.id == mangaId)
             .firstOrNull;
-        if (!libraryEntryOutdated(listed, fresh)) return;
+        if (!shouldRefreshLibraryOnMangaExit(
+          categoryId: id,
+          listed: listed,
+          fresh: fresh,
+        )) {
+          return;
+        }
         providerContainer.invalidate(libraryMangaListProvider);
-        providerContainer.invalidate(categoryMangaListProvider(id));
+        if (id != null) {
+          providerContainer.invalidate(categoryMangaListProvider(id));
+        }
       });
     }
 
