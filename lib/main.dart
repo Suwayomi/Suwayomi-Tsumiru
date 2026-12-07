@@ -74,6 +74,7 @@ import 'src/utils/desktop/desktop_window.dart';
 import 'src/utils/extensions/custom_extensions.dart';
 import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/misc/toast/toast.dart';
+import 'src/utils/network/first_endpoint_selection.dart';
 import 'src/utils/network/graphql_errors.dart';
 import 'src/utils/platform/eink_device.dart';
 import 'src/utils/platform/is_flatpak.dart';
@@ -339,6 +340,11 @@ Future<void> _startApp() async {
       }
     }
   }
+
+  // A refresh due at launch fires before the resolver starts (it waits for
+  // the account session); announcing the selection keeps that refresh off a
+  // saved LAN address this network may not reach.
+  if (!hostedWeb) container.read(firstEndpointSelectionProvider).announce();
 
   // Start proactive auth refresh before any image request can use an expired token.
   try {
