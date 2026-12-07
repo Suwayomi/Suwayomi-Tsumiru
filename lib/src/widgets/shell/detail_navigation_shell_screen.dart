@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../desktop/desktop_page_frame.dart';
@@ -96,6 +97,10 @@ class DetailNavigationShellScreen extends ConsumerWidget {
             Expanded(
               key: const ValueKey('shellBody'),
               child: Row(
+                textDirection: navigationRowDirection(
+                  canPutNavigationOnRight() &&
+                      ref.watch(navigationOnRightProvider).ifNull(),
+                ),
                 children: [
                   BigScreenNavigationBar(
                     selectedIndex: selectedIndex,

@@ -305,7 +305,7 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Lock to portrait and navigation bar settings exist only on compact/phone layouts.
+      // Use a phone viewport to mount portrait lock and the compact navigation settings.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),

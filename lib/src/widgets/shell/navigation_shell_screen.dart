@@ -25,6 +25,7 @@ import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
 import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
+import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
 import '../../global_providers/global_providers.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -208,12 +209,16 @@ class NavigationShellScreen extends HookConsumerWidget {
               Expanded(
                 key: const ValueKey('shellBody'),
                 child: Row(
+                  textDirection: navigationRowDirection(
+                    canPutNavigationOnRight() &&
+                        ref.watch(navigationOnRightProvider).ifNull(),
+                  ),
                   children: [
                     BigScreenNavigationBar(
                       selectedIndex: child.currentIndex,
                       onDestinationSelected: switchTo,
                     ),
-                    // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
+                    // Root Scaffold for banners and snackbars: beside the rail, below the top bar.
                     Expanded(
                       child: Scaffold(
                         body: Column(

@@ -11,6 +11,7 @@ import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
+import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/theme/brand.dart';
@@ -109,12 +110,15 @@ class BigScreenNavigationBar extends ConsumerWidget {
       ),
     );
     if (!BrandColors.of(context).flat) return rail;
+    final railOnRight =
+        (canPutNavigationOnRight() &&
+            ref.watch(navigationOnRightProvider).ifNull()) ||
+        Directionality.of(context) == TextDirection.rtl;
+    final divider = BorderSide(color: Theme.of(context).colorScheme.outline);
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        border: Border(
-          right: BorderSide(color: Theme.of(context).colorScheme.outline),
-        ),
+        border: railOnRight ? Border(left: divider) : Border(right: divider),
       ),
       child: rail,
     );

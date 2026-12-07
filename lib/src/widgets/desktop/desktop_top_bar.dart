@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
 import '../../features/settings/presentation/settings/settings_pane_scope.dart';
 import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -698,6 +699,9 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     final visible = _isBarVisible();
     final theme = Theme.of(context);
     final linuxButtons = isLinuxRuntime && native;
+    final navigationOnRight =
+        canPutNavigationOnRight() &&
+        ref.watch(navigationOnRightProvider).ifNull();
     return ValueListenableBuilder<LinuxButtonLayout>(
       valueListenable: linuxButtonLayoutNotifier,
       builder: (context, layout, _) {
@@ -720,6 +724,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   child: DragToMoveArea(child: SizedBox.expand()),
                 ),
               Row(
+                textDirection: navigationRowDirection(navigationOnRight),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _BrandBlock(

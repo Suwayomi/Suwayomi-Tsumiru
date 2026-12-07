@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
+import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
 import '../../features/settings/presentation/incognito/incognito_mode.dart';
 import '../../routes/router_config.dart';
 import '../../utils/desktop/linux_button_layout.dart';
@@ -94,6 +95,11 @@ class DesktopSidebar extends ConsumerWidget {
     void collapse() => ref.read(sidebarExpandedProvider.notifier).update(false);
 
     final cs = context.colorScheme;
+    final railOnRight =
+        (canPutNavigationOnRight() &&
+            ref.watch(navigationOnRightProvider).ifNull()) ||
+        Directionality.of(context) == TextDirection.rtl;
+    final divider = BorderSide(color: cs.outlineVariant);
     final navFill = BrandColors.of(context).navSelectedFill;
     final selectedBg = navFill ?? cs.primary.withValues(alpha: 0.22);
     final hoverBg = cs.onSurface.withValues(alpha: 0.05);
@@ -297,7 +303,9 @@ class DesktopSidebar extends ConsumerWidget {
                 height: maxHeight,
                 child: Container(
                   decoration: BoxDecoration(
-                    border: Border(right: BorderSide(color: cs.outlineVariant)),
+                    border: railOnRight
+                        ? Border(left: divider)
+                        : Border(right: divider),
                   ),
                   padding: const EdgeInsets.all(8),
                   child: maxHeight == null
