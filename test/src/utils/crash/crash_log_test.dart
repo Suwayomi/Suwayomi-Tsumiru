@@ -20,9 +20,10 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final path = '${dir.path}/crash.log';
 
-      // ~10 KB lines: 500 of them go well past the 4 MB cap.
-      final padding = 'x' * 10000;
-      for (var i = 0; i < 500; i++) {
+      // ~100 KB lines: 50 of them go well past the 4 MB cap. Each write
+      // flushes to disk, so fewer, larger lines keep the test fast.
+      final padding = 'x' * 100000;
+      for (var i = 0; i < 50; i++) {
         writeCrashLog(path, 'line $i $padding\n');
       }
 
@@ -39,7 +40,7 @@ void main() {
       final content = File(path).readAsStringSync();
       expect(
         content,
-        contains('line 499 '),
+        contains('line 49 '),
         reason: 'the newest entry must survive the trim',
       );
       expect(
@@ -55,9 +56,11 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('crashlog-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final path = '${dir.path}/crash.log';
-      for (var i = 0; i < 1000; i++) {
-        writeCrashLog(path, 'line $i padding\n');
-      }
+      // One write: each one flushes to disk.
+      writeCrashLog(
+        path,
+        [for (var i = 0; i < 1000; i++) 'line $i padding\n'].join(),
+      );
 
       final tail = readCrashLog(path, maxBytes: 100)!;
 
