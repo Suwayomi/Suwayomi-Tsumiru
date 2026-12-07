@@ -83,4 +83,22 @@ void main() {
       );
     },
   );
+
+  test(
+    'markChaptersOrphaned leaves a chapter deleted from the device after the read',
+    () async {
+      await downloaded(1);
+      await downloaded(2);
+      // Read as downloaded by the sync, then deleted before the orphan write.
+      await db.setChapterDeviceState(2, OfflineDeviceState.none);
+
+      await db.markChaptersOrphaned([1, 2]);
+
+      expect(
+        (await db.chapterById(1))!.deviceState,
+        OfflineDeviceState.orphaned,
+      );
+      expect((await db.chapterById(2))!.deviceState, OfflineDeviceState.none);
+    },
+  );
 }
