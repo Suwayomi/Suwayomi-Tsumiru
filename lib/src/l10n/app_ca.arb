@@ -4648,5 +4648,10 @@
     "alwaysShowNavLabels": "Mostra sempre les etiquetes de navegació",
     "@alwaysShowNavLabels": {
         "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
-    }
+    },
+    "showAllCategoryTab": "Mostra la pestanya «Tot»",
+    "@showAllCategoryTab": {
+        "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
+    },
+    "verboseLogging": "Registre detallat"
 }
