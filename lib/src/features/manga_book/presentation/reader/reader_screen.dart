@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
+import '../../../../utils/desktop/desktop_fullscreen.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/emoticons.dart';
@@ -239,6 +240,25 @@ class ReaderScreen extends HookConsumerWidget {
         await updateRef.value(latestPage.value);
       }
     });
+
+    useEffect(() {
+      var registered = false;
+      var alive = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!alive) return;
+        registered = true;
+        desktopFullscreenEdgeToEdgeCount.value += 1;
+      });
+      return () {
+        alive = false;
+        if (!registered) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (desktopFullscreenEdgeToEdgeCount.value > 0) {
+            desktopFullscreenEdgeToEdgeCount.value -= 1;
+          }
+        });
+      };
+    }, const []);
 
     useEffect(() {
       final fullscreen =

@@ -1457,6 +1457,14 @@
   "leftHandedVerticalSeekbar": "Left-handed vertical seekbar",
   "readerBackgroundColor": "Background color",
   "readerFullscreen": "Fullscreen",
+  "enterFullscreen": "Enter fullscreen",
+  "@enterFullscreen": {
+    "description": "Tooltip for entering desktop fullscreen mode"
+  },
+  "exitFullscreen": "Exit fullscreen",
+  "@exitFullscreen": {
+    "description": "Tooltip for exiting desktop fullscreen mode"
+  },
   "showActionsOnLongTap": "Show actions on long tap",
   "showContentInCutoutArea": "Show content in cutout area",
   "showPageNumber": "Show page number",
@@ -3818,6 +3826,10 @@
   },
   "hotkeyOpenDownloads": "Open downloads",
   "@hotkeyOpenDownloads": {
+    "description": "Hotkey action"
+  },
+  "hotkeyToggleFullscreen": "Toggle fullscreen",
+  "@hotkeyToggleFullscreen": {
     "description": "Hotkey action"
   },
   "hotkeyOpenSearch": "Search",

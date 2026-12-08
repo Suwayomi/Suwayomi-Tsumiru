@@ -4,11 +4,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../constants/app_constants.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../utils/desktop/desktop_fullscreen.dart';
 import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/platform/platform_runtime.dart';
 import '../tsumiru_logo.dart';
@@ -55,6 +57,28 @@ class DesktopBrandTitle extends StatelessWidget {
   }
 }
 
+class DesktopExitFullscreenButton extends StatelessWidget {
+  const DesktopExitFullscreenButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = AppLocalizations.of(context)?.exitFullscreen;
+    final hasOverlay = Overlay.maybeOf(context) != null;
+    final button = IconButton(
+      tooltip: hasOverlay ? label : null,
+      icon: const Icon(FluentIcons.full_screen_minimize_24_regular, size: 18),
+      visualDensity: VisualDensity.compact,
+      onPressed: toggleDesktopFullscreen,
+    );
+    return Material(
+      type: MaterialType.transparency,
+      child: !hasOverlay && label != null
+          ? Semantics(label: label, child: button)
+          : button,
+    );
+  }
+}
+
 /// Native draggable strip: Windows/Linux get controls; macOS retains traffic lights.
 class DesktopTitleBar extends StatelessWidget {
   const DesktopTitleBar({super.key, this.hideBrand = false});
@@ -81,51 +105,72 @@ class DesktopTitleBar extends StatelessWidget {
           )
         : const Center(child: DesktopBrandTitle());
     final linuxButtons = isLinuxRuntime && native;
-    return ValueListenableBuilder<LinuxButtonLayout>(
-      valueListenable: linuxButtonLayoutNotifier,
-      builder: (context, layout, _) => Container(
-        height: kDesktopTitleBarHeight,
-        color: scheme.surface,
-        child: Stack(
-          children: [
-            if (native)
-              const Positioned.fill(
-                child: DragToMoveArea(child: SizedBox.expand()),
-              ),
-            // IgnorePointer lets the brand remain inside the drag region.
-            if (hideBrand) const SizedBox.shrink() else Positioned.fill(
-              left: linuxButtons
-                  ? linuxWindowButtonsWidth(layout.leading.length)
-                  : 0,
-              right: linuxButtons
-                  ? linuxWindowButtonsWidth(layout.trailing.length)
-                  : 0,
-              child: IgnorePointer(
-                child: brand,
-              ),
-            ),
-            if (linuxButtons && layout.leading.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: DesktopWindowButtons(
-                  brightness: theme.brightness,
-                  linuxButtons: layout.leading,
-                  leading: true,
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        linuxButtonLayoutNotifier,
+        desktopFullscreenNotifier,
+      ]),
+      builder: (context, _) {
+        final layout = linuxButtonLayoutNotifier.value;
+        final isFullScreen = desktopFullscreenNotifier.value;
+        final leadingExit =
+            isFullScreen &&
+            linuxButtons &&
+            layout.leading.isNotEmpty &&
+            layout.trailing.isEmpty;
+        return Container(
+          height: kDesktopTitleBarHeight,
+          color: scheme.surface,
+          child: Stack(
+            children: [
+              if (native && !isFullScreen)
+                const Positioned.fill(
+                  child: DragToMoveArea(child: SizedBox.expand()),
                 ),
-              ),
-            if (native &&
-                !isMacOSRuntime &&
-                (!linuxButtons || layout.trailing.isNotEmpty))
-              Align(
-                alignment: Alignment.centerRight,
-                child: DesktopWindowButtons(
-                  brightness: theme.brightness,
-                  linuxButtons: linuxButtons ? layout.trailing : null,
+              // IgnorePointer lets the brand remain inside the drag region.
+              if (hideBrand)
+                const SizedBox.shrink()
+              else
+                Positioned.fill(
+                  left: linuxButtons
+                      ? linuxWindowButtonsWidth(layout.leading.length)
+                      : 0,
+                  right: linuxButtons
+                      ? linuxWindowButtonsWidth(layout.trailing.length)
+                      : 0,
+                  child: IgnorePointer(child: brand),
                 ),
-              ),
-          ],
-        ),
-      ),
+              if (linuxButtons && layout.leading.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: isFullScreen
+                      ? (leadingExit
+                            ? const DesktopExitFullscreenButton()
+                            : const SizedBox.shrink())
+                      : DesktopWindowButtons(
+                          brightness: theme.brightness,
+                          linuxButtons: layout.leading,
+                          leading: true,
+                        ),
+                ),
+              if (native &&
+                  !isMacOSRuntime &&
+                  (isFullScreen
+                      ? !leadingExit
+                      : (!linuxButtons || layout.trailing.isNotEmpty)))
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: isFullScreen
+                      ? const DesktopExitFullscreenButton()
+                      : DesktopWindowButtons(
+                          brightness: theme.brightness,
+                          linuxButtons: linuxButtons ? layout.trailing : null,
+                        ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -150,25 +195,52 @@ class _DesktopWindowButtonsState extends State<DesktopWindowButtons>
     with WindowListener {
   bool _maximized = false;
 
+  void _syncMaximized() {
+    windowManager
+        .isMaximized()
+        .then((v) {
+          if (mounted) setState(() => _maximized = v);
+        })
+        .catchError((Object _) {});
+  }
+
+  void _onFullscreenChanged() {
+    if (!desktopFullscreenNotifier.value) _syncMaximized();
+  }
+
   @override
   void initState() {
     super.initState();
     windowManager.addListener(this);
-    windowManager.isMaximized().then((v) {
-      if (mounted) setState(() => _maximized = v);
-    });
+    desktopFullscreenNotifier.addListener(_onFullscreenChanged);
+    _syncMaximized();
   }
 
   @override
   void dispose() {
+    desktopFullscreenNotifier.removeListener(_onFullscreenChanged);
     windowManager.removeListener(this);
     super.dispose();
+  }
+
+  Future<void> _toggleMaximize() async {
+    final maximized = await windowManager.isMaximized().catchError(
+      (Object _) => _maximized,
+    );
+    if (maximized) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+    _syncMaximized();
   }
 
   @override
   void onWindowMaximize() => setState(() => _maximized = true);
   @override
   void onWindowUnmaximize() => setState(() => _maximized = false);
+  @override
+  void onWindowLeaveFullScreen() => _syncMaximized();
 
   Widget _linuxButton(BuildContext context, LinuxWindowButton button) {
     switch (button) {
@@ -180,9 +252,7 @@ class _DesktopWindowButtonsState extends State<DesktopWindowButtons>
       case LinuxWindowButton.maximize:
         return _AdwaitaButton(
           glyph: _maximized ? _WindowGlyph.restore : _WindowGlyph.maximize,
-          onPressed: () => _maximized
-              ? windowManager.unmaximize()
-              : windowManager.maximize(),
+          onPressed: _toggleMaximize,
         );
       case LinuxWindowButton.close:
         return _AdwaitaButton(
@@ -222,12 +292,12 @@ class _DesktopWindowButtonsState extends State<DesktopWindowButtons>
         if (_maximized)
           WindowCaptionButton.unmaximize(
             brightness: b,
-            onPressed: () => windowManager.unmaximize(),
+            onPressed: _toggleMaximize,
           )
         else
           WindowCaptionButton.maximize(
             brightness: b,
-            onPressed: () => windowManager.maximize(),
+            onPressed: _toggleMaximize,
           ),
         WindowCaptionButton.close(
           brightness: b,

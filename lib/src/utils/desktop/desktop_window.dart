@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../platform/platform_runtime.dart';
+import 'desktop_fullscreen.dart';
 import 'linux_button_layout.dart';
 import 'window_geometry.dart';
 import 'window_geometry_listener.dart';
@@ -69,6 +70,7 @@ Future<void> initDesktopWindow(SharedPreferences prefs) async {
       await windowManager.setSize(restoreSize);
     }
     await windowManager.setPreventClose(true);
+    await initDesktopFullscreen();
     attachWindowGeometryListener(prefs);
     // Wait for Flutter's first frame before showing the window to avoid a blank startup.
     WidgetsBinding.instance.addPostFrameCallback((_) async {

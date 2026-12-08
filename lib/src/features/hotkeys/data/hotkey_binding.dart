@@ -31,6 +31,12 @@ class OpenSearchIntent extends Intent {
   const OpenSearchIntent();
 }
 
+class ToggleFullscreenIntent extends Intent {
+  const ToggleFullscreenIntent();
+}
+
+enum HotkeyPlatform { all, desktop, nonMacDesktop, macOS }
+
 /// Sentinel for non-keyboard rows, excluded from the Shortcuts map.
 class _NoActivator extends ShortcutActivator {
   const _NoActivator();
@@ -50,14 +56,14 @@ class GlobalHotkey {
     required this.intent,
     required this.label,
     required this.displayKeys,
-    this.desktopOnly = false,
+    this.platform = HotkeyPlatform.all,
   });
 
   final ShortcutActivator activator;
   final Intent intent;
   final String Function(AppLocalizations) label;
   final List<String> displayKeys;
-  final bool desktopOnly;
+  final HotkeyPlatform platform;
 
   bool get hasKeyboardActivator => activator is! _NoActivator;
 }
@@ -66,6 +72,7 @@ String _backLabel(AppLocalizations l) => l.hotkeyGoBack;
 String _searchLabel(AppLocalizations l) => l.hotkeyOpenSearch;
 String _libraryLabel(AppLocalizations l) => l.hotkeyOpenLibrary;
 String _downloadsLabel(AppLocalizations l) => l.hotkeyOpenDownloads;
+String _fullscreenLabel(AppLocalizations l) => l.hotkeyToggleFullscreen;
 
 // Shared labels group bindings into one row; registry order determines page order.
 const List<GlobalHotkey> globalHotkeys = [
@@ -104,19 +111,39 @@ const List<GlobalHotkey> globalHotkeys = [
     intent: OpenLibraryIntent(),
     label: _libraryLabel,
     displayKeys: ['Ctrl', 'L'],
-    desktopOnly: true,
+    platform: HotkeyPlatform.desktop,
   ),
   GlobalHotkey(
     activator: SingleActivator(LogicalKeyboardKey.keyJ, control: true),
     intent: OpenDownloadsIntent(),
     label: _downloadsLabel,
     displayKeys: ['Ctrl', 'J'],
-    desktopOnly: true,
+    platform: HotkeyPlatform.desktop,
+  ),
+  GlobalHotkey(
+    activator: noActivator,
+    intent: ToggleFullscreenIntent(),
+    label: _fullscreenLabel,
+    displayKeys: ['F11'],
+    platform: HotkeyPlatform.nonMacDesktop,
+  ),
+  GlobalHotkey(
+    activator: noActivator,
+    intent: ToggleFullscreenIntent(),
+    label: _fullscreenLabel,
+    displayKeys: ['Ctrl', '⌘', 'F'],
+    platform: HotkeyPlatform.macOS,
   ),
 ];
 
-List<GlobalHotkey> activeGlobalHotkeys() =>
-    globalHotkeys.where((h) => !h.desktopOnly || isDesktopPlatform).toList();
+List<GlobalHotkey> activeGlobalHotkeys() => globalHotkeys.where((h) {
+  return switch (h.platform) {
+    HotkeyPlatform.all => true,
+    HotkeyPlatform.desktop => isDesktopPlatform,
+    HotkeyPlatform.nonMacDesktop => isDesktopPlatform && !isMacOSRuntime,
+    HotkeyPlatform.macOS => isDesktopPlatform && isMacOSRuntime,
+  };
+}).toList();
 
 class HotkeyDisplay {
   const HotkeyDisplay({required this.label, required this.displayKeys});
