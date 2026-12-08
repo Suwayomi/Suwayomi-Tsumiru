@@ -1301,6 +1301,14 @@
   "addToLibrary": "Add to library",
   "advanced": "Advanced",
   "animatePageTransitions": "Animate page transitions",
+  "loadAheadOnlyOverWifi": "Load ahead only on Wi-Fi",
+  "@loadAheadOnlyOverWifi": {
+    "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+  },
+  "loadAheadOnlyOverWifiSubtitle": "Saves mobile data by loading only the pages near the one you're reading",
+  "@loadAheadOnlyOverWifiSubtitle": {
+    "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+  },
   "appLanguage": "App language",
   "appTheme": "Theme mode",
   "appearance": "Appearance",

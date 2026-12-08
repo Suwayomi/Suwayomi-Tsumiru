@@ -103,6 +103,7 @@ enum DBKeys {
   gridMangaCoverMinWidth(null),
   readerOverlay(false),
   readerFeedbackToasts(true),
+  readerLoadAheadOnlyOverWifi(true),
   volumeTap(false),
   volumeTapInvert(false),
   keepScreenOn(false),

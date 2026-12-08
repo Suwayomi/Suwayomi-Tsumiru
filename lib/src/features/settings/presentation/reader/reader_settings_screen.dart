@@ -20,6 +20,7 @@ import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../manga_book/presentation/reader/controller/reader_load_ahead.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -314,6 +315,22 @@ class ReaderSettingsScreen extends ConsumerWidget {
                       id: 'feedbackToasts',
                       child: ReaderFeedbackToastsTile(),
                     ),
+                    if (supportsLoadAheadOnlyOverWifi())
+                      SettingsHighlightTarget(
+                        id: 'loadAheadOnlyOverWifi',
+                        child: _BoolTile(
+                          title: context.l10n.loadAheadOnlyOverWifi,
+                          subtitle: context.l10n.loadAheadOnlyOverWifiSubtitle,
+                          value: ref
+                              .watch(readerLoadAheadOnlyOverWifiProvider)
+                              .ifNull(true),
+                          onChanged: ref
+                              .read(
+                                readerLoadAheadOnlyOverWifiProvider.notifier,
+                              )
+                              .update,
+                        ),
+                      ),
                   ],
                 ),
 
@@ -746,10 +763,12 @@ class _BoolTile extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onChanged,
+    this.subtitle,
     this.indent = false,
   });
 
   final String title;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool indent;
@@ -762,6 +781,7 @@ class _BoolTile extends StatelessWidget {
           ? const EdgeInsetsDirectional.only(start: 32, end: 16)
           : null,
       title: Text(title),
+      subtitle: subtitle != null ? Text(subtitle!) : null,
       value: value,
       onChanged: onChanged,
     );
