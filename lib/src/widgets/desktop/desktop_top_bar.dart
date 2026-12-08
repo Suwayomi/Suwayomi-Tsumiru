@@ -9,6 +9,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../constants/enum.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/settings/settings_pane_scope.dart';
 import '../../utils/desktop/desktop_fullscreen.dart';
 import '../../utils/desktop/linux_button_layout.dart';
@@ -699,6 +701,8 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     final visible = _isBarVisible();
     final theme = Theme.of(context);
     final linuxButtons = isLinuxRuntime && native;
+    final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
+    final onRight = isNavigationOnRight(context, side);
     return ListenableBuilder(
       listenable: Listenable.merge([
         linuxButtonLayoutNotifier,
@@ -726,10 +730,12 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   child: DragToMoveArea(child: SizedBox.expand()),
                 ),
               Row(
+                textDirection: effectiveNavigationRowDirection(side),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _BrandBlock(
                     width: brandWidth,
+                    onRight: onRight,
                     brandInSidebar: brandInSidebar,
                     linuxLeading: linuxLeading,
                     isFullScreen: isFullScreen,
@@ -804,6 +810,7 @@ class _BrandBlock extends ConsumerWidget {
   const _BrandBlock({
     required this.width,
     required this.brandInSidebar,
+    required this.onRight,
     this.linuxLeading = const [],
     this.isFullScreen = false,
     this.showLeadingExit = false,
@@ -811,6 +818,7 @@ class _BrandBlock extends ConsumerWidget {
 
   final double width;
   final bool brandInSidebar;
+  final bool onRight;
   final List<LinuxWindowButton> linuxLeading;
   final bool isFullScreen;
   final bool showLeadingExit;
@@ -853,10 +861,13 @@ class _BrandBlock extends ConsumerWidget {
                         ),
                       )
               : showExpanded
-              ? DesktopBrandRow(onCollapse: toggle)
+              ? DesktopBrandRow(onCollapse: toggle, onRight: onRight)
               : Center(
                   child: sidebarCanExpand(context)
-                      ? DesktopBrandExpandButton(onExpand: toggle)
+                      ? DesktopBrandExpandButton(
+                          onExpand: toggle,
+                          onRight: onRight,
+                        )
                       : const SizedBox.shrink(),
                 ),
         );

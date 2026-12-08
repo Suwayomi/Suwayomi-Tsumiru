@@ -37,6 +37,7 @@ void main() {
       'totalChapters', 'lastRead', 'random', 'trackerScore', 'lastUpdate',
       'rating'
     ],
+    'NavigationSide': ['system', 'left', 'right'],
     'PageLayout': ['singlePage', 'doublePages', 'automatic'],
     'ReaderBackgroundColor': ['white', 'black', 'gray', 'automatic'],
     'ReaderMode': [
@@ -76,6 +77,7 @@ void main() {
         GlobalSearchSourceFilter.values.map((e) => e.name).toList(),
     'ImageScaleType': ImageScaleType.values.map((e) => e.name).toList(),
     'MangaSort': MangaSort.values.map((e) => e.name).toList(),
+    'NavigationSide': NavigationSide.values.map((e) => e.name).toList(),
     'PageLayout': PageLayout.values.map((e) => e.name).toList(),
     'ReaderBackgroundColor':
         ReaderBackgroundColor.values.map((e) => e.name).toList(),

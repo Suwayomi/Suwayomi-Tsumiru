@@ -4516,6 +4516,22 @@
   "@hideStatusBarLargePortraitSubtitle": {
     "description": "Subtitle for hideStatusBarLargePortrait"
   },
+  "navigationSide": "Navigation side",
+  "@navigationSide": {
+    "description": "Setting title for the side of the screen that holds navigation on tablets and unfolded phones"
+  },
+  "navigationSideDefault": "Default",
+  "@navigationSideDefault": {
+    "description": "Navigation side option that follows the app language direction"
+  },
+  "navigationSideLeft": "Left",
+  "@navigationSideLeft": {
+    "description": "Navigation side option that places navigation on the left edge"
+  },
+  "navigationSideRight": "Right",
+  "@navigationSideRight": {
+    "description": "Navigation side option that places navigation on the right edge"
+  },
   "recommendationsLoadFailed": "Couldn't load recommendations from {provider}. Try again later.",
   "@recommendationsLoadFailed": {
     "placeholders": {

@@ -7,6 +7,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../constants/enum.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
@@ -123,12 +124,13 @@ class BigScreenNavigationBar extends ConsumerWidget {
       ),
     );
     if (inSideColumn || !flat) return rail;
+    final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
+    final railOnRight = isNavigationOnRight(context, side);
+    final divider = BorderSide(color: Theme.of(context).colorScheme.outline);
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        border: Border(
-          right: BorderSide(color: Theme.of(context).colorScheme.outline),
-        ),
+        border: railOnRight ? Border(left: divider) : Border(right: divider),
       ),
       child: rail,
     );

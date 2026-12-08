@@ -35,6 +35,8 @@ class AppearanceScreen extends ConsumerWidget {
     final theme = ref.watch(appThemeKeyProvider);
     final einkMode = ref.watch(eInkModeProvider).ifNull();
     final showRecommendations = ref.watch(showRecommendationsProvider);
+    final usesDesktopShell = context.usesDesktopShell;
+    final showNavigationSide = canChooseNavigationSide();
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
     final scaffold = Scaffold(
@@ -116,22 +118,29 @@ class AppearanceScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
-                if (!context.usesDesktopShell) ...[
+                if (!usesDesktopShell || showNavigationSide) ...[
                   SettingsGroupHeading(label: context.l10n.navigationBar),
-                  const SettingsGroupCard(
+                  SettingsGroupCard(
                     children: [
-                      SettingsHighlightTarget(
-                        id: 'showNavUpdates',
-                        child: ShowNavUpdatesTile(),
-                      ),
-                      SettingsHighlightTarget(
-                        id: 'showNavDownloads',
-                        child: ShowNavDownloadsTile(),
-                      ),
-                      SettingsHighlightTarget(
-                        id: 'alwaysShowNavLabels',
-                        child: AlwaysShowNavLabelsTile(),
-                      ),
+                      if (!usesDesktopShell) ...[
+                        const SettingsHighlightTarget(
+                          id: 'showNavUpdates',
+                          child: ShowNavUpdatesTile(),
+                        ),
+                        const SettingsHighlightTarget(
+                          id: 'showNavDownloads',
+                          child: ShowNavDownloadsTile(),
+                        ),
+                        const SettingsHighlightTarget(
+                          id: 'alwaysShowNavLabels',
+                          child: AlwaysShowNavLabelsTile(),
+                        ),
+                      ],
+                      if (showNavigationSide)
+                        const SettingsHighlightTarget(
+                          id: 'navigationSide',
+                          child: NavigationSideTile(),
+                        ),
                     ],
                   ),
                 ],

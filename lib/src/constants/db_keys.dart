@@ -160,6 +160,7 @@ enum DBKeys {
   forcePortrait(false),
   // Hides the status bar on tablets and unfolded phones held upright.
   hideStatusBarLargePortrait(false),
+  navigationSide(NavigationSide.system),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),
   webUIVersion(null),

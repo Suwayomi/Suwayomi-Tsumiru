@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/app_sizes.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
+import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import 'package:tsumiru/src/features/history/data/graphql/__generated__/query.graphql.dart';
 import 'package:tsumiru/src/features/history/domain/history_item.dart';
@@ -30,6 +31,7 @@ import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/downloads_screen.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
+import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import 'package:tsumiru/src/features/settings/presentation/settings/settings_screen.dart';
 import 'package:tsumiru/src/features/settings/presentation/syncyomi/data/syncyomi_settings_provider.dart';
 import 'package:tsumiru/src/features/tracking/data/graphql/__generated__/query.graphql.dart';
@@ -114,6 +116,147 @@ class _FakeReadingHistory extends ReadingHistory {
 }
 
 void main() {
+  for (final (language, side, onRight) in [
+    ('en', NavigationSide.right, true),
+    ('ar', NavigationSide.left, false),
+  ]) {
+    for (final layout in [
+      DesktopPageLayout.standard,
+      DesktopPageLayout.fullBleed,
+    ]) {
+      testWidgets(
+        '${layout.name} frame and page padding follow ${side.name} in $language',
+        variant: const TargetPlatformVariant({TargetPlatform.android}),
+        (tester) async {
+          const width = 1100.0;
+          tester.view.physicalSize = const Size(width, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          SharedPreferences.setMockInitialValues({});
+          final prefs = await SharedPreferences.getInstance();
+          final container = ProviderContainer(
+            overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          );
+          addTearDown(container.dispose);
+          final fullBleed = layout == DesktopPageLayout.fullBleed;
+          const absoluteKey = ValueKey('absolute padding');
+          const directionalKey = ValueKey('directional padding');
+          const sliverKey = ValueKey('scrolling content');
+
+          const scrollView = CustomScrollView(
+            slivers: [
+              DesktopSliverGutterClearance(
+                sliver: SliverToBoxAdapter(
+                  child: SizedBox(key: sliverKey, height: 1200),
+                ),
+              ),
+            ],
+          );
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                locale: Locale(language),
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  ...GlobalMaterialLocalizations.delegates,
+                ],
+                supportedLocales: AppLocalizations.supportedLocales,
+                scrollBehavior: const AppScrollBehavior(),
+                home: Scaffold(
+                  body: DesktopPageFrame(
+                    child: DesktopPageLayoutScope(
+                      layout: layout,
+                      child: Builder(
+                        builder: (context) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: kDesktopPageInset,
+                              ).onDesktopPageLine(context),
+                              child: const SizedBox(
+                                key: absoluteKey,
+                                height: 24,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsetsDirectional.symmetric(
+                                horizontal: kDesktopPageInset,
+                              ).onDesktopPageLine(context),
+                              child: const SizedBox(
+                                key: directionalKey,
+                                height: 24,
+                              ),
+                            ),
+                            Expanded(
+                              child: fullBleed
+                                  ? const DesktopFullBleedScroll(
+                                      child: scrollView,
+                                    )
+                                  : scrollView,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          void expectLayout({required bool right}) {
+            for (final key in [absoluteKey, directionalKey]) {
+              final content = tester.getRect(find.byKey(key));
+              expect(content.left, kDesktopPageInset);
+              expect(width - content.right, kDesktopPageInset);
+              expect(
+                Directionality.of(tester.element(find.byKey(key))),
+                language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+              );
+            }
+            final contentElement = tester.element(find.byKey(absoluteKey));
+            final pageLine = fullBleed ? kDesktopPageInset : 0.0;
+            final flipped = (language == 'ar') != right;
+            expect(
+              desktopPageLineStart(contentElement, 13),
+              flipped ? 13 : pageLine,
+            );
+            expect(
+              desktopPageLineEnd(contentElement, 4),
+              flipped ? max(4.0, pageLine) : 4,
+            );
+            final scrollBounds = tester.getRect(find.byType(Scrollbar));
+            final sidebarInset = fullBleed ? 0 : kDesktopPageInset;
+            expect(scrollBounds.left, right ? 0 : sidebarInset);
+            expect(width - scrollBounds.right, right ? sidebarInset : 0);
+            final content = tester.getRect(find.byKey(sliverKey));
+            expect(
+              content.left - scrollBounds.left,
+              right ? kDesktopScrollbarGutter : 0,
+            );
+            expect(
+              scrollBounds.right - content.right,
+              right ? 0 : kDesktopScrollbarGutter,
+            );
+            expect(
+              tester
+                  .widget<Scrollbar>(find.byType(Scrollbar))
+                  .scrollbarOrientation,
+              right ? ScrollbarOrientation.left : ScrollbarOrientation.right,
+            );
+          }
+
+          expectLayout(right: !onRight);
+          container.read(navigationSideProvider.notifier).update(side);
+          await tester.pumpAndSettle();
+          expectLayout(right: onRight);
+        },
+      );
+    }
+  }
+
   testWidgets('desktop pages start on the shared page line', (tester) async {
     tester.view.physicalSize = const Size(1000, 700);
     tester.view.devicePixelRatio = 1;

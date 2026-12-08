@@ -13,6 +13,7 @@ import 'package:pub_semver/pub_semver.dart';
 import '../../constants/app_constants.dart';
 import '../../constants/app_distribution.dart';
 import '../../constants/db_keys.dart';
+import '../../constants/enum.dart';
 import '../../features/about/data/about_repository.dart';
 import '../../features/about/data/app_update.dart';
 import '../../features/about/data/hosted_web_update.dart';
@@ -25,6 +26,7 @@ import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
 import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../global_providers/global_providers.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -209,12 +211,15 @@ class NavigationShellScreen extends HookConsumerWidget {
               Expanded(
                 key: const ValueKey('shellBody'),
                 child: Row(
+                  textDirection: effectiveNavigationRowDirection(
+                    ref.watch(navigationSideProvider) ?? NavigationSide.system,
+                  ),
                   children: [
                     BigScreenNavigationBar(
                       selectedIndex: child.currentIndex,
                       onDestinationSelected: switchTo,
                     ),
-                    // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
+                    // Root Scaffold for banners and snackbars: beside the rail, below the top bar.
                     Expanded(
                       child: Scaffold(
                         body: Column(

@@ -471,6 +471,8 @@ enum UnreadBadgeMode {
   };
 }
 
+enum NavigationSide { system, left, right }
+
 enum BadgeSide { left, right }
 
 /// Persisted by id, never enum index; inserting badges preserves saved layouts.
