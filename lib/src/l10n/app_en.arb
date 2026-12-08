@@ -4475,13 +4475,21 @@
   "@lockToPortrait": {
     "description": "General setting: lock the app to portrait orientation"
   },
-  "navigationOnRight": "Navigation on the right",
-  "@navigationOnRight": {
-    "description": "General setting: show the navigation rail on the right edge instead of the left"
+  "navigationSide": "Navigation side",
+  "@navigationSide": {
+    "description": "Setting title for the side of the screen that holds navigation on tablets and unfolded phones"
   },
-  "navigationOnRightSubtitle": "On tablets and unfolded phones",
-  "@navigationOnRightSubtitle": {
-    "description": "Subtitle for navigationOnRight: where the navigation rail appears"
+  "navigationSideDefault": "Default",
+  "@navigationSideDefault": {
+    "description": "Navigation side option that follows the app language direction"
+  },
+  "navigationSideLeft": "Left",
+  "@navigationSideLeft": {
+    "description": "Navigation side option that places navigation on the left edge"
+  },
+  "navigationSideRight": "Right",
+  "@navigationSideRight": {
+    "description": "Navigation side option that places navigation on the right edge"
   },
   "recommendationsLoadFailed": "Couldn't load recommendations from {provider}. Try again later.",
   "@recommendationsLoadFailed": {

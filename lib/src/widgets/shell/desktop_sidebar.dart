@@ -12,10 +12,11 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../constants/enum.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
-import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/incognito/incognito_mode.dart';
 import '../../routes/router_config.dart';
 import '../../utils/desktop/linux_button_layout.dart';
@@ -95,10 +96,8 @@ class DesktopSidebar extends ConsumerWidget {
     void collapse() => ref.read(sidebarExpandedProvider.notifier).update(false);
 
     final cs = context.colorScheme;
-    final railOnRight =
-        (canPutNavigationOnRight() &&
-            ref.watch(navigationOnRightProvider).ifNull()) ||
-        Directionality.of(context) == TextDirection.rtl;
+    final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
+    final railOnRight = isNavigationOnRight(context, side);
     final divider = BorderSide(color: cs.outlineVariant);
     final navFill = BrandColors.of(context).navSelectedFill;
     final selectedBg = navFill ?? cs.primary.withValues(alpha: 0.22);
@@ -276,6 +275,7 @@ class DesktopSidebar extends ConsumerWidget {
                   if (showExpanded)
                     DesktopBrandRow(
                       onCollapse: collapse,
+                      onRight: railOnRight,
                       height: _rowHeight,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     )
@@ -284,7 +284,10 @@ class DesktopSidebar extends ConsumerWidget {
                       height: _rowHeight,
                       child: Center(
                         child: sidebarCanExpand(context)
-                            ? DesktopBrandExpandButton(onExpand: expand)
+                            ? DesktopBrandExpandButton(
+                                onExpand: expand,
+                                onRight: railOnRight,
+                              )
                             : const SizedBox.shrink(),
                       ),
                     ),

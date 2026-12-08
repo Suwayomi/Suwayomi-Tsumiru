@@ -9,7 +9,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../../features/settings/presentation/general/widgets/navigation_on_right_tile.dart';
+import '../../constants/enum.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/settings/settings_pane_scope.dart';
 import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -699,9 +700,8 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     final visible = _isBarVisible();
     final theme = Theme.of(context);
     final linuxButtons = isLinuxRuntime && native;
-    final navigationOnRight =
-        canPutNavigationOnRight() &&
-        ref.watch(navigationOnRightProvider).ifNull();
+    final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
+    final onRight = isNavigationOnRight(context, side);
     return ValueListenableBuilder<LinuxButtonLayout>(
       valueListenable: linuxButtonLayoutNotifier,
       builder: (context, layout, _) {
@@ -724,11 +724,12 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   child: DragToMoveArea(child: SizedBox.expand()),
                 ),
               Row(
-                textDirection: navigationRowDirection(navigationOnRight),
+                textDirection: effectiveNavigationRowDirection(side),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _BrandBlock(
                     width: brandWidth,
+                    onRight: onRight,
                     brandInSidebar: brandInSidebar,
                     linuxLeading: linuxLeading,
                   ),
@@ -791,11 +792,13 @@ class _BrandBlock extends ConsumerWidget {
   const _BrandBlock({
     required this.width,
     required this.brandInSidebar,
+    required this.onRight,
     this.linuxLeading = const [],
   });
 
   final double width;
   final bool brandInSidebar;
+  final bool onRight;
   final List<LinuxWindowButton> linuxLeading;
 
   @override
@@ -829,10 +832,13 @@ class _BrandBlock extends ConsumerWidget {
                         ),
                       )
               : showExpanded
-              ? DesktopBrandRow(onCollapse: toggle)
+              ? DesktopBrandRow(onCollapse: toggle, onRight: onRight)
               : Center(
                   child: sidebarCanExpand(context)
-                      ? DesktopBrandExpandButton(onExpand: toggle)
+                      ? DesktopBrandExpandButton(
+                          onExpand: toggle,
+                          onRight: onRight,
+                        )
                       : const SizedBox.shrink(),
                 ),
         );

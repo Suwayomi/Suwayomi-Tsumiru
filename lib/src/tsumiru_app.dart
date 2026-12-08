@@ -312,13 +312,24 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     if (context.windowSizeClass == WindowSizeClass.compact) {
       return super.buildScrollbar(context, child, details);
     }
+    final reservesGutter = desktopScrollReservesGutter(context);
+    final fullBleed =
+        context.getInheritedWidgetOfExactType<DesktopFullBleedScroll>() != null;
+    final direction = reservesGutter || fullBleed
+        ? desktopPageFrameDirection(context)
+        : null;
     return Scrollbar(
       controller: details.controller,
-      child: desktopScrollReservesGutter(context)
+      scrollbarOrientation: switch (direction) {
+        TextDirection.ltr => ScrollbarOrientation.right,
+        TextDirection.rtl => ScrollbarOrientation.left,
+        null => null,
+      },
+      child: reservesGutter
           ? Padding(
               padding: const EdgeInsetsDirectional.only(
                 end: kDesktopScrollbarGutter,
-              ),
+              ).resolve(direction),
               child: child,
             )
           : child,

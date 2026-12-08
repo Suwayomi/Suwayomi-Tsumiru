@@ -17,11 +17,13 @@ class DesktopBrandRow extends StatelessWidget {
   const DesktopBrandRow({
     super.key,
     required this.onCollapse,
+    this.onRight = false,
     this.height,
     this.padding = const EdgeInsets.only(left: 16, right: 4),
   });
 
   final VoidCallback onCollapse;
+  final bool onRight;
   final double? height;
   final EdgeInsetsGeometry padding;
 
@@ -42,7 +44,11 @@ class DesktopBrandRow extends StatelessWidget {
             child: Text(kAppName, style: brandNameStyle(context)),
           ),
           IconButton(
-            icon: const Icon(FluentIcons.panel_left_24_regular),
+            icon: Icon(
+              onRight
+                  ? FluentIcons.panel_right_24_regular
+                  : FluentIcons.panel_left_24_regular,
+            ),
             tooltip: context.l10n.collapseSidebar,
             onPressed: onCollapse,
           ),
@@ -53,13 +59,22 @@ class DesktopBrandRow extends StatelessWidget {
 }
 
 class DesktopBrandExpandButton extends StatelessWidget {
-  const DesktopBrandExpandButton({super.key, required this.onExpand});
+  const DesktopBrandExpandButton({
+    super.key,
+    required this.onExpand,
+    this.onRight = false,
+  });
 
   final VoidCallback onExpand;
+  final bool onRight;
 
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: const Icon(FluentIcons.panel_left_24_regular),
+    icon: Icon(
+      onRight
+          ? FluentIcons.panel_right_24_regular
+          : FluentIcons.panel_left_24_regular,
+    ),
     tooltip: context.l10n.expandSidebar,
     onPressed: onExpand,
   );

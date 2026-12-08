@@ -158,8 +158,7 @@ enum DBKeys {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
-  // Navigation rail on the right in medium and wider windows.
-  navigationOnRight(false),
+  navigationSide(NavigationSide.system),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),
   webUIVersion(null),

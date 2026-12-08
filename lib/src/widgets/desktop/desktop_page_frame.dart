@@ -7,9 +7,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/app_sizes.dart';
+import '../../constants/enum.dart';
+import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../utils/extensions/custom_extensions.dart';
 
 enum DesktopPageLayout {
@@ -32,7 +35,7 @@ const kDesktopListMaxWidth = 1040.0;
 
 const kDesktopSettingsMaxWidth = 720.0;
 
-class DesktopPageFrame extends StatelessWidget {
+class DesktopPageFrame extends ConsumerWidget {
   const DesktopPageFrame({
     super.key,
     this.wrapsNavigator = false,
@@ -44,22 +47,39 @@ class DesktopPageFrame extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _DesktopPageFrameScope(
-    routeSettings: wrapsNavigator ? ModalRoute.settingsOf(context) : null,
-    child: _DesktopPageFrameBox(child: child),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = context.usesDesktopShell;
+    final side = desktop && canChooseNavigationSide()
+        ? ref.watch(navigationSideProvider) ?? NavigationSide.system
+        : NavigationSide.system;
+    final frameDirection =
+        effectiveNavigationRowDirection(side) ?? Directionality.of(context);
+    return _DesktopPageFrameScope(
+      routeSettings: wrapsNavigator ? ModalRoute.settingsOf(context) : null,
+      frameDirection: frameDirection,
+      child: _DesktopPageFrameBox(
+        desktop: desktop,
+        textDirection: frameDirection,
+        child: child,
+      ),
+    );
+  }
 }
 
 class _DesktopPageFrameScope extends InheritedWidget {
   const _DesktopPageFrameScope({
     required this.routeSettings,
+    required this.frameDirection,
     required super.child,
   });
 
   final RouteSettings? routeSettings;
+  final TextDirection frameDirection;
 
   @override
-  bool updateShouldNotify(_DesktopPageFrameScope oldWidget) => false;
+  bool updateShouldNotify(_DesktopPageFrameScope oldWidget) =>
+      oldWidget.frameDirection != frameDirection ||
+      oldWidget.routeSettings != routeSettings;
 }
 
 /// False in overlays, dialogs, sheets and menus opened over a page.
@@ -71,6 +91,14 @@ bool isOnDesktopPage(BuildContext context) {
   return settings == null ||
       !identical(ModalRoute.settingsOf(context), settings);
 }
+
+/// The frame's start edge is next to the sidebar. Page content keeps its locale direction.
+TextDirection? desktopPageFrameDirection(BuildContext context) =>
+    isOnDesktopPage(context)
+    ? context
+          .dependOnInheritedWidgetOfExactType<_DesktopPageFrameScope>()!
+          .frameDirection
+    : null;
 
 bool desktopScrollReservesGutter(BuildContext context) {
   if (!isOnDesktopPage(context) ||
@@ -111,20 +139,27 @@ class DesktopFullBleedScroll extends InheritedWidget {
 }
 
 class _DesktopPageFrameBox extends SingleChildRenderObjectWidget {
-  const _DesktopPageFrameBox({required super.child});
+  const _DesktopPageFrameBox({
+    required this.desktop,
+    required this.textDirection,
+    required super.child,
+  });
+
+  final bool desktop;
+  final TextDirection textDirection;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderDesktopPageFrame(
-        desktop: context.usesDesktopShell,
-        textDirection: Directionality.of(context),
-      );
+      _RenderDesktopPageFrame(desktop: desktop, textDirection: textDirection);
 
   @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _RenderDesktopPageFrame)
-      ..desktop = context.usesDesktopShell
-      ..textDirection = Directionality.of(context);
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDesktopPageFrame renderObject,
+  ) {
+    renderObject
+      ..desktop = desktop
+      ..textDirection = textDirection;
   }
 }
 
@@ -207,14 +242,26 @@ double _endClearance(BuildContext context, double end) =>
     ? end
     : math.max(end, kDesktopScrollbarGutter);
 
-double desktopPageLineStart(BuildContext context, double inset) =>
-    isOnDesktopPage(context) ? _pageLine(context) : inset;
+double desktopPageLineStart(BuildContext context, double inset) {
+  final direction = desktopPageFrameDirection(context);
+  if (direction == null) return inset;
+  return direction == Directionality.of(context) ? _pageLine(context) : inset;
+}
+
+double desktopPageLineEnd(BuildContext context, double inset) {
+  final direction = desktopPageFrameDirection(context);
+  if (direction == null || direction == Directionality.of(context)) {
+    return inset;
+  }
+  return math.max(inset, _pageLine(context));
+}
 
 extension DesktopPageLine on EdgeInsets {
   EdgeInsets onDesktopPageLine(BuildContext context, {bool top = false}) {
-    if (!isOnDesktopPage(context)) return this;
+    final direction = desktopPageFrameDirection(context);
+    if (direction == null) return this;
     final line = _pageLine(context);
-    final ltr = Directionality.of(context) == TextDirection.ltr;
+    final ltr = direction == TextDirection.ltr;
     return EdgeInsets.fromLTRB(
       ltr ? line : _endClearance(context, left),
       top ? line : this.top,
@@ -225,18 +272,19 @@ extension DesktopPageLine on EdgeInsets {
 }
 
 extension DesktopPageLineDirectional on EdgeInsetsDirectional {
-  EdgeInsetsDirectional onDesktopPageLine(
+  EdgeInsetsGeometry onDesktopPageLine(
     BuildContext context, {
     bool top = false,
   }) {
-    if (!isOnDesktopPage(context)) return this;
+    final direction = desktopPageFrameDirection(context);
+    if (direction == null) return this;
     final line = _pageLine(context);
     return EdgeInsetsDirectional.fromSTEB(
       line,
       top ? line : this.top,
       _endClearance(context, end),
       bottom,
-    );
+    ).resolve(direction);
   }
 }
 
@@ -246,12 +294,16 @@ class DesktopSliverGutterClearance extends StatelessWidget {
   final Widget sliver;
 
   @override
-  Widget build(BuildContext context) => isOnDesktopPage(context)
-      ? SliverPadding(
-          padding: EdgeInsetsDirectional.only(end: _endClearance(context, 0)),
-          sliver: sliver,
-        )
-      : sliver;
+  Widget build(BuildContext context) {
+    final direction = desktopPageFrameDirection(context);
+    if (direction == null) return sliver;
+    return SliverPadding(
+      padding: EdgeInsetsDirectional.only(
+        end: _endClearance(context, 0),
+      ).resolve(direction),
+      sliver: sliver,
+    );
+  }
 }
 
 /// Leading spacer that the frame's top inset replaces on desktop pages.
@@ -315,15 +367,16 @@ abstract class _DesktopBleed extends SingleChildRenderObjectWidget {
   final double end;
 }
 
-EdgeInsets _resolveDesktopBleed(BuildContext context, _DesktopBleed bleed) =>
-    isOnDesktopPage(context)
-    ? EdgeInsetsDirectional.fromSTEB(
-        bleed.start,
-        bleed.top,
-        bleed.end,
-        0,
-      ).resolve(Directionality.of(context))
-    : EdgeInsets.zero;
+EdgeInsets _resolveDesktopBleed(BuildContext context, _DesktopBleed bleed) {
+  final direction = desktopPageFrameDirection(context);
+  if (direction == null) return EdgeInsets.zero;
+  return EdgeInsetsDirectional.fromSTEB(
+    bleed.start,
+    bleed.top,
+    bleed.end,
+    0,
+  ).resolve(direction);
+}
 
 /// Lets a sliver's transparent outer inset sit outside the page line on desktop.
 class DesktopSliverBleed extends _DesktopBleed {

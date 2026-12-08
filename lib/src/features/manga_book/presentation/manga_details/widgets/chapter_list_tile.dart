@@ -364,7 +364,9 @@ class ChapterListTile extends HookConsumerWidget {
               }),
               child: Container(
                 height: 46,
-                padding: const EdgeInsets.only(right: 4),
+                padding: EdgeInsetsDirectional.only(
+                  end: desktopPageLineEnd(context, 4),
+                ),
                 child: Stack(
                   children: [
                     IconButtonTheme(

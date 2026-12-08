@@ -4,14 +4,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../constants/db_keys.dart';
+import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 
 part 'navigation_bar_settings.g.dart';
 
@@ -35,6 +39,33 @@ class AlwaysShowNavLabels extends _$AlwaysShowNavLabels
   @override
   bool? build() => initialize(DBKeys.alwaysShowNavLabels);
 }
+
+@Riverpod(name: 'navigationSideProvider')
+class NavigationSidePreference extends _$NavigationSidePreference
+    with SharedPreferenceEnumClientMixin<NavigationSide> {
+  @override
+  NavigationSide? build() =>
+      initialize(DBKeys.navigationSide, enumList: NavigationSide.values);
+}
+
+bool canChooseNavigationSide() =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+/// Changes the shell row's layout while preserving its children and their locale direction.
+TextDirection? navigationRowDirection(NavigationSide side) => switch (side) {
+  NavigationSide.system => null,
+  NavigationSide.left => TextDirection.ltr,
+  NavigationSide.right => TextDirection.rtl,
+};
+
+TextDirection? effectiveNavigationRowDirection(NavigationSide side) =>
+    canChooseNavigationSide() ? navigationRowDirection(side) : null;
+
+bool isNavigationOnRight(BuildContext context, NavigationSide side) =>
+    (effectiveNavigationRowDirection(side) ?? Directionality.of(context)) ==
+    TextDirection.rtl;
 
 class ShowNavUpdatesTile extends ConsumerWidget {
   const ShowNavUpdatesTile({super.key});
@@ -74,6 +105,39 @@ class AlwaysShowNavLabelsTile extends ConsumerWidget {
       title: Text(context.l10n.alwaysShowNavLabels),
       onChanged: ref.read(alwaysShowNavLabelsProvider.notifier).update,
       value: ref.watch(alwaysShowNavLabelsProvider).ifNull(true),
+    );
+  }
+}
+
+class NavigationSideTile extends ConsumerWidget {
+  const NavigationSideTile({super.key});
+
+  String _label(BuildContext context, NavigationSide side) => switch (side) {
+    NavigationSide.system => context.l10n.navigationSideDefault,
+    NavigationSide.left => context.l10n.navigationSideLeft,
+    NavigationSide.right => context.l10n.navigationSideRight,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
+    return ListTile(
+      title: Text(context.l10n.navigationSide),
+      subtitle: Text(_label(context, side)),
+      onTap: () => showDialog(
+        context: context,
+        animationStyle: context.motionStyle,
+        builder: (context) => RadioListPopup<NavigationSide>(
+          title: context.l10n.navigationSide,
+          optionList: NavigationSide.values,
+          value: side,
+          getOptionTitle: (side) => _label(context, side),
+          onChange: (side) {
+            ref.read(navigationSideProvider.notifier).update(side);
+            Navigator.pop(context);
+          },
+        ),
+      ),
     );
   }
 }

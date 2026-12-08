@@ -538,7 +538,9 @@ void main() {
       debugMacOSOverride = null;
     });
 
-    // Native desktop: one bar above the sidebar, window chrome, drag area.
+    // Non-macOS desktop: one bar above the sidebar, window chrome, drag area.
+    debugDesktopPlatformOverride = true;
+    debugMacOSOverride = false;
     SharedPreferences.setMockInitialValues(const {});
     var prefs = await SharedPreferences.getInstance();
     await _pumpFrame(tester, prefs);
