@@ -154,7 +154,7 @@ void _sideColumnTests() {
         final left = columnOnRight ? 466.0 - 72 : 0.0;
         expect(
           tester.getRect(portaled),
-          Rect.fromLTRB(left, 24, left + 72, 678 - 34),
+          Rect.fromLTRB(left, kSideColumnStatusExtent, left + 72, 678 - 34),
         );
         final context = tester.element(portaled);
         expect(Directionality.of(context), TextDirection.rtl);
@@ -162,6 +162,23 @@ void _sideColumnTests() {
       },
     );
   }
+
+  testWidgets('column honours a top inset larger than the status extent', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      size: _outerPortrait,
+      padding: const EdgeInsets.only(top: 192, right: 84, bottom: 34),
+      child: const SideColumnPortal(child: SizedBox.expand(key: _portalChild)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(find.byKey(_portalChild)),
+      const Rect.fromLTRB(382, 192, 466, 644),
+    );
+  });
 
   testWidgets('insets narrower than 72 pt do not provide a slot', (
     tester,

@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -40,6 +41,7 @@ const kSideColumnMinWidth = 72.0;
 /// iOS reports the cover screen's entire column as a side inset, so the
 /// status backing's extent is specified here from the iPhone Duo layout.
 const kSideColumnStatusExtent = 160.0;
+
 /// Keeps compact layouts out of side insets.
 ///
 /// iPhone Duo's outer display is a compact portrait window with the status
@@ -113,7 +115,7 @@ class _SideInsetSafeAreaState extends State<SideInsetSafeArea> {
               listenable: _slot,
               builder: (context, _) => Padding(
                 padding: EdgeInsets.only(
-                  top: padding.top,
+                  top: math.max(padding.top, kSideColumnStatusExtent),
                   bottom: padding.bottom,
                 ),
                 child: MediaQuery.removePadding(

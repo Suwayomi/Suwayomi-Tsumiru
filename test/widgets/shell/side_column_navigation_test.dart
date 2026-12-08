@@ -245,6 +245,39 @@ void main() {
     expect(selectedBranches, [3, 5]);
   });
 
+  testWidgets('all compact tabs fit below the status area at 2x text size', (
+    tester,
+  ) async {
+    final prefs = await _setUp(tester);
+    await prefs.setBool(DBKeys.showNavUpdates.name, true);
+    await prefs.setBool(DBKeys.showNavDownloads.name, true);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    _setRightInset(tester, 84);
+    await _pumpShell(tester, prefs);
+
+    final rail = find.byType(NavigationRail);
+    final rect = tester.getRect(rail);
+    expect(rect, const Rect.fromLTRB(382, 160, 466, 644));
+    expect(MediaQuery.textScalerOf(tester.element(rail)).scale(10), 20);
+    expect(
+      tester.widget<NavigationRail>(rail).labelType,
+      NavigationRailLabelType.all,
+    );
+    final labels = find.descendant(of: rail, matching: find.byType(Text));
+    expect(labels, findsNWidgets(5));
+    expect(labels.hitTestable(), findsNWidgets(5));
+    final scrollable = find.descendant(
+      of: find.byType(BigScreenNavigationBar),
+      matching: find.byType(Scrollable),
+    );
+    expect(
+      tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+      0,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('E-ink keeps selected labels and omits the side-column border', (
     tester,
   ) async {
@@ -362,7 +395,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bottom, findsNothing);
     expect(tester.widget<BigScreenNavigationBar>(side).inSideColumn, isTrue);
-    expect(tester.getRect(rail), const Rect.fromLTRB(394, 24, 466, 644));
+    expect(tester.getRect(rail), const Rect.fromLTRB(394, 160, 466, 644));
     expect(tester.widget<NavigationRail>(rail).selectedIndex, 1);
 
     await tester.tap(find.text('More'));
