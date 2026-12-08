@@ -143,6 +143,7 @@ void main() {
           );
           for (final type in [
             ShowNavUpdatesTile,
+            ShowNavHistoryTile,
             ShowNavDownloadsTile,
             AlwaysShowNavLabelsTile,
           ]) {
@@ -160,6 +161,8 @@ void main() {
             visible ? ['navigationSide'] : isEmpty,
           );
           if (!visible) return;
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
 
           expect(searchResults.single.breadcrumb(l10n), l10n.appearance);
           final listTile = find.descendant(

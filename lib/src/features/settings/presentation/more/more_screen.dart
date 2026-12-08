@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/enum.dart';
+import '../../../../constants/navigation_bar_data.dart';
 import '../../../../constants/urls.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../routes/router_config.dart';
@@ -45,7 +46,13 @@ class MoreScreen extends ConsumerWidget {
     final hasStoredCredentials = ref.watch(hasStoredCredentialsProvider);
     final incognito = ref.watch(incognitoModeProvider);
     final showNavUpdates = ref.watch(showNavUpdatesProvider).ifNull(true);
+    final showNavHistory = ref.watch(showNavHistoryProvider).ifNull();
     final showNavDownloads = ref.watch(showNavDownloadsProvider).ifNull(true);
+    final historyInCompactNav = NavigationBarData.isHistoryInCompactNav(
+      showUpdates: showNavUpdates,
+      showHistory: showNavHistory,
+      showDownloads: showNavDownloads,
+    );
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -181,12 +188,15 @@ class MoreScreen extends ConsumerWidget {
                         ),
                         onTap: () => const MoreUpdatesRoute().push(context),
                       ),
-                    SettingsGroupRow(
-                      icon: FluentIcons.history_24_regular,
-                      title: context.l10n.history,
-                      trailing: const Icon(FluentIcons.chevron_right_24_regular),
-                      onTap: () => const HistoryRoute().push(context),
-                    ),
+                    if (context.usesDesktopShell || !historyInCompactNav)
+                      SettingsGroupRow(
+                        icon: FluentIcons.history_24_regular,
+                        title: context.l10n.history,
+                        trailing: const Icon(
+                          FluentIcons.chevron_right_24_regular,
+                        ),
+                        onTap: () => const HistoryRoute().push(context),
+                      ),
                     if (!context.usesDesktopShell && !showNavDownloads)
                       SettingsGroupRow(
                         icon: FluentIcons.arrow_download_24_regular,
