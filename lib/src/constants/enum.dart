@@ -473,6 +473,16 @@ enum UnreadBadgeMode {
 
 enum NavigationSide { system, left, right }
 
+enum StartScreen {
+  library,
+  updates,
+  history,
+  browse,
+  downloads;
+
+  int get branchIndex => index;
+}
+
 enum BadgeSide { left, right }
 
 /// Persisted by id, never enum index; inserting badges preserves saved layouts.

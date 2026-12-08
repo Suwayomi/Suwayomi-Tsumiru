@@ -68,12 +68,14 @@ class BigScreenNavigationBar extends ConsumerWidget {
     final extensionUpdates =
         ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
     final showUpdates = ref.watch(showNavUpdatesProvider).ifNull(true);
+    final showHistory = ref.watch(showNavHistoryProvider).ifNull();
     final showDownloads = ref.watch(showNavDownloadsProvider).ifNull(true);
     final alwaysShowLabels =
         ref.watch(alwaysShowNavLabelsProvider).ifNull(true);
     final navList = NavigationBarData.visibleNavList(
       context,
       showUpdates: showUpdates,
+      showHistory: showHistory,
       showDownloads: showDownloads,
     );
     final matched = navList.indexWhere((d) => d.branchIndex == selectedIndex);

@@ -54,6 +54,7 @@ import '../features/settings/presentation/browse/browse_settings_screen.dart';
 import '../features/settings/presentation/connection/connection_screen.dart';
 import '../features/settings/presentation/downloads/downloads_settings_screen.dart';
 import '../features/settings/presentation/general/general_screen.dart';
+import '../features/settings/presentation/general/widgets/start_screen_tile.dart';
 import '../features/settings/presentation/library/library_settings_screen.dart';
 import '../features/settings/presentation/more/more_screen.dart';
 import '../features/settings/presentation/notifications/notifications_settings_screen.dart';
@@ -178,8 +179,18 @@ void routeAfterIdentityChange(String location) {
   _pendingRouteAfterIdentityChange = location;
 }
 
+String startScreenLocation(StartScreen screen) => switch (screen) {
+  StartScreen.library => const LibraryRoute(categoryId: 0).location,
+  StartScreen.updates => const UpdatesRoute().location,
+  StartScreen.history => const HistoryTabRoute().location,
+  StartScreen.browse => const BrowseSourceRoute().location,
+  StartScreen.downloads => const DownloadsRoute().location,
+};
+
 @riverpod
 GoRouter routerConfig(Ref ref) {
+  String configuredStartLocation() =>
+      startScreenLocation(ref.read(startScreenProvider) ?? StartScreen.library);
   final shellState = ref.read(navigationShellStateProvider);
   ref.onDispose(() => shellState.shell = null);
   final hostedLoginRefresh = ValueNotifier<bool>(
@@ -201,7 +212,7 @@ GoRouter routerConfig(Ref ref) {
     ],
     refreshListenable: hostedLoginRefresh,
     debugLogDiagnostics: true,
-    initialLocation: const LibraryRoute(categoryId: 0).location,
+    initialLocation: configuredStartLocation(),
     navigatorKey: rootNavigatorKey,
     redirect: (context, state) {
       final complete =
@@ -211,7 +222,7 @@ GoRouter routerConfig(Ref ref) {
           state.matchedLocation == const OnboardingRoute().location;
       if (!complete && !atOnboarding) return const OnboardingRoute().location;
       if (complete && atOnboarding) {
-        return const LibraryRoute(categoryId: 0).location;
+        return configuredStartLocation();
       }
       final needsHostedLogin = ref.read(hostedUiLoginRequiredProvider);
       final atLogin = state.matchedLocation == Routes.login;
@@ -231,13 +242,13 @@ GoRouter routerConfig(Ref ref) {
         }
       }
       if (atLogin) {
-        return const LibraryRoute(categoryId: 0).location;
+        return configuredStartLocation();
       }
       // Redirect /more only when the desktop sidebar shows its Settings foot.
       if (state.matchedLocation == const MoreRoute().location &&
           context.usesDesktopShell &&
           context.windowSizeClass >= WindowSizeClass.expanded) {
-        return const LibraryRoute(categoryId: 0).location;
+        return configuredStartLocation();
       }
       return null;
     },

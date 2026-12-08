@@ -27,6 +27,13 @@ class ShowNavUpdates extends _$ShowNavUpdates
 }
 
 @riverpod
+class ShowNavHistory extends _$ShowNavHistory
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.showNavHistory);
+}
+
+@riverpod
 class ShowNavDownloads extends _$ShowNavDownloads
     with SharedPreferenceClientMixin<bool> {
   @override
@@ -67,16 +74,62 @@ bool isNavigationOnRight(BuildContext context, NavigationSide side) =>
     (effectiveNavigationRowDirection(side) ?? Directionality.of(context)) ==
     TextDirection.rtl;
 
+const _maxOptionalPhoneNavTabs = 2;
+
+int _enabledOptionalNavTabCount(WidgetRef ref) {
+  final updates = ref.watch(showNavUpdatesProvider).ifNull(true) ? 1 : 0;
+  final history = ref.watch(showNavHistoryProvider).ifNull() ? 1 : 0;
+  final downloads = ref.watch(showNavDownloadsProvider).ifNull(true) ? 1 : 0;
+  return updates + history + downloads;
+}
+
+class _NavBarTabToggleTile extends ConsumerWidget {
+  const _NavBarTabToggleTile({
+    required this.title,
+    required this.value,
+    required this.onUpdate,
+  });
+
+  final String title;
+  final bool value;
+  final ValueChanged<bool> onUpdate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeCount = _enabledOptionalNavTabCount(ref);
+    final blocked = !value && activeCount >= _maxOptionalPhoneNavTabs;
+    return CompactSwitchListTile(
+      controlAffinity: ListTileControlAffinity.trailing,
+      title: Text(title),
+      subtitle: blocked ? Text(context.l10n.navBarMaxTabsHint) : null,
+      onChanged: blocked ? null : onUpdate,
+      value: value,
+    );
+  }
+}
+
 class ShowNavUpdatesTile extends ConsumerWidget {
   const ShowNavUpdatesTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return CompactSwitchListTile(
-      controlAffinity: ListTileControlAffinity.trailing,
-      title: Text(context.l10n.showUpdatesInNav),
-      onChanged: ref.read(showNavUpdatesProvider.notifier).update,
+    return _NavBarTabToggleTile(
+      title: context.l10n.showUpdatesInNav,
       value: ref.watch(showNavUpdatesProvider).ifNull(true),
+      onUpdate: ref.read(showNavUpdatesProvider.notifier).update,
+    );
+  }
+}
+
+class ShowNavHistoryTile extends ConsumerWidget {
+  const ShowNavHistoryTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _NavBarTabToggleTile(
+      title: context.l10n.showHistoryInNav,
+      value: ref.watch(showNavHistoryProvider).ifNull(),
+      onUpdate: ref.read(showNavHistoryProvider.notifier).update,
     );
   }
 }
@@ -86,11 +139,10 @@ class ShowNavDownloadsTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return CompactSwitchListTile(
-      controlAffinity: ListTileControlAffinity.trailing,
-      title: Text(context.l10n.showDownloadsInNav),
-      onChanged: ref.read(showNavDownloadsProvider.notifier).update,
+    return _NavBarTabToggleTile(
+      title: context.l10n.showDownloadsInNav,
       value: ref.watch(showNavDownloadsProvider).ifNull(true),
+      onUpdate: ref.read(showNavDownloadsProvider.notifier).update,
     );
   }
 }

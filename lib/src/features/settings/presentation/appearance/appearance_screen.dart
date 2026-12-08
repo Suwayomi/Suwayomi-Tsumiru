@@ -128,6 +128,10 @@ class AppearanceScreen extends ConsumerWidget {
                           child: ShowNavUpdatesTile(),
                         ),
                         const SettingsHighlightTarget(
+                          id: 'showNavHistory',
+                          child: ShowNavHistoryTile(),
+                        ),
+                        const SettingsHighlightTarget(
                           id: 'showNavDownloads',
                           child: ShowNavDownloadsTile(),
                         ),

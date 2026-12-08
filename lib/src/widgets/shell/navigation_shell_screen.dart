@@ -27,6 +27,7 @@ import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
 import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
+import '../../features/settings/presentation/general/widgets/start_screen_tile.dart';
 import '../../global_providers/global_providers.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -177,8 +178,9 @@ class NavigationShellScreen extends HookConsumerWidget {
       return null;
     }, const []);
 
-    // goBranch builds no back stack; Back from a non-home root must select Library.
-    const homeBranch = 0;
+    // goBranch builds no back stack; Back from a non-home root must select the start screen.
+    final homeBranch =
+        (ref.watch(startScreenProvider) ?? StartScreen.library).branchIndex;
     void switchTo(int branch) {
       child.goBranch(branch, initialLocation: branch == child.currentIndex);
     }

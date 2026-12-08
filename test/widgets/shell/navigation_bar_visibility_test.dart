@@ -9,17 +9,20 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
+import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/widgets/manga_rating_bar.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/widgets/series_header.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
+import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/show_series_rating/show_series_rating_tile.dart';
 import 'package:tsumiru/src/features/settings/presentation/more/more_screen.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+import 'package:tsumiru/src/routes/router_config.dart';
 import 'package:tsumiru/src/widgets/shell/big_screen_navigation_bar.dart';
 import 'package:tsumiru/src/widgets/shell/small_screen_navigation_bar.dart';
 
@@ -189,5 +192,96 @@ void main() {
     container.read(showSeriesRatingProvider.notifier).update(false);
     await tester.pumpAndSettle();
     expect(find.byType(MangaRatingBar), findsNothing);
+  });
+
+  testWidgets(
+    'History can be pinned on phones up to 5 tabs and hides from More',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final selectedBranches = <int>[];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            downloadsPausedBadgeProvider.overrideWith((ref) => false),
+            extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Column(
+                children: const [
+                  ShowNavUpdatesTile(),
+                  ShowNavHistoryTile(),
+                  ShowNavDownloadsTile(),
+                  Expanded(child: MoreScreen()),
+                ],
+              ),
+              bottomNavigationBar: SmallScreenNavigationBar(
+                selectedIndex: 0,
+                onDestinationSelected: selectedBranches.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final moreHistory = find.descendant(
+        of: find.byType(MoreScreen),
+        matching: find.text('History'),
+      );
+      expect(moreHistory, findsOneWidget);
+      expect(find.text('Turn off another tab to add this one'), findsOneWidget);
+      await tester.tap(find.text('Show History in navigation bar'));
+      await tester.pumpAndSettle();
+      var bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.destinations, hasLength(5));
+
+      await tester.tap(find.text('Show Downloads in navigation bar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn off another tab to add this one'), findsNothing);
+
+      await tester.tap(find.text('Show History in navigation bar'));
+      await tester.pumpAndSettle();
+      bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.destinations, hasLength(5));
+      expect(find.text('Turn off another tab to add this one'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('History'),
+        ),
+      );
+      await tester.pump();
+      expect(selectedBranches, [2]);
+      expect(moreHistory, findsNothing);
+    },
+  );
+
+  test('router launches on the configured StartScreen', () async {
+    SharedPreferences.setMockInitialValues({
+      DBKeys.onboardingComplete.name: true,
+      DBKeys.startScreen.name: StartScreen.history.index,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+
+    final router = container.read(routerConfigProvider);
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      startScreenLocation(StartScreen.history),
+    );
   });
 }

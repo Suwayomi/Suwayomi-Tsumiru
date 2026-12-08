@@ -54,6 +54,7 @@ void main() {
       'lockedLandscape', 'reversePortrait'
     ],
     'ReaderScrollAmount': ['tiny', 'small', 'medium', 'large'],
+    'StartScreen': ['library', 'updates', 'history', 'browse', 'downloads'],
     'TapInvert': ['none', 'horizontal', 'vertical', 'both'],
     'ThemeMode': ['system', 'light', 'dark'],
     'WebtoonScaleType': [
@@ -86,6 +87,7 @@ void main() {
         ReaderNavigationLayout.values.map((e) => e.name).toList(),
     'ReaderOrientation': ReaderOrientation.values.map((e) => e.name).toList(),
     'ReaderScrollAmount': ReaderScrollAmount.values.map((e) => e.name).toList(),
+    'StartScreen': StartScreen.values.map((e) => e.name).toList(),
     'TapInvert': TapInvert.values.map((e) => e.name).toList(),
     'ThemeMode': ThemeMode.values.map((e) => e.name).toList(),
     'WebtoonScaleType': WebtoonScaleType.values.map((e) => e.name).toList(),

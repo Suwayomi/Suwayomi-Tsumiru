@@ -19,44 +19,6 @@ class NavigationBarData {
   final NavMotion motion;
   final int branchIndex;
 
-  static final phoneNavList = [
-    NavigationBarData(
-      icon: FluentIcons.library_24_regular,
-      activeIcon: FluentIcons.library_24_filled,
-      motion: NavMotion.library,
-      branchIndex: 0,
-      label: (context) => context.l10n.library,
-    ),
-    NavigationBarData(
-      icon: FluentIcons.news_24_regular,
-      activeIcon: FluentIcons.news_24_filled,
-      motion: NavMotion.updates,
-      branchIndex: 1,
-      label: (context) => context.l10n.updates,
-    ),
-    NavigationBarData(
-      icon: FluentIcons.compass_northwest_24_regular,
-      activeIcon: FluentIcons.compass_northwest_24_filled,
-      motion: NavMotion.browse,
-      branchIndex: 3,
-      label: (context) => context.l10n.browse,
-    ),
-    NavigationBarData(
-      icon: FluentIcons.arrow_download_24_regular,
-      activeIcon: FluentIcons.arrow_download_24_filled,
-      motion: NavMotion.downloads,
-      branchIndex: 4,
-      label: (context) => context.l10n.downloads,
-    ),
-    NavigationBarData(
-      icon: FluentIcons.more_horizontal_24_regular,
-      activeIcon: FluentIcons.more_horizontal_24_filled,
-      motion: NavMotion.more,
-      branchIndex: 5,
-      label: (context) => context.l10n.more,
-    ),
-  ];
-
   static final tabletNavList = [
     NavigationBarData(
       icon: FluentIcons.library_24_regular,
@@ -141,24 +103,34 @@ class NavigationBarData {
     ),
   ];
 
-  static List<NavigationBarData> getNavList(BuildContext context) {
-    return context.windowSizeClass >= WindowSizeClass.medium
-        ? tabletNavList
-        : phoneNavList;
-  }
+  static bool isHistoryInCompactNav({
+    required bool showUpdates,
+    required bool showHistory,
+    required bool showDownloads,
+  }) => showHistory && !(showUpdates && showDownloads);
 
   static List<NavigationBarData> visibleNavList(
     BuildContext context, {
     required bool showUpdates,
+    bool showHistory = false,
     required bool showDownloads,
-  }) => [
-    for (final item in getNavList(context))
-      if ((showUpdates || item.motion != NavMotion.updates) &&
-          (showDownloads || item.motion != NavMotion.downloads))
-        item,
-  ];
-
-  static final navList = phoneNavList;
+  }) {
+    final compact = context.windowSizeClass < WindowSizeClass.medium;
+    final includeHistory =
+        !compact ||
+        isHistoryInCompactNav(
+          showUpdates: showUpdates,
+          showHistory: showHistory,
+          showDownloads: showDownloads,
+        );
+    return [
+      for (final item in tabletNavList)
+        if ((showUpdates || item.motion != NavMotion.updates) &&
+            (includeHistory || item.motion != NavMotion.history) &&
+            (showDownloads || item.motion != NavMotion.downloads))
+          item,
+    ];
+  }
 
   NavigationBarData({
     required this.label,

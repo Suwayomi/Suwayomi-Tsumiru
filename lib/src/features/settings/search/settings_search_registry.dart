@@ -64,6 +64,13 @@ export 'settings_search_row.dart';
 /// Visibility gates must match tile mounting; register entries and highlight targets together.
 List<SettingsSearchEntry> get generalSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'startScreen',
+    title: (l) => l.startScreen,
+    breadcrumb: (l) => l.general,
+    open: (c) => const GeneralSettingsRoute(highlight: 'startScreen').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'quickSearch',
     title: (l) => l.quickSearch,
     breadcrumb: (l) => l.general,
@@ -216,6 +223,14 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     breadcrumb: (l) => '${l.appearance} › ${l.navigationBar}',
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'showNavUpdates').push(c),
+    visible: (_, c) => !c.usesDesktopShell,
+  ),
+  SettingsSearchEntry(
+    id: 'showNavHistory',
+    title: (l) => l.showHistoryInNav,
+    breadcrumb: (l) => '${l.appearance} › ${l.navigationBar}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'showNavHistory').push(c),
     visible: (_, c) => !c.usesDesktopShell,
   ),
   SettingsSearchEntry(

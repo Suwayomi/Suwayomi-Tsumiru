@@ -2407,9 +2407,17 @@
   "@showUpdatesInNav": {
     "description": "Appearance setting toggling the Updates tab in the navigation bar"
   },
+  "showHistoryInNav": "Show History in navigation bar",
+  "@showHistoryInNav": {
+    "description": "Appearance setting toggling the History tab in the navigation bar"
+  },
   "showDownloadsInNav": "Show Downloads in navigation bar",
   "@showDownloadsInNav": {
     "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+  },
+  "navBarMaxTabsHint": "Turn off another tab to add this one",
+  "@navBarMaxTabsHint": {
+    "description": "Hint shown on a disabled optional navigation bar toggle when the 5-tab phone limit is reached"
   },
   "alwaysShowNavLabels": "Always show navigation labels",
   "@alwaysShowNavLabels": {
@@ -4507,6 +4515,10 @@
   "lockToPortrait": "Lock to portrait",
   "@lockToPortrait": {
     "description": "General setting: lock the app to portrait orientation"
+  },
+  "startScreen": "Start screen",
+  "@startScreen": {
+    "description": "General setting for the initial tab shown when opening the app"
   },
   "hideStatusBarLargePortrait": "Hide status bar in portrait",
   "@hideStatusBarLargePortrait": {
