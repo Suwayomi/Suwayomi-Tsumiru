@@ -161,6 +161,8 @@ void main() {
   late bool offlineEnabled;
   late StreamController<List<ConnectivityResult>> connectionChanges;
   late WorkmanagerPlatform previousSchedule;
+  late Completer<String> identity;
+  late bool identityAllowed;
 
   setUp(() async {
     Workmanager();
@@ -192,6 +194,8 @@ void main() {
     silentNotices = [];
     publishQueue = () async {};
     makeTimer = Timer.new;
+    identity = Completer<String>();
+    identityAllowed = true;
     network = [ConnectivityResult.wifi];
     android = true;
     offlineEnabled = true;
@@ -203,7 +207,7 @@ void main() {
             ref,
             gateway: service,
             isAndroid: () => android,
-            identityAllowed: () => true,
+            identityAllowed: () => identityAllowed,
             publishQueue: () => publishQueue(),
             timer: (duration, callback) => makeTimer(duration, callback),
             connectivity: () async => network,
@@ -224,7 +228,7 @@ void main() {
         }),
         serverInstanceIdProvider.overrideWith((ref) {
           ref.watch(serverUrlProvider);
-          return Completer<String>().future;
+          return identity.future;
         }),
         offlinePathsProvider.overrideWith((ref) {
           if (!offlineEnabled) throw StateError('Offline storage unavailable');
@@ -296,6 +300,101 @@ void main() {
     }
     await pumpEventQueue();
   }
+
+  group('a burst of identity and queue changes', () {
+    late List<_ManualTimer> bursts;
+    late int publishes;
+
+    setUp(() {
+      bursts = [];
+      makeTimer = (duration, callback) {
+        final timer = _ManualTimer(callback);
+        if (duration == const Duration(milliseconds: 250)) bursts.add(timer);
+        return timer;
+      };
+      publishes = 0;
+      publishQueue = () async => publishes++;
+    });
+
+    List<_ManualTimer> pending() => [
+      for (final timer in bursts)
+        if (timer.isActive) timer,
+    ];
+
+    test('publishes once', () async {
+      controller.register();
+      await controller.startupSettled;
+      // Let launch work finish its own publications first.
+      await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      final before = publishes;
+      identity.complete('server-A');
+      await pumpUntil(() => bursts.length >= 2);
+
+      expect(publishes, before, reason: 'nothing published mid-burst');
+      expect(pending(), hasLength(1), reason: 'one timer serves both');
+      pending().single.fire();
+      await pumpUntil(() => publishes > before);
+      expect(publishes, before + 1);
+      // The start the identity change asks for ends before teardown.
+      await pumpEventQueue(times: 50);
+    });
+
+    test('holds an identity change until storage is rebound', () async {
+      controller.register();
+      await controller.startupSettled;
+      await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      final before = publishes;
+      await controller.detachStorage();
+      expect(pending(), isEmpty, reason: 'a detached queue has nothing new');
+      expect(publishes, before);
+
+      // An identity change during the switch waits for the storage.
+      identity.complete('server-A');
+      await pumpUntil(() => pending().isNotEmpty);
+      pending().single.fire();
+      await pumpEventQueue(times: 50);
+      expect(publishes, before, reason: 'the storage it reads is detached');
+      expect(pending(), isEmpty);
+
+      final startsBefore = service.starts;
+      await controller.rebindStorage();
+      await pumpUntil(() => pending().isNotEmpty);
+      for (final timer in pending()) {
+        timer.fire();
+      }
+      await pumpUntil(() => publishes > before);
+      expect(publishes, before + 1, reason: 'one publication serves both');
+      await pumpEventQueue(times: 50);
+      expect(
+        service.starts,
+        greaterThanOrEqualTo(startsBefore),
+        reason: 'the identity change still asks for a start',
+      );
+    });
+
+    test('drops an identity change no longer allowed when it fires', () async {
+      controller.register();
+      await controller.startupSettled;
+      await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      for (final timer in pending()) {
+        timer.fire();
+      }
+      await pumpEventQueue(times: 50);
+      final before = publishes;
+      final startsBefore = service.starts;
+
+      identity.complete('server-A');
+      await pumpUntil(() => pending().isNotEmpty);
+      identityAllowed = false;
+      pending().single.fire();
+      await pumpEventQueue(times: 50);
+      expect(publishes, before);
+      expect(service.starts, startsBefore);
+    });
+  });
 
   test('a LAN/external switch leaves the background state alone', () async {
     seedAttempt();
@@ -669,4 +768,27 @@ void main() {
     await controller.replayAtLaunch();
     expect(stray.existsSync(), isFalse, reason: 'a launch checks every one');
   });
+}
+
+/// A timer the test fires by hand.
+class _ManualTimer implements Timer {
+  _ManualTimer(this._callback);
+
+  final void Function() _callback;
+  bool _cancelled = false;
+
+  void fire() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _callback();
+  }
+
+  @override
+  void cancel() => _cancelled = true;
+
+  @override
+  bool get isActive => !_cancelled;
+
+  @override
+  int get tick => 0;
 }
