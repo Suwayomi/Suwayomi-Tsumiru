@@ -19,6 +19,20 @@
       };
     })();
   </script>
+  <script>
+    (function () {
+      // Stops Safari's edge back swipe, which otherwise runs alongside the app's own back gesture.
+      var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 2);
+      if (!isIOS) return;
+      var fromEdge = false;
+      document.addEventListener('touchstart', function (e) {
+        fromEdge = e.touches.length === 1 && e.touches[0].clientX < 24 && window.innerWidth < 600 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      }, { passive: true });
+      document.addEventListener('touchmove', function (e) {
+        if (fromEdge) e.preventDefault();
+      }, { passive: false });
+    })();
+  </script>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
