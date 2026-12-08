@@ -1893,6 +1893,25 @@ Future<ReconcilePreview> previewMangaReconcile({
   int deleteWhileReadingSlots = 0,
   Set<int> newlyReadChapterIds = const {},
   bool downloadProtectionWindow = false,
+}) => _previewReconciler(
+  db: db,
+  nets: nets,
+  serverDownloads: serverDownloads,
+  sessionProtected: sessionProtected,
+  deleteWhileReadingSlots: deleteWhileReadingSlots,
+  newlyReadChapterIds: newlyReadChapterIds,
+  downloadProtectionWindow: downloadProtectionWindow,
+).preview(mangaId);
+
+// Plans without acting: every action is a no-op.
+OfflineReconciler _previewReconciler({
+  required OfflineDatabase db,
+  required SafetyNetConfig nets,
+  bool serverDownloads = false,
+  Set<int> sessionProtected = const {},
+  int deleteWhileReadingSlots = 0,
+  Set<int> newlyReadChapterIds = const {},
+  bool downloadProtectionWindow = false,
 }) => OfflineReconciler(
   db: db,
   nets: nets,
@@ -1904,7 +1923,10 @@ Future<ReconcilePreview> previewMangaReconcile({
   deleteWhileReadingSlots: deleteWhileReadingSlots,
   newlyReadChapterIds: newlyReadChapterIds,
   downloadProtectionWindow: downloadProtectionWindow,
-).preview(mangaId);
+);
+
+// Series whose chapters the launch pass reads in one query.
+const _launchPlanBatch = 100;
 
 // A timing line: written only when the detailed debug log is on.
 void logReconcileTiming(String event) => recordDetail(
@@ -1938,18 +1960,27 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
   var targets = [for (final m in library) m.id];
   if (await adoptWorkerObligations(container.read)) {
     targets = [];
-    for (final m in library) {
+    // The library rows are already read, and chapters are read per batch:
+    // two queries per series took about 1.2 s for 361 series.
+    final planner = _previewReconciler(
+      db: db,
+      nets: nets,
+      sessionProtected: container.read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: container
+          .read(localDeleteSettingsProvider)
+          .deleteWhileReading,
+    );
+    for (var i = 0; i < library.length; i += _launchPlanBatch) {
       if (!current()) return;
-      final preview = await previewMangaReconcile(
-        db: db,
-        nets: nets,
-        mangaId: m.id,
-        sessionProtected: container.read(sessionReadChaptersProvider),
-        deleteWhileReadingSlots: container
-            .read(localDeleteSettingsProvider)
-            .deleteWhileReading,
-      );
-      if (preview.effective) targets.add(m.id);
+      final batch = library.skip(i).take(_launchPlanBatch).toList();
+      final chapters = await db.chaptersForMangas([
+        for (final m in batch) m.id,
+      ]);
+      for (final m in batch) {
+        if (planner.previewLoaded(m, chapters[m.id]!).effective) {
+          targets.add(m.id);
+        }
+      }
     }
   }
   final planMs = watch.elapsedMilliseconds;

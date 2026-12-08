@@ -1525,6 +1525,23 @@ class OfflineDatabase extends _$OfflineDatabase {
             ..orderBy([(t) => OrderingTerm(expression: t.chapterIndex)]))
           .get();
 
+  /// [chaptersForManga] for several series in one query; a series without
+  /// chapters maps to an empty list.
+  Future<Map<int, List<OfflineChapter>>> chaptersForMangas(
+    List<int> mangaIds,
+  ) async {
+    final byManga = {for (final id in mangaIds) id: <OfflineChapter>[]};
+    final rows =
+        await (select(offlineChapters)
+              ..where((t) => t.mangaId.isIn(mangaIds))
+              ..orderBy([(t) => OrderingTerm(expression: t.chapterIndex)]))
+            .get();
+    for (final row in rows) {
+      byManga[row.mangaId]!.add(row);
+    }
+    return byManga;
+  }
+
   /// Rechecks device state so a chapter deleted from the device after the
   /// caller read it is not marked orphaned again.
   Future<void> markChaptersOrphaned(List<int> chapterIds) =>
