@@ -162,6 +162,7 @@ void main() {
   late StreamController<List<ConnectivityResult>> connectionChanges;
   late WorkmanagerPlatform previousSchedule;
   late Completer<String> identity;
+  late bool identityAllowed;
 
   setUp(() async {
     Workmanager();
@@ -194,6 +195,7 @@ void main() {
     publishQueue = () async {};
     makeTimer = Timer.new;
     identity = Completer<String>();
+    identityAllowed = true;
     network = [ConnectivityResult.wifi];
     android = true;
     offlineEnabled = true;
@@ -205,7 +207,7 @@ void main() {
             ref,
             gateway: service,
             isAndroid: () => android,
-            identityAllowed: () => true,
+            identityAllowed: () => identityAllowed,
             publishQueue: () => publishQueue(),
             timer: (duration, callback) => makeTimer(duration, callback),
             connectivity: () async => network,
@@ -334,19 +336,63 @@ void main() {
       pending().single.fire();
       await pumpUntil(() => publishes > before);
       expect(publishes, before + 1);
+      // The start the identity change asks for ends before teardown.
+      await pumpEventQueue(times: 50);
     });
 
-    test('keeps an identity change when storage detaches', () async {
+    test('holds an identity change until storage is rebound', () async {
       controller.register();
       await controller.startupSettled;
       await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      final before = publishes;
       await controller.detachStorage();
       expect(pending(), isEmpty, reason: 'a detached queue has nothing new');
+      expect(publishes, before);
+
+      // An identity change during the switch waits for the storage.
+      identity.complete('server-A');
+      await pumpUntil(() => pending().isNotEmpty);
+      pending().single.fire();
+      await pumpEventQueue(times: 50);
+      expect(publishes, before, reason: 'the storage it reads is detached');
+      expect(pending(), isEmpty);
+
+      final startsBefore = service.starts;
+      await controller.rebindStorage();
+      await pumpUntil(() => pending().isNotEmpty);
+      for (final timer in pending()) {
+        timer.fire();
+      }
+      await pumpUntil(() => publishes > before);
+      expect(publishes, before + 1, reason: 'one publication serves both');
+      await pumpEventQueue(times: 50);
+      expect(
+        service.starts,
+        greaterThanOrEqualTo(startsBefore),
+        reason: 'the identity change still asks for a start',
+      );
+    });
+
+    test('drops an identity change no longer allowed when it fires', () async {
+      controller.register();
+      await controller.startupSettled;
+      await pumpUntil(() => bursts.isNotEmpty);
+      await pumpEventQueue(times: 50);
+      for (final timer in pending()) {
+        timer.fire();
+      }
+      await pumpEventQueue(times: 50);
+      final before = publishes;
+      final startsBefore = service.starts;
 
       identity.complete('server-A');
       await pumpUntil(() => pending().isNotEmpty);
-      await controller.detachStorage();
-      expect(pending(), hasLength(1));
+      identityAllowed = false;
+      pending().single.fire();
+      await pumpEventQueue(times: 50);
+      expect(publishes, before);
+      expect(service.starts, startsBefore);
     });
   });
 

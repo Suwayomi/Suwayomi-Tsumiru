@@ -328,30 +328,56 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _burstReasons.add(reason);
     _startAfterBurst |= thenStart;
     _burstTimer?.cancel();
-    _burstTimer = _timer(const Duration(milliseconds: 250), () {
-      final reasons = _burstReasons.join(',');
-      final start = _startAfterBurst;
-      _burstReasons.clear();
+    _burstTimer = _timer(const Duration(milliseconds: 250), _publishBurst);
+  }
+
+  /// Publishes the burst, unless the storage it reads is detached or an
+  /// identity switch or catalogue clear is under way: it then waits for
+  /// [_resumeBurst]. An identity change no longer allowed is dropped.
+  void _publishBurst() {
+    _burstTimer?.cancel();
+    _burstTimer = null;
+    if (_disposed) return;
+    if (!_identityAllowed) {
+      _burstReasons.remove('identity');
       _startAfterBurst = false;
-      unawaited(
-        _publishQueue(reasons).then(
-          (_) => start ? ensureServiceRunning() : null,
-          onError: (Object error) {
-            logger.e('Offline: publishing download queue failed: $error');
-          },
-        ),
-      );
-    });
+    }
+    if (_storageDetached || _suppressRestarts) return;
+    final reasons = _burstReasons.join(',');
+    final start = _startAfterBurst;
+    _burstReasons.clear();
+    _startAfterBurst = false;
+    if (reasons.isEmpty) return;
+    unawaited(
+      _publishQueue(reasons).then(
+        (_) => start ? ensureServiceRunning() : null,
+        onError: (Object error) {
+          logger.e('Offline: publishing download queue failed: $error');
+        },
+      ),
+    );
+  }
+
+  /// Publishes a burst held back by [_publishBurst], once nothing holds it.
+  void _resumeBurst() {
+    if (_burstReasons.isNotEmpty && _burstTimer == null) {
+      _burstTimer = _timer(const Duration(milliseconds: 250), _publishBurst);
+    }
   }
 
   Timer? _burstTimer;
   final _burstReasons = <String>{};
   bool _startAfterBurst = false;
+  bool _storageDetached = false;
 
   Future<void> detachStorage() async {
-    // A detached queue has nothing to publish; an identity change still does.
+    // A detached queue has nothing to publish. An identity change waits for
+    // the rebind: until then the storage it reads may be draining or
+    // switching.
+    _storageDetached = true;
     _burstReasons.remove('queue');
-    if (_burstReasons.isEmpty) _burstTimer?.cancel();
+    _burstTimer?.cancel();
+    _burstTimer = null;
     _handoffTimer?.cancel();
     _parkTimer?.cancel();
     await _pendingSub?.cancel();
@@ -364,7 +390,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   Future<void> rebindStorage() async {
     if (_disposed) return;
+    _storageDetached = false;
     _bindStorage();
+    _resumeBurst();
   }
 
   void dispose() {
@@ -616,6 +644,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         if (_isAndroid()) await reconcileBackgroundSchedule();
       } finally {
         _suppressRestarts = false;
+        _resumeBurst();
         finished.complete();
       }
     }
@@ -819,6 +848,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   void finishCatalogClear() {
     _suppressRestarts = false;
+    _resumeBurst();
   }
 
   /// Cancels worker activity only; the caller deletes drift rows and files.
