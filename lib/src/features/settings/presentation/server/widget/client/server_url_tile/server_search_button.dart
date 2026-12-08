@@ -32,23 +32,21 @@ class ServerSearchButton extends ConsumerWidget {
     ref.read(serverLanUrlProvider.notifier).update(tempUrl);
   }
 
-  /// Searches the configured port with the onboarding sweep; this device's own
-  /// server keeps the loopback default.
+  /// Searches the configured port for the first server, this device's own
+  /// first, which keeps the loopback default.
   Future<String?> getServerAddress(WidgetRef ref, int port) async {
     final ip = await localLanIp();
     if (ip == null || ip.isEmpty) return null;
     final headers = ref.read(customHttpHeadersProvider).value;
-    final found = await discoverServersOnLan(
-      wifiIp: () async => ip,
-      ports: [port],
+    final found = await findFirstServerOnLan(
+      ip: ip,
+      port: port,
       confirm: (url) =>
           confirmLanServer(url, client: http.Client(), extraHeaders: headers),
     );
-    if (found.isEmpty) return null;
-    if (found.any((server) => server.host == ip)) {
-      return DBKeys.serverUrl.initial;
-    }
-    return 'http://${found.first.host}';
+    if (found == null) return null;
+    if (found.host == ip) return DBKeys.serverUrl.initial;
+    return 'http://${found.host}';
   }
 
   @override
