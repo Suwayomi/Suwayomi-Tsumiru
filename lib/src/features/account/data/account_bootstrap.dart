@@ -2,6 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/network/first_endpoint_selection.dart';
 import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../offline/data/offline_runtime_storage.dart';
@@ -27,6 +28,9 @@ Future<void> restoreAccountSession(ProviderContainer container) async {
   if (container.read(authTypeKeyProvider) == AuthType.uiLogin &&
       credentials.accountBinding == null &&
       store.uiLoginTokens() != null) {
+    // The resolver starts only once this restore returns, so these requests
+    // could only wait out the budget for a selection that cannot run yet.
+    container.read(firstEndpointSelectionProvider).settle();
     final client = container.read(unauthenticatedGraphQlClientProvider);
     final coordinator = container.read(authCoordinatorProvider.notifier);
     final username = container.read(authUsernameProvider) ?? '';
