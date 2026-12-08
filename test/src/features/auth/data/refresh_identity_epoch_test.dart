@@ -274,5 +274,40 @@ void main() {
         'account-a-refreshed',
       );
     });
+
+    test(
+      'a fixed-URL refresh still retries after a handover during the hold',
+      () async {
+        final selection = container.read(firstEndpointSelectionProvider)
+          ..announce();
+        var staleCalls = 0;
+        final staleClient = GraphQLClient(
+          link: Link.function((request, [forward]) {
+            staleCalls++;
+            return Stream.error(Exception('stale LAN failed'));
+          }),
+          cache: GraphQLCache(),
+        );
+        final refresh = container
+            .read(authCoordinatorProvider.notifier)
+            .refreshUiAccessToken(
+              gqlClient: staleClient,
+              trigger: 'request-retry',
+            );
+        await pumpEventQueue();
+        expect(staleCalls, 0);
+
+        await store.withIdentityChange(() async {}, preserveSession: true);
+        selection.settle();
+
+        final outcome = await refresh;
+        expect(outcome, isA<RefreshSuccess>());
+        expect(staleCalls, 1);
+        expect(
+          await storage.read(key: 'auth.ui.accessToken'),
+          'account-a-retried',
+        );
+      },
+    );
   });
 }
