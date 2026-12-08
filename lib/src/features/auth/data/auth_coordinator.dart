@@ -18,6 +18,7 @@ import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart'
     show Input$LoginInput, Input$RefreshTokenInput;
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/first_endpoint_selection.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
@@ -568,7 +569,7 @@ class AuthCoordinator extends _$AuthCoordinator {
     final completer = Completer<RefreshOutcome>();
     _refreshInFlight[store] = completer;
     try {
-      final outcome = await _refreshAcrossHandover(store, gqlClient);
+      final outcome = await _refreshAcrossHandover(store, gqlClient, trigger);
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] auth-refresh: '
         'trigger=$trigger ${describeRefreshOutcome(outcome)}\n',
@@ -598,9 +599,24 @@ class AuthCoordinator extends _$AuthCoordinator {
   Future<RefreshOutcome> _refreshAcrossHandover(
     AuthCredentialsStore store,
     GraphQLClient gqlClient,
+    String trigger,
   ) async {
+    // A refresh due at launch: the first endpoint selection may hand over to
+    // another address, which would discard an attempt begun before it.
+    final selection = ref.read(firstEndpointSelectionProvider).pending;
+    if (selection != null) {
+      try {
+        await selection.timeout(kFirstSelectionBudget, onTimeout: () {});
+      } catch (_) {}
+      if (!ref.mounted) {
+        return RefreshOutcome.transientFailure(
+          StateError('Authentication session changed'),
+        );
+      }
+    }
     final session = store.sessionEpoch;
     final handovers = store.handovers;
+    final watch = Stopwatch()..start();
     final outcome = await _refreshUiAccessTokenImpl(gqlClient);
     if (outcome is! RefreshTransientFailure) return outcome;
     final handedOver =
@@ -613,6 +629,13 @@ class AuthCoordinator extends _$AuthCoordinator {
         !store.sessionAdmitted) {
       return outcome;
     }
+    // Only the retry's outcome is logged otherwise: this attempt's time
+    // would show as an unexplained gap.
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] auth-refresh: '
+      'trigger=$trigger retry=handover firstMs=${watch.elapsedMilliseconds} '
+      'first-${describeRefreshOutcome(outcome)}\n',
+    );
     return _refreshUiAccessTokenImpl(
       ref.read(unauthenticatedGraphQlClientProvider),
     );

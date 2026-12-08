@@ -25,6 +25,7 @@ import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/first_endpoint_selection.dart';
 
 import '../../../helpers/offline_test_db.dart';
 
@@ -182,6 +183,18 @@ void main() {
       expect(server.operations, isEmpty);
     },
   );
+
+  test('an unbound account does not hold its requests for an endpoint '
+      'selection that only starts after the restore', () async {
+    await setup(transition: true);
+    final selection = container.read(firstEndpointSelectionProvider)
+      ..announce();
+    var settled = false;
+    unawaited(selection.pending!.then((_) => settled = true));
+    await restoreAccountSession(container);
+    expect(settled, isTrue);
+    expect(opened, ['account-root']);
+  });
 
   test('opened through the LAN, the identity address is recorded', () async {
     await setup(bound: true, transition: true);

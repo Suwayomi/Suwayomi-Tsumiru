@@ -12,6 +12,7 @@ import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/auth/data/auth_state.dart';
 import 'package:tsumiru/src/features/auth/data/secure_credentials_provider.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/first_endpoint_selection.dart';
 
 class _DelayedRefresh extends Link {
   final requested = Completer<Request>();
@@ -242,5 +243,36 @@ void main() {
     },
   );
 
-  group('endpoint handover', () {});
+  group('endpoint handover', () {
+    test('a refresh due at launch waits for the first selection, so its '
+        'handover does not discard it', () async {
+      final selection = container.read(firstEndpointSelectionProvider)
+        ..announce();
+      var requests = 0;
+      final launchClient = GraphQLClient(
+        link: Link.function((request, [forward]) {
+          requests++;
+          return Stream.value(_success('account-a-refreshed'));
+        }),
+        cache: GraphQLCache(),
+      );
+      final refresh = container
+          .read(authCoordinatorProvider.notifier)
+          .refreshUiAccessToken(gqlClient: launchClient, trigger: 'timer');
+      await pumpEventQueue();
+      expect(requests, 0, reason: 'the selection may still switch address');
+
+      // The selection hands over from the saved LAN address.
+      await store.withIdentityChange(() async {}, preserveSession: true);
+      selection.settle();
+
+      final outcome = await refresh;
+      expect(outcome, isA<RefreshSuccess>());
+      expect(requests, 1, reason: 'sent once, after the handover');
+      expect(
+        await storage.read(key: 'auth.ui.accessToken'),
+        'account-a-refreshed',
+      );
+    });
+  });
 }

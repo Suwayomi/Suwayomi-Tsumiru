@@ -24,6 +24,7 @@ import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../utils/network/endpoint_selection.dart';
+import '../../../../../../../utils/network/first_endpoint_selection.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
@@ -199,22 +200,18 @@ StreamSubscription<List<ConnectivityResult>> listenToConnectivity(
 class ServerEndpointResolver extends _$ServerEndpointResolver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final _flight = SingleFlight();
-  final _firstSelection = Completer<void>();
 
   /// Bumped by every selection, so a late LAN answer from an older one is ignored.
   int _generation = 0;
-
-  /// Completes once the first endpoint selection of the session has settled,
-  /// whatever its outcome; the first requests wait for it (bounded) so they
-  /// are not sent to a stale LAN address that only times out.
-  Future<void> get firstSelection => _firstSelection.future;
 
   @override
   String? build() {
     final external =
         ref.watch(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial;
+    // Settled once the first selection is over, whatever its outcome.
+    final firstSelection = ref.read(firstEndpointSelectionProvider)..announce();
     if (ref.watch(hostedWebProvider)) {
-      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      firstSelection.settle();
       return external;
     }
     ref.watch(serverLanUrlProvider);
@@ -245,8 +242,9 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// Callers arriving during a probe await it, so a connection-failure
   /// handover reads the endpoint that probe selects rather than the stale one.
   Future<void> refresh({String trigger = 'connection-failure'}) {
+    final firstSelection = ref.read(firstEndpointSelectionProvider);
     if (ref.read(hostedWebProvider)) {
-      if (!_firstSelection.isCompleted) _firstSelection.complete();
+      firstSelection.settle();
       return Future<void>.value();
     }
     var attemptTrigger = trigger;
@@ -256,9 +254,9 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
       return rerun;
     });
     unawaited(
-      run.then((_) {}, onError: (Object _) {}).whenComplete(() {
-        if (!_firstSelection.isCompleted) _firstSelection.complete();
-      }),
+      run
+          .then((_) {}, onError: (Object _) {})
+          .whenComplete(firstSelection.settle),
     );
     return run;
   }

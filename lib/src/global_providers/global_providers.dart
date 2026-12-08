@@ -38,6 +38,7 @@ import '../utils/extensions/custom_extensions.dart';
 import '../utils/graphql/legacy_user_fields_link.dart';
 import '../utils/logger/logger_link.dart';
 import '../utils/mixin/shared_preferences_client_mixin.dart';
+import '../utils/network/first_endpoint_selection.dart';
 import '../utils/network/graphql_errors.dart';
 import '../utils/network/releasable_websocket_link.dart';
 import '../utils/network/socket_reconnect_policy.dart';
@@ -84,17 +85,15 @@ Future<Uri?> _resolveActiveGraphQlEndpoint(
   required bool addPort,
 }) async {
   if (!ref.mounted) return null;
-  // Only wait on a resolver the app started: reading it here would create
-  // one, with its connectivity listener, for a mere request.
-  if (ref.read(serverEndpointResolverProvider.exists)) {
+  // Until the first selection settles the saved address may be a LAN one
+  // this network cannot reach; waiting (1.5 s selection at most) beats a
+  // request stuck on its 8 s connect timeout. The app announces the
+  // selection before its resolver exists, so a token refresh due at launch
+  // waits too; nothing else creates the resolver for a mere request.
+  final firstSelection = ref.read(firstEndpointSelectionProvider).pending;
+  if (firstSelection != null) {
     try {
-      // Until the first selection settles the saved address may be a LAN one
-      // this network cannot reach; waiting (1.5 s selection at most) beats a
-      // request stuck on its 8 s connect timeout.
-      await ref
-          .read(serverEndpointResolverProvider.notifier)
-          .firstSelection
-          .timeout(kFirstSelectionBudget, onTimeout: () {});
+      await firstSelection.timeout(kFirstSelectionBudget, onTimeout: () {});
     } catch (_) {}
   }
   return ref.mounted
