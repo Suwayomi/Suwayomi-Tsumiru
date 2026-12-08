@@ -18,6 +18,7 @@ import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart'
     show Input$LoginInput, Input$RefreshTokenInput;
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/first_endpoint_selection.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
@@ -600,6 +601,19 @@ class AuthCoordinator extends _$AuthCoordinator {
     GraphQLClient gqlClient,
     String trigger,
   ) async {
+    // A refresh due at launch: the first endpoint selection may hand over to
+    // another address, which would discard an attempt begun before it.
+    final selection = ref.read(firstEndpointSelectionProvider).pending;
+    if (selection != null) {
+      try {
+        await selection.timeout(kFirstSelectionBudget, onTimeout: () {});
+      } catch (_) {}
+      if (!ref.mounted) {
+        return RefreshOutcome.transientFailure(
+          StateError('Authentication session changed'),
+        );
+      }
+    }
     final session = store.sessionEpoch;
     final handovers = store.handovers;
     final watch = Stopwatch()..start();
