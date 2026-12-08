@@ -305,12 +305,14 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Lock to portrait and navigation bar settings exist only on compact/phone layouts.
+      // The two portrait options have mutually exclusive viewport gates.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),
         const GeneralScreen(),
-        generalSettingsSearchEntries,
+        generalSettingsSearchEntries
+            .where((entry) => entry.id != 'hideStatusBarLargePortrait')
+            .toList(),
       );
 
       await pumpAndCheck(
@@ -321,6 +323,13 @@ void main() {
         appearanceSettingsSearchEntries,
       );
       tester.view.physicalSize = const Size(800, 10000);
+      await pumpAndCheck(
+        await _container(),
+        const GeneralScreen(),
+        generalSettingsSearchEntries
+            .where((entry) => entry.id != 'lockToPortrait')
+            .toList(),
+      );
 
       final dummyLink = HttpLink('http://localhost/');
       final dummyClient = GraphQLClient(link: dummyLink, cache: GraphQLCache());

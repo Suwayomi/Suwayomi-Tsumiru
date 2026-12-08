@@ -13,6 +13,9 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.WindowManager
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -27,6 +30,44 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     private val stripExecutor = Executors.newSingleThreadExecutor()
     private val stripDecoders = mutableMapOf<String, Pair<BitmapRegionDecoder, MutableSet<String>>>()
     private val backgroundExecutor = Executors.newFixedThreadPool(3)
+    private var statusBarRequestId = 0
+    private var pendingStatusBarHidden: Boolean? = null
+
+    private fun applyStatusBarHidden(hidden: Boolean, requestId: Int) {
+        fun apply() {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                // Flutter's edge-to-edge mode is a no-op before Android 10.
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+            }
+            if (hidden) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+        }
+        apply()
+        // Re-apply after the pending layout pass so API 30+ ViewRootImpl
+        // legacy flag reconciliation from SystemUiMode.edgeToEdge cannot
+        // undo an explicit status-bar hide.
+        window.decorView.post {
+            if (requestId == statusBarRequestId && !isDestroyed && !isFinishing) {
+                apply()
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            val pending = pendingStatusBarHidden ?: return
+            pendingStatusBarHidden = null
+            applyStatusBarHidden(pending, statusBarRequestId)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -189,6 +230,26 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                         result.success(null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/system_ui")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setStatusBarHidden") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+
+                val hidden = call.argument<Any>("hidden") as? Boolean
+                if (hidden == null) {
+                    result.error("INVALID_ARGS", "Hidden must be a Boolean", null)
+                    return@setMethodCallHandler
+                }
+
+                runOnUiThread {
+                    val requestId = ++statusBarRequestId
+                    pendingStatusBarHidden = if (hasWindowFocus()) null else hidden
+                    applyStatusBarHidden(hidden, requestId)
+                    result.success(null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/eink")

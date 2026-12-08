@@ -19,6 +19,7 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import 'quick_search_toggle/quick_search_toggle_tile.dart';
 import 'widgets/force_portrait_tile.dart';
+import 'widgets/hide_status_bar_tile.dart';
 
 class GeneralScreen extends ConsumerWidget {
   const GeneralScreen({super.key});
@@ -60,6 +61,13 @@ class GeneralScreen extends ConsumerWidget {
                       MediaQuery.sizeOf(context).shortestSide,
                     ))
                       portraitTile,
+                    if (canHideStatusBar(
+                      MediaQuery.sizeOf(context).shortestSide,
+                    ))
+                      const SettingsHighlightTarget(
+                        id: 'hideStatusBarLargePortrait',
+                        child: HideStatusBarTile(),
+                      ),
                     const SettingsHighlightTarget(
                       id: 'persistentSearchBar',
                       child: PersistentSearchBarTile(),

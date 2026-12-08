@@ -4508,6 +4508,14 @@
   "@lockToPortrait": {
     "description": "General setting: lock the app to portrait orientation"
   },
+  "hideStatusBarLargePortrait": "Hide status bar in portrait",
+  "@hideStatusBarLargePortrait": {
+    "description": "General setting: hide the system status bar (clock, battery) on large screens held upright"
+  },
+  "hideStatusBarLargePortraitSubtitle": "On tablets and unfolded phones held upright, use the full height",
+  "@hideStatusBarLargePortraitSubtitle": {
+    "description": "Subtitle for hideStatusBarLargePortrait"
+  },
   "recommendationsLoadFailed": "Couldn't load recommendations from {provider}. Try again later.",
   "@recommendationsLoadFailed": {
     "placeholders": {
