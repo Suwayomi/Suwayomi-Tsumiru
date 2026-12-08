@@ -18,6 +18,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/selection_action_bar.dart';
+import '../../../../library/domain/category/category_model.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../manga_book/data/manga_book/manga_book_repository.dart';
@@ -105,24 +106,6 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       }
     }
 
-    Future<int> addAndReflect(List<int> ids) async {
-      if (ids.isEmpty) return 0;
-      final result = await AsyncValue.guard(
-        () =>
-            container.read(mangaBookRepositoryProvider).addMangasToLibrary(ids),
-      );
-      if (result is! AsyncData<List<int>>) return 0;
-      final addedIds = result.value;
-      final idSet = addedIds.toSet();
-      controller.mapItems(
-        (m) => idSet.contains(m.id)
-            ? m.copyWith(user: m.user.copyWith(inLibrary: true))
-            : m,
-      );
-      container.invalidate(libraryMangaListProvider);
-      return addedIds.length;
-    }
-
     Future<void> addMangasToLibrary(List<MangaDto> selected) async {
       if (selected.isEmpty) return;
       if (addInFlight.value) return;
@@ -144,6 +127,79 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         }
         if (!context.mounted) return;
 
+        final targetSourceId = selected.first.sourceId.isNotEmpty
+            ? selected.first.sourceId
+            : sourceId;
+        List<int>? bulkCategories;
+        var categoryCancelled = false;
+
+        Future<List<int>?> ensureBulkCategories() async {
+          if (bulkCategories != null) return bulkCategories;
+          if (categoryCancelled) return null;
+          final targetResult = await AsyncValue.guard(
+            () => resolveAddCategories(container, targetSourceId),
+          );
+          if (targetResult
+              is! AsyncData<({int resolved, List<CategoryDto> categories})>) {
+            if (context.mounted) {
+              targetResult.showToastOnError(container.read(toastProvider));
+            }
+            categoryCancelled = true;
+            return null;
+          }
+          final target = targetResult.value;
+          if (target.resolved > 0) return bulkCategories = [target.resolved];
+          if (target.resolved == 0) return bulkCategories = const [];
+          if (!context.mounted) {
+            categoryCancelled = true;
+            return null;
+          }
+          final picked = await showDialog<List<int>>(
+            context: context,
+            animationStyle: context.motionStyle,
+            builder: (context) =>
+                SetCategoriesOnAddDialog(categories: target.categories),
+          );
+          if (picked == null) {
+            categoryCancelled = true;
+            return null;
+          }
+          return bulkCategories = picked;
+        }
+
+        Future<int> addAndReflect(List<int> ids) async {
+          if (ids.isEmpty) return 0;
+          final categories = await ensureBulkCategories();
+          if (categories == null) return 0;
+          final result = await AsyncValue.guard(
+            () => container
+                .read(mangaBookRepositoryProvider)
+                .addMangasToLibrary(ids),
+          );
+          if (result is! AsyncData<List<int>>) return 0;
+          final addedIds = result.value;
+          if (addedIds.isNotEmpty && categories.isNotEmpty) {
+            final catResult = await AsyncValue.guard(
+              () => container
+                  .read(mangaBookRepositoryProvider)
+                  .updateMangasCategories(addedIds, addTo: categories),
+            );
+            if (catResult.hasError && context.mounted) {
+              container
+                  .read(toastProvider)
+                  ?.showError(context.l10n.categoryAssignFailed);
+            }
+          }
+          final idSet = addedIds.toSet();
+          controller.mapItems(
+            (m) => idSet.contains(m.id)
+                ? m.copyWith(user: m.user.copyWith(inLibrary: true))
+                : m,
+          );
+          container.invalidate(libraryMangaListProvider);
+          return addedIds.length;
+        }
+
         final split = splitSelectionForDuplicates(
           selection: selected,
           library: library,
@@ -151,7 +207,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
 
         var added = await addAndReflect(split.cleanIds);
         var skipped = 0;
-        if (!context.mounted) return;
+        if (!context.mounted || categoryCancelled) return;
 
         // Duplicate hits may refer to earlier selections, so resolve cards from both lists.
         final cardPool = [...?library, ...selected];
@@ -212,10 +268,13 @@ class SourceMangaDisplayView extends HookConsumerWidget {
               stop = true;
           }
           if (!context.mounted) return;
-          if (stop) break;
+          if (stop || categoryCancelled) break;
         }
 
-        if (!context.mounted) return;
+        if (!context.mounted ||
+            (categoryCancelled && added == 0 && skipped == 0)) {
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

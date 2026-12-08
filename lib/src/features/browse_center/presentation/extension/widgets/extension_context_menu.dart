@@ -54,11 +54,21 @@ Future<void> showExtensionContextMenu({
   final installed = extension.isInstalled.ifNull();
   final hasUpdate = extension.hasUpdate.ifNull();
 
-  final configurableSources =
-      ref.read(sourceListProvider).value?.where((s) {
-        return s.$extension.pkgName == extension.pkgName && s.isConfigurable;
-      }).toList() ??
+  final extensionSources =
+      ref
+          .read(sourceListProvider)
+          .value
+          ?.where((s) => s.$extension.pkgName == extension.pkgName)
+          .toList() ??
       const [];
+  final configurableSources = extensionSources
+      .where((s) => s.isConfigurable)
+      .toList();
+  final shortcutSource = extensionSources.length == 1
+      ? extensionSources.single
+      : configurableSources.length == 1
+      ? configurableSources.single
+      : null;
 
   await showMenu<void>(
     context: context,
@@ -73,10 +83,10 @@ Future<void> showExtensionContextMenu({
           label: context.l10n.extensionInfo,
         ),
       ),
-      if (configurableSources.length == 1)
+      if (shortcutSource != null)
         PopupMenuItem(
           onTap: () => SourcePreferenceRoute(
-            sourceId: configurableSources.single.id,
+            sourceId: shortcutSource.id,
           ).push(context),
           child: ChapterMenuRow(
             icon: FluentIcons.settings_24_regular,

@@ -26,6 +26,28 @@ const kSourcePinnedMetaKey = 'webUI_isPinned';
 /// Tsumiru hidden-source key, shared across devices with string "true"/"false" values.
 const kSourceHiddenMetaKey = 'tsumiru_isHidden';
 
+/// Tsumiru per-source default category key, storing -1, 0, or `<id>:<name>`.
+const kSourceDefaultCategoryMetaKey = 'tsumiru_defaultCategory';
+
+typedef SourceDefaultCategory = ({int id, String? name});
+
+String encodeSourceDefaultCategory(SourceDefaultCategory value) {
+  if (value.id <= 0) return '${value.id}';
+  final name = value.name;
+  return name == null || name.isEmpty ? '${value.id}' : '${value.id}:$name';
+}
+
+SourceDefaultCategory? parseSourceDefaultCategory(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  final colon = raw.indexOf(':');
+  final idPart = colon < 0 ? raw : raw.substring(0, colon);
+  final id = int.tryParse(idPart);
+  if (id == null || id < -1) return null;
+  if (id <= 0) return (id: id, name: null);
+  final name = colon < 0 ? null : raw.substring(colon + 1);
+  return (id: id, name: (name == null || name.isEmpty) ? null : name);
+}
+
 extension SourceExtensions on SourceDto {
   Language? get language => LanguageJsonConverter.fromJson(lang);
 
@@ -34,6 +56,15 @@ extension SourceExtensions on SourceDto {
 
   bool get isHidden =>
       meta.any((m) => m.key == kSourceHiddenMetaKey && m.value == 'true');
+
+  SourceDefaultCategory? get defaultCategory {
+    for (final m in meta) {
+      if (m.key == kSourceDefaultCategoryMetaKey) {
+        return parseSourceDefaultCategory(m.value);
+      }
+    }
+    return null;
+  }
 }
 
 extension SourceMangaTypeExtension on SourceType {

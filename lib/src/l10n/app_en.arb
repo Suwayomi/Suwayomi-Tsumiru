@@ -1703,6 +1703,27 @@
   "debugLogs": "Debug logs",
   "defaultCategory": "Default category when adding new manga to library",
   "defaultCategoryOnAdd": "Default category",
+  "defaultCategoryOption": "Default",
+  "@defaultCategoryOption": {
+    "description": "Option representing the built-in uncategorised Default category"
+  },
+  "useGlobalDefault": "Use global default",
+  "@useGlobalDefault": {
+    "description": "Option in per-source default category picker to inherit the global library setting"
+  },
+  "useGlobalDefaultWithValue": "Use global default ({value})",
+  "@useGlobalDefaultWithValue": {
+    "description": "Subtitle showing that a source inherits the global default category",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "categoryAssignFailed": "Added to library, but couldn't assign category",
+  "@categoryAssignFailed": {
+    "description": "Error toast when bulk-adding succeeds but applying categories fails"
+  },
   "defaultFolderPath": "Default",
   "alwaysAsk": "Always ask",
   "setCategories": "Set categories",

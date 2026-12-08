@@ -54,3 +54,13 @@ mutation SetSourceMeta($input: SetSourceMetaInput!) {
         }
     }
 }
+
+mutation DeleteSourceMeta($input: DeleteSourceMetaInput!) {
+    deleteSourceMeta(input: $input) {
+        meta {
+            key
+            sourceId
+            value
+        }
+    }
+}
