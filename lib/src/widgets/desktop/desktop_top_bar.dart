@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../constants/enum.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/settings/settings_pane_scope.dart';
+import '../../utils/desktop/desktop_fullscreen.dart';
 import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
@@ -702,9 +703,14 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     final linuxButtons = isLinuxRuntime && native;
     final side = ref.watch(navigationSideProvider) ?? NavigationSide.system;
     final onRight = isNavigationOnRight(context, side);
-    return ValueListenableBuilder<LinuxButtonLayout>(
-      valueListenable: linuxButtonLayoutNotifier,
-      builder: (context, layout, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        linuxButtonLayoutNotifier,
+        desktopFullscreenNotifier,
+      ]),
+      builder: (context, _) {
+        final layout = linuxButtonLayoutNotifier.value;
+        final isFullScreen = desktopFullscreenNotifier.value;
         final linuxLeading =
             linuxButtons ? layout.leading : const <LinuxWindowButton>[];
         // macOS traffic lights and Linux leading buttons free the brand block.
@@ -719,7 +725,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
           color: theme.colorScheme.surface,
           child: Stack(
             children: [
-              if (native)
+              if (native && !isFullScreen)
                 const Positioned.fill(
                   child: DragToMoveArea(child: SizedBox.expand()),
                 ),
@@ -732,6 +738,11 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                     onRight: onRight,
                     brandInSidebar: brandInSidebar,
                     linuxLeading: linuxLeading,
+                    isFullScreen: isFullScreen,
+                    showLeadingExit:
+                        isFullScreen &&
+                        linuxLeading.isNotEmpty &&
+                        layout.trailing.isEmpty,
                   ),
                   const SizedBox(width: kDesktopTopBarGap),
                   Expanded(
@@ -744,13 +755,20 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   ),
                   if (!isMacOS &&
                       native &&
-                      (!linuxButtons || layout.trailing.isNotEmpty)) ...[
+                      (isFullScreen
+                          ? !(linuxLeading.isNotEmpty &&
+                                layout.trailing.isEmpty)
+                          : (!linuxButtons || layout.trailing.isNotEmpty))) ...[
                     const SizedBox(width: kDesktopTopBarGap),
                     Center(
-                      child: DesktopWindowButtons(
-                        brightness: theme.brightness,
-                        linuxButtons: linuxButtons ? layout.trailing : null,
-                      ),
+                      child: isFullScreen
+                          ? const DesktopExitFullscreenButton()
+                          : DesktopWindowButtons(
+                              brightness: theme.brightness,
+                              linuxButtons: linuxButtons
+                                  ? layout.trailing
+                                  : null,
+                            ),
                     ),
                   ],
                 ],
@@ -794,12 +812,16 @@ class _BrandBlock extends ConsumerWidget {
     required this.brandInSidebar,
     required this.onRight,
     this.linuxLeading = const [],
+    this.isFullScreen = false,
+    this.showLeadingExit = false,
   });
 
   final double width;
   final bool brandInSidebar;
   final bool onRight;
   final List<LinuxWindowButton> linuxLeading;
+  final bool isFullScreen;
+  final bool showLeadingExit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -823,6 +845,13 @@ class _BrandBlock extends ConsumerWidget {
           child: brandInSidebar
               ? linuxLeading.isEmpty
                     ? const SizedBox.expand()
+                    : isFullScreen
+                    ? (showLeadingExit
+                          ? const Align(
+                              alignment: Alignment.centerLeft,
+                              child: DesktopExitFullscreenButton(),
+                            )
+                          : const SizedBox.expand())
                     : Align(
                         alignment: Alignment.centerLeft,
                         child: DesktopWindowButtons(

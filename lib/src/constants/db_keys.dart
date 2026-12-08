@@ -158,6 +158,8 @@ enum DBKeys {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
+  // Hides the status bar on tablets and unfolded phones held upright.
+  hideStatusBarLargePortrait(false),
   navigationSide(NavigationSide.system),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),

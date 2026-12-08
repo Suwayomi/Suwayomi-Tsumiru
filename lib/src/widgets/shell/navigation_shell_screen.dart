@@ -34,6 +34,7 @@ import '../../utils/misc/toast/toast.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../popup_widgets/confirm_action.dart';
+import '../side_inset_safe_area.dart';
 import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'small_screen_navigation_bar.dart';
@@ -246,6 +247,7 @@ class NavigationShellScreen extends HookConsumerWidget {
         ),
       );
     } else {
+      final inSideColumn = SideColumnSlot.maybeOf(context) != null;
       scaffold = Scaffold(
         body: Column(
           children: [
@@ -253,13 +255,23 @@ class NavigationShellScreen extends HookConsumerWidget {
             AccountStorageRecoveryBanner(insetTop: !updateBannerVisible),
             Expanded(child: content),
             const IncognitoBanner(),
+            if (inSideColumn)
+              SideColumnPortal(
+                child: BigScreenNavigationBar(
+                  selectedIndex: child.currentIndex,
+                  onDestinationSelected: switchTo,
+                  inSideColumn: true,
+                ),
+              ),
           ],
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        bottomNavigationBar: SmallScreenNavigationBar(
-          selectedIndex: child.currentIndex,
-          onDestinationSelected: switchTo,
-        ),
+        bottomNavigationBar: inSideColumn
+            ? null
+            : SmallScreenNavigationBar(
+                selectedIndex: child.currentIndex,
+                onDestinationSelected: switchTo,
+              ),
       );
     }
 

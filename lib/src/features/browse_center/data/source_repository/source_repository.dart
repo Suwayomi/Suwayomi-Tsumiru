@@ -121,6 +121,41 @@ class SourceRepository {
         ),
       )
       .getData((data) => data.setSourceMeta?.meta);
+
+  Future<void> setSourceDefaultCategory(
+    String sourceId,
+    SourceDefaultCategory? value,
+  ) {
+    if (value == null) {
+      return ferryClient
+          .mutate$DeleteSourceMeta(
+            Options$Mutation$DeleteSourceMeta(
+              variables: Variables$Mutation$DeleteSourceMeta(
+                input: Input$DeleteSourceMetaInput(
+                  sourceId: sourceId,
+                  key: kSourceDefaultCategoryMetaKey,
+                ),
+              ),
+            ),
+          )
+          .getData((data) => data.deleteSourceMeta?.meta);
+    }
+    return ferryClient
+        .mutate$SetSourceMeta(
+          Options$Mutation$SetSourceMeta(
+            variables: Variables$Mutation$SetSourceMeta(
+              input: Input$SetSourceMetaInput(
+                meta: Input$SourceMetaTypeInput(
+                  sourceId: sourceId,
+                  key: kSourceDefaultCategoryMetaKey,
+                  value: encodeSourceDefaultCategory(value),
+                ),
+              ),
+            ),
+          ),
+        )
+        .getData((data) => data.setSourceMeta?.meta);
+  }
 }
 
 @riverpod

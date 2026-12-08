@@ -12,6 +12,8 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../browse_center/domain/source/source_model.dart';
+import '../../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../../library/data/default_category.dart';
 import '../../../../library/domain/category/category_model.dart';
 import '../../../../library/domain/duplicate_entry_mapper.dart';
@@ -19,10 +21,99 @@ import '../../../../library/domain/duplicate_matcher.dart';
 import '../../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../../offline/data/server_reachability.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/manga/manga_model.dart';
 import 'duplicate_manga_dialog.dart';
 import 'migrate_duplicate.dart';
+
+CategoryDto? matchSourceDefaultCategory(
+  SourceDefaultCategory pref,
+  List<CategoryDto> assignableCategories,
+) {
+  if (pref.id <= 0) return null;
+  final byId = assignableCategories
+      .where((c) => c.id == pref.id)
+      .firstOrNull;
+  if (byId != null && (pref.name == null || byId.name == pref.name)) {
+    return byId;
+  }
+  if (pref.name != null) {
+    final byName = assignableCategories
+        .where((c) => c.name == pref.name)
+        .toList();
+    if (byName.length == 1) return byName.single;
+  }
+  return null;
+}
+
+int resolveCategoryPrefForAdd({
+  required SourceDefaultCategory? sourcePref,
+  required int globalPref,
+  required List<CategoryDto> assignableCategories,
+}) {
+  if (sourcePref == null) {
+    if (globalPref == 0 || assignableCategories.isEmpty) return 0;
+    final match = assignableCategories.where((c) => c.id == globalPref);
+    return match.isNotEmpty ? match.first.id : -1;
+  }
+  if (sourcePref.id == -1) {
+    return assignableCategories.isEmpty ? 0 : -1;
+  }
+  if (sourcePref.id == 0 || assignableCategories.isEmpty) return 0;
+  return matchSourceDefaultCategory(sourcePref, assignableCategories)?.id ?? -1;
+}
+
+Future<SourceDefaultCategory?> readSourceDefaultCategory(
+  ProviderContainer container,
+  String sourceId,
+) async {
+  if (sourceId.isEmpty ||
+      container.read(viewOfflineNowProvider) ||
+      container.read(serverUnreachableProvider)) {
+    return null;
+  }
+  // Keep autoDispose sourceProvider alive across the async lookup.
+  final keepAlive = container.listen(sourceProvider(sourceId), (_, _) {});
+  try {
+    return (await container.read(sourceProvider(sourceId).future))
+        ?.defaultCategory;
+  } catch (_) {
+    return null;
+  } finally {
+    keepAlive.close();
+  }
+}
+
+Future<({int resolved, List<CategoryDto> categories})> resolveAddCategories(
+  ProviderContainer container,
+  String sourceId,
+) async {
+  final sourcePref = await readSourceDefaultCategory(container, sourceId);
+  final globalPref =
+      container.read(libraryDefaultCategoryProvider) ??
+      DBKeys.libraryDefaultCategory.initial as int;
+  final defaultId = await container.read(defaultCategoryIdProvider.future);
+  if (defaultId == null) throw StateError('Default category unavailable');
+  final keepAlive = container.listen(categoryControllerProvider, (_, _) {});
+  final List<CategoryDto> categories;
+  try {
+    categories =
+        (await container.read(categoryControllerProvider.future) ?? const [])
+            .where((c) => c.id != defaultId)
+            .toList();
+  } finally {
+    keepAlive.close();
+  }
+  return (
+    resolved: resolveCategoryPrefForAdd(
+      sourcePref: sourcePref,
+      globalPref: globalPref,
+      assignableCategories: categories,
+    ),
+    categories: categories,
+  );
+}
 
 /// Assigns the preferred category client-side; cancelling the picker leaves the manga unadded.
 
@@ -52,29 +143,19 @@ Future<void> addMangaToLibraryWithCategory(
   }
   if (!context.mounted) return;
 
-  final pref =
-      container.read(libraryDefaultCategoryProvider) ??
-      DBKeys.libraryDefaultCategory.initial as int;
-  final defaultId = await container.read(defaultCategoryIdProvider.future);
-  if (defaultId == null) throw StateError('Default category unavailable');
-  final categories =
-      (await container.read(categoryControllerProvider.future) ?? const [])
-          .where((c) => c.id != defaultId)
-          .toList();
-
-  final match = categories.where((c) => c.id == pref).toList();
-  if (match.isNotEmpty) {
+  final target = await resolveAddCategories(container, manga.sourceId);
+  if (target.resolved > 0) {
     await repo.addMangaToLibrary(mangaId);
-    await repo.addMangaToCategory(mangaId, match.first.id);
-  } else if (pref == 0 || categories.isEmpty) {
-    // A deleted category preference falls through to the picker, not the uncategorized branch.
+    await repo.addMangaToCategory(mangaId, target.resolved);
+  } else if (target.resolved == 0) {
     await repo.addMangaToLibrary(mangaId);
   } else {
     if (!context.mounted) return;
     final picked = await showDialog<List<int>>(
       context: context,
       animationStyle: context.motionStyle,
-      builder: (context) => SetCategoriesOnAddDialog(categories: categories),
+      builder: (context) =>
+          SetCategoriesOnAddDialog(categories: target.categories),
     );
     if (picked == null) return; // cancelled
     await repo.addMangaToLibrary(mangaId);

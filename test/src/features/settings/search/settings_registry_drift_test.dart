@@ -336,15 +336,24 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Use a phone viewport to mount portrait lock.
+      // The two portrait options have mutually exclusive viewport gates.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),
         const GeneralScreen(),
-        generalSettingsSearchEntries,
+        generalSettingsSearchEntries
+            .where((entry) => entry.id != 'hideStatusBarLargePortrait')
+            .toList(),
       );
 
       tester.view.physicalSize = const Size(800, 10000);
+      await pumpAndCheck(
+        await _container(),
+        const GeneralScreen(),
+        generalSettingsSearchEntries
+            .where((entry) => entry.id != 'lockToPortrait')
+            .toList(),
+      );
 
       final dummyLink = HttpLink('http://localhost/');
       final dummyClient = GraphQLClient(link: dummyLink, cache: GraphQLCache());

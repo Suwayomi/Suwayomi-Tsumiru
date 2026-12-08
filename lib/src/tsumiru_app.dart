@@ -24,6 +24,7 @@ import 'features/settings/presentation/appearance/widgets/app_theme_selector/app
 import 'features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
 import 'features/settings/presentation/general/widgets/force_portrait_tile.dart';
+import 'features/settings/presentation/general/widgets/hide_status_bar_tile.dart';
 import 'features/settings/presentation/incognito/incognito_mode.dart';
 import 'features/settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import 'global_providers/global_providers.dart';
@@ -115,8 +116,8 @@ class TsumiruApp extends HookConsumerWidget {
     return MaterialApp.router(
       themeAnimationStyle: einkMode ? AnimationStyle.noAnimation : null,
       builder: (context, child) {
-        final toastWrapped = SideInsetSafeArea(
-          child: FToastBuilder()(context, child),
+        final toastWrapped = AppSystemUiPolicy(
+          child: SideInsetSafeArea(child: FToastBuilder()(context, child)),
         );
         return ScrollbarTheme(
           data: context.windowSizeClass >= WindowSizeClass.medium

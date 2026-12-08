@@ -222,8 +222,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
                 ),
               ],
             ),
-          if ((data?.isConfigurable).ifNull())
+          if (data != null)
             IconButton(
+              tooltip: context.l10n.settings,
               onPressed: () => SourcePreferenceRoute(
                 sourceId: sourceId,
               ).go(context),
@@ -550,7 +551,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                   onPressed: openWebView,
                   icon: const Icon(FluentIcons.globe_24_regular),
                 ),
-              if ((data?.isConfigurable).ifNull())
+              if (data != null)
                 IconButton(
                   tooltip: context.l10n.settings,
                   onPressed: () =>
@@ -618,7 +619,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           final iconCount =
               (einkMode ? 1 : 0) +
               ((data?.homeUrl.isNotBlank ?? false) ? 1 : 0) +
-              ((data?.isConfigurable).ifNull() ? 1 : 0);
+              (data != null ? 1 : 0);
           final slotActionCount = 2 + iconCount;
           final switcherWidth =
               _sourceSwitcherBaseWidth + _sourceSwitcherNameMaxWidth;

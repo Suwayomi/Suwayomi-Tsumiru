@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/app_sizes.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/theme/brand.dart';
+import 'side_inset_safe_area.dart';
 
 void usePruneSelection(
   ValueNotifier<Set<int>> selection,
@@ -41,13 +42,15 @@ class SelectionActionBar extends StatelessWidget {
   final List<Widget> leading;
   final List<Widget> actions;
 
-  /// Add the system inset only when no app navigation bar already reserves it.
+  /// Reserve the system inset explicitly. A side column also enables this.
   final bool clearsSystemNav;
 
   @override
   Widget build(BuildContext context) {
     final view = View.of(context);
-    final bottomInset = clearsSystemNav
+    final clearsNav =
+        clearsSystemNav || SideColumnSlot.maybeOf(context) != null;
+    final bottomInset = clearsNav
         ? view.viewPadding.bottom / view.devicePixelRatio
         : 0.0;
     return Padding(

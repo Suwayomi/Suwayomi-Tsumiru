@@ -1457,6 +1457,14 @@
   "leftHandedVerticalSeekbar": "Left-handed vertical seekbar",
   "readerBackgroundColor": "Background color",
   "readerFullscreen": "Fullscreen",
+  "enterFullscreen": "Enter fullscreen",
+  "@enterFullscreen": {
+    "description": "Tooltip for entering desktop fullscreen mode"
+  },
+  "exitFullscreen": "Exit fullscreen",
+  "@exitFullscreen": {
+    "description": "Tooltip for exiting desktop fullscreen mode"
+  },
   "showActionsOnLongTap": "Show actions on long tap",
   "showContentInCutoutArea": "Show content in cutout area",
   "showPageNumber": "Show page number",
@@ -1703,6 +1711,27 @@
   "debugLogs": "Debug logs",
   "defaultCategory": "Default category when adding new manga to library",
   "defaultCategoryOnAdd": "Default category",
+  "defaultCategoryOption": "Default",
+  "@defaultCategoryOption": {
+    "description": "Option representing the built-in uncategorised Default category"
+  },
+  "useGlobalDefault": "Use global default",
+  "@useGlobalDefault": {
+    "description": "Option in per-source default category picker to inherit the global library setting"
+  },
+  "useGlobalDefaultWithValue": "Use global default ({value})",
+  "@useGlobalDefaultWithValue": {
+    "description": "Subtitle showing that a source inherits the global default category",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "categoryAssignFailed": "Added to library, but couldn't assign category",
+  "@categoryAssignFailed": {
+    "description": "Error toast when bulk-adding succeeds but applying categories fails"
+  },
   "defaultFolderPath": "Default",
   "alwaysAsk": "Always ask",
   "setCategories": "Set categories",
@@ -3799,6 +3828,10 @@
   "@hotkeyOpenDownloads": {
     "description": "Hotkey action"
   },
+  "hotkeyToggleFullscreen": "Toggle fullscreen",
+  "@hotkeyToggleFullscreen": {
+    "description": "Hotkey action"
+  },
   "hotkeyOpenSearch": "Search",
   "@hotkeyOpenSearch": {
     "description": "Hotkey action"
@@ -4474,6 +4507,14 @@
   "lockToPortrait": "Lock to portrait",
   "@lockToPortrait": {
     "description": "General setting: lock the app to portrait orientation"
+  },
+  "hideStatusBarLargePortrait": "Hide status bar in portrait",
+  "@hideStatusBarLargePortrait": {
+    "description": "General setting: hide the system status bar (clock, battery) on large screens held upright"
+  },
+  "hideStatusBarLargePortraitSubtitle": "On tablets and unfolded phones held upright, use the full height",
+  "@hideStatusBarLargePortraitSubtitle": {
+    "description": "Subtitle for hideStatusBarLargePortrait"
   },
   "navigationSide": "Navigation side",
   "@navigationSide": {

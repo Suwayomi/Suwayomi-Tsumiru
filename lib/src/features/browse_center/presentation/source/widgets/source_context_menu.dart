@@ -131,14 +131,13 @@ Future<void> showSourceContextMenu({
           label: pinned ? context.l10n.unpinSource : context.l10n.pinSource,
         ),
       ),
-      if (source.isConfigurable)
-        PopupMenuItem(
-          onTap: () => SourcePreferenceRoute(sourceId: source.id).push(context),
-          child: ChapterMenuRow(
-            icon: FluentIcons.settings_24_regular,
-            label: context.l10n.settings,
-          ),
+      PopupMenuItem(
+        onTap: () => SourcePreferenceRoute(sourceId: source.id).push(context),
+        child: ChapterMenuRow(
+          icon: FluentIcons.settings_24_regular,
+          label: context.l10n.settings,
         ),
+      ),
       if (source.homeUrl.isNotBlank)
         PopupMenuItem(
           onTap: () => openServerWebView(context, ref, source.homeUrl),

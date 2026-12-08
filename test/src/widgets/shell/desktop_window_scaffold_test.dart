@@ -34,6 +34,7 @@ import 'package:tsumiru/src/features/onboarding/presentation/onboarding_screen.d
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+import 'package:tsumiru/src/utils/desktop/desktop_fullscreen.dart';
 import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_title_bar.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
@@ -167,7 +168,9 @@ Future<void> _pump(
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: DesktopWindowScaffold(child: child),
+        builder: (context, appChild) =>
+            DesktopWindowScaffold(child: appChild ?? const SizedBox.shrink()),
+        home: child,
       ),
     ),
   );
@@ -178,8 +181,16 @@ Finder _inStrip(Finder finder) =>
     find.descendant(of: find.byType(DesktopTitleBar), matching: finder);
 
 void main() {
-  setUp(() => debugDesktopPlatformOverride = true);
-  tearDown(() => debugDesktopPlatformOverride = null);
+  setUp(() {
+    debugDesktopPlatformOverride = true;
+    debugMacOSOverride = false;
+    resetDesktopFullscreenForTesting();
+  });
+  tearDown(() {
+    resetDesktopFullscreenForTesting();
+    debugDesktopPlatformOverride = null;
+    debugMacOSOverride = null;
+  });
 
   testWidgets('routes outside the shells keep the strip', (tester) async {
     // A plain route keeps the strip with its window controls and drag area.
@@ -230,6 +241,54 @@ void main() {
     expect(_inStrip(find.byType(WindowCaptionButton)), findsNWidgets(3));
     expect(find.byType(DesktopTopBar), findsNothing);
     // Flush the reader's debounced progress timer before teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('F11 toggles fullscreen and hides reader title strip', (
+    tester,
+  ) async {
+    final calls = <bool>[];
+    debugDesktopFullscreenDriver = (fullScreen) async => calls.add(fullScreen);
+
+    var container = await _container();
+    addTearDown(container.dispose);
+    await _pump(tester, container, const Text('plain page'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(calls, [true]);
+    expect(find.byType(DesktopTitleBar), findsOneWidget);
+    expect(_inStrip(find.byType(DragToMoveArea)), findsNothing);
+    expect(_inStrip(find.byType(WindowCaptionButton)), findsNothing);
+    expect(_inStrip(find.byType(DesktopExitFullscreenButton)), findsOneWidget);
+
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(calls, [true]);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.f11);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.f11);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(calls, [true, false]);
+    expect(_inStrip(find.byType(DragToMoveArea)), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container = await _container();
+    addTearDown(container.dispose);
+    await _pump(tester, container, ReaderScreen(mangaId: 1, chapterId: 1));
+    expect(find.byType(DesktopTitleBar), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.f11);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopTitleBar), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.f11);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopTitleBar), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull);

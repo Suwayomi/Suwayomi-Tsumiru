@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
+import '../../../../utils/desktop/desktop_fullscreen.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/emoticons.dart';
@@ -22,6 +24,7 @@ import '../../../library/presentation/library/controller/library_controller.dart
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../settings/presentation/general/widgets/force_portrait_tile.dart';
+import '../../../settings/presentation/general/widgets/hide_status_bar_tile.dart';
 import '../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -240,6 +243,26 @@ class ReaderScreen extends HookConsumerWidget {
       }
     });
 
+    final uiToken = useMemoized(Object.new);
+    useEffect(() {
+      var registered = false;
+      var alive = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!alive) return;
+        registered = true;
+        desktopFullscreenEdgeToEdgeCount.value += 1;
+      });
+      return () {
+        alive = false;
+        if (!registered) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (desktopFullscreenEdgeToEdgeCount.value > 0) {
+            desktopFullscreenEdgeToEdgeCount.value -= 1;
+          }
+        });
+      };
+    }, const []);
+
     useEffect(() {
       final fullscreen =
           ref.read(readerFullscreenProvider) ??
@@ -247,8 +270,16 @@ class ReaderScreen extends HookConsumerWidget {
       SystemChrome.setEnabledSystemUIMode(
         hiddenChromeUiMode(fullscreen: fullscreen),
       );
-      // Restore OS bars only on real exit; chapter pushReplacement mounts a new reader during disposal.
-      return null;
+      // Defer provider writes until after build and disposal.
+      var active = true;
+      final readerOwns = ref.read(readerOwnsSystemUiProvider.notifier);
+      Future.microtask(() {
+        if (active) readerOwns.acquire(uiToken, showStatusBar: !fullscreen);
+      });
+      return () {
+        active = false;
+        Future.microtask(() => readerOwns.release(uiToken));
+      };
     }, []);
 
     final underCutout =
@@ -291,10 +322,19 @@ class ReaderScreen extends HookConsumerWidget {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) {
-          SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.manual,
-            overlays: SystemUiOverlay.values,
-          );
+          final readerOwns = ref.read(readerOwnsSystemUiProvider.notifier);
+          final binding = WidgetsBinding.instance;
+          if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+            // Declarative navigation can pop while Navigator updates its pages.
+            unawaited(
+              binding.endOfFrame.then((_) => readerOwns.release(uiToken)),
+            );
+          } else {
+            readerOwns.release(uiToken);
+          }
+          if (!isStatusBarPolicyPlatform()) {
+            unawaited(applyAppSystemUi(hideStatusBar: false));
+          }
           // Await the progress flush before invalidating lists so they refetch the saved read state.
           debounce.value?.cancel();
           try {
