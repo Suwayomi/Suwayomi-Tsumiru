@@ -3922,5 +3922,93 @@
                 "type": "String"
             }
         }
+    },
+    "pageGap": "Espacement entre pages",
+    "@pageGap": {
+        "description": "Slider title for the gap between pages in Long strip with gaps"
+    },
+    "showAllCategoryTab": "Onglet \"Afficher tout\"",
+    "@showAllCategoryTab": {
+        "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
+    },
+    "downloadingWithProgress": "Téléchargement ({percent} %)",
+    "@downloadingWithProgress": {
+        "description": "Update download button while APK bytes arrive",
+        "placeholders": {
+            "percent": {
+                "type": "int"
+            }
+        }
+    },
+    "einkMode": "Mode E-Ink (encre électronique)",
+    "einkModeTurnOnTitle": "Activer le mode E-Ink ?",
+    "einkModeTurnOnMessage": "Cela modifie le thème, les transitions entre pages, l'arrière-plan du lecteur et le clignotement de page. Le désactiver rétablit ces paramètres.",
+    "einkModeTurnOn": "Activer",
+    "einkModeTurnOff": "Désactiver",
+    "einkModeOnTitle": "Le mode E-Ink est activé",
+    "einkModeOnMessage": "Tsumiru a détecté un écran E-Ink et appliqué un aspect noir et blanc sans animations. Vous pouvez changer ceci dans Paramètres > Apparence.",
+    "einkModeOnBooxNote": "Sur Boox, désactivez le gel de Tsumiru via les paramètres de gel des applis pour que les mises à jour puissent s'effectuer en arrière-plan.",
+    "einkOfferTitle": "Activer le mode E-Ink ?",
+    "einkOfferMessage": "Cela imite un lecteur E-Ink. Le mode E-Ink applique un aspect noir et blanc sans animations et modifie l'arrière-plan et le clignotement de page de votre lecteur. Vous pouvez modifier ceci plus tard dans Paramètres > Apparence.",
+    "einkOfferTurnOn": "Activer",
+    "inAppUpdateFailed": "Impossible de récupérer la mise à jour. Réessayez, ou obtenez-la sur GitHub.",
+    "@inAppUpdateFailed": {
+        "description": "Error line in the app update dialog when the in-app APK download or install fails"
+    },
+    "missingTrackers": "Systèmes de suivi non connectés",
+    "@missingTrackers": {
+        "description": "Group title to show the Missing Trackers when restoring Backup"
+    },
+    "showRating": "Afficher l'appréciation",
+    "@showRating": {
+        "description": "Appearance setting toggling the star rating selector on the series page"
+    },
+    "navigationBar": "Barre de navigation",
+    "@navigationBar": {
+        "description": "Appearance settings section heading for navigation bar toggles"
+    },
+    "showUpdatesInNav": "Afficher \"Mises à jour\" dans la barre de navigation",
+    "@showUpdatesInNav": {
+        "description": "Appearance setting toggling the Updates tab in the navigation bar"
+    },
+    "showDownloadsInNav": "Afficher \"Téléchargements\" dans la barre de navigation",
+    "@showDownloadsInNav": {
+        "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+    },
+    "alwaysShowNavLabels": "Toujours afficher les étiquettes de navigation",
+    "@alwaysShowNavLabels": {
+        "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
+    },
+    "pageNumber": "Page {current}",
+    "@pageNumber": {
+        "description": "Current page label when total page count is unknown",
+        "placeholders": {
+            "current": {
+                "type": "int",
+                "example": "1"
+            }
+        }
+    },
+    "goToPage": "Aller à la page",
+    "@goToPage": {
+        "description": "Title of the dialog to jump to a specific page"
+    },
+    "go": "Y aller",
+    "@go": {
+        "description": "Confirm button label for jumping to a page"
+    },
+    "migrationDeleteOldDownloads": "Supprimer les téléchargements de l'entrée actuelle après migration",
+    "migrationDeepSearch": "Mode recherche avancée",
+    "migrationDeepSearchSubtitle": "Découpe le titre en mots-clés pour élargir la recherche",
+    "verboseLogging": "Journalisation verbeuse",
+    "accountUseInviteCode": "Utiliser un code d'invitation",
+    "accountSignOutConfirmationWeb": "Se déconnecter de ce compte ?",
+    "webInterfaceSwitched": "{name} est à présent appliqué.",
+    "@webInterfaceSwitched": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
     }
 }

@@ -4611,5 +4611,42 @@
     "go": "Ves",
     "@go": {
         "description": "Confirm button label for jumping to a page"
+    },
+    "missingTrackers": "Serveis de seguiment sense sessió iniciada",
+    "@missingTrackers": {
+        "description": "Group title to show the Missing Trackers when restoring Backup"
+    },
+    "migrationDeleteOldDownloads": "Elimina les baixades de l'entrada actual després de la migració",
+    "migrationDeepSearch": "Mode de cerca avançada",
+    "migrationDeepSearchSubtitle": "Descompon el títol en paraules clau per fer una cerca més àmplia",
+    "accountUseInviteCode": "Utilitza un codi d'invitació",
+    "accountSignOutConfirmationWeb": "Voleu tancar la sessió d'aquest compte?",
+    "webInterfaceSwitched": "Ara se serveix {name}.",
+    "@webInterfaceSwitched": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "showRating": "Mostra la puntuació",
+    "@showRating": {
+        "description": "Appearance setting toggling the star rating selector on the series page"
+    },
+    "navigationBar": "Barra de navegació",
+    "@navigationBar": {
+        "description": "Appearance settings section heading for navigation bar toggles"
+    },
+    "showUpdatesInNav": "Mostra «Actualitzacions» a la barra de navegació",
+    "@showUpdatesInNav": {
+        "description": "Appearance setting toggling the Updates tab in the navigation bar"
+    },
+    "showDownloadsInNav": "Mostra «Baixades» a la barra de navegació",
+    "@showDownloadsInNav": {
+        "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+    },
+    "alwaysShowNavLabels": "Mostra sempre les etiquetes de navegació",
+    "@alwaysShowNavLabels": {
+        "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
     }
 }
