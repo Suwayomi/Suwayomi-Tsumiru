@@ -14,6 +14,7 @@ import '../../../../../features/offline/data/offline_cover_warmer.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
 import '../../../../../features/offline/data/offline_runtime_storage.dart';
+import '../../../../../features/offline/data/offline_sync.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../utils/crash/diagnostics.dart';
 import '../../../../../utils/crash/redact_tokens.dart';
@@ -55,19 +56,48 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     final mirror = sync;
     if (mirrored || mangas == null || !fromServer || !current()) return;
     mirrored = mirror != null;
+    final watch = Stopwatch()..start();
+    var written = 0;
+    var skipped = 0;
+    // Covers warm after the mirror within the same run; time the mirror alone.
+    int? mirrorMs;
+    // Read once the previous run has finished writing, before the first series.
+    Future<MirrorState>? state;
+    Future<void> mirrorManga(MangaDto manga) async {
+      final known = await (state ??= mirror!.mirrorState());
+      if (await mirror!.syncManga(
+        manga,
+        fetchedAtGen: fetchGen,
+        known: known,
+      )) {
+        written++;
+      } else {
+        skipped++;
+      }
+    }
+
+    final run = postWork.start(
+      isCurrent: sessionCurrent,
+      mangas: mangas,
+      sync: mirror == null ? null : mirrorManga,
+      prune: mirror == null
+          ? null
+          : () => mirror.pruneRemovedLibraryManga(mangas),
+      // Warm covers even for unopened series so they remain available offline.
+      warmCovers: () {
+        mirrorMs = watch.elapsedMilliseconds;
+        return coverWarmer.warmLibraryCovers(mangas);
+      },
+    );
     unawaited(
-      postWork.start(
-        isCurrent: sessionCurrent,
-        mangas: mangas,
-        sync: mirror == null
-            ? null
-            : (manga) => mirror.syncManga(manga, fetchedAtGen: fetchGen),
-        prune: mirror == null
-            ? null
-            : () => mirror.pruneRemovedLibraryManga(mangas),
-        // Warm covers even for unopened series so they remain available offline.
-        warmCovers: () => coverWarmer.warmLibraryCovers(mangas),
-      ),
+      run.whenComplete(() {
+        if (mirror == null) return;
+        recordDetail(
+          '[${DateTime.now().toIso8601String()}] library-mirror: '
+          'manga=${mangas.length} written=$written skipped=$skipped '
+          'ms=${mirrorMs ?? watch.elapsedMilliseconds}\n',
+        );
+      }),
     );
   }
 
@@ -77,6 +107,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   });
   final offlineFirst =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  final fetchWatch = Stopwatch()..start();
   try {
     list = await libraryWithOfflineFallback(
       fetch: () async {
@@ -105,7 +136,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     recordDiagnostic(
       redactTokens(
         '[${DateTime.now().toIso8601String()}] library-list: failed '
-        'offlineFirst=$offlineFirst error=${e.runtimeType}: $e\n',
+        'offlineFirst=$offlineFirst ms=${fetchWatch.elapsedMilliseconds} '
+        'error=${e.runtimeType}: $e\n',
       ),
     );
     rethrow;
@@ -114,7 +146,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] library-list: '
     'source=${fromServer ? 'server' : 'catalog'} manga=${list?.length} '
-    'offlineFirst=$offlineFirst\n',
+    'offlineFirst=$offlineFirst ms=${fetchWatch.elapsedMilliseconds}\n',
   );
   startPostWork();
   return list;

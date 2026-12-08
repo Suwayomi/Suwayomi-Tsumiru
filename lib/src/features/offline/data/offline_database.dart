@@ -55,6 +55,12 @@ class OfflineMangas extends Table {
   // Cache the sort axis for reconciliation and background snapshots; direction is display-only.
   TextColumn get chapterSortMode => textEnum<ChapterSortAxis>().nullable()();
 
+  // What the library mirror last wrote, keyed as OfflineSync keys it, so a
+  // fetch with the same values skips its write, also after a restart. Set
+  // only once a whole mirror committed; every other write to a column the
+  // mirror writes must clear it.
+  TextColumn get mirrorKey => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -172,7 +178,7 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.e);
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -419,6 +425,12 @@ class OfflineDatabase extends _$OfflineDatabase {
           offlineCategories.pendingWebUiMetaJson,
         );
       }
+      if (from < 22 && await _hasTable(offlineMangas)) {
+        await _addColumnIfMissing(m, offlineMangas, offlineMangas.mirrorKey);
+        // A build from before keys existed writes series without clearing
+        // them, and may record version 21 again: drop what it left behind.
+        await customStatement('UPDATE offline_mangas SET mirror_key = NULL');
+      }
     },
     beforeOpen: (details) async {
       if (!details.wasCreated) await _addMissingColumns();
@@ -562,6 +574,8 @@ class OfflineDatabase extends _$OfflineDatabase {
       totalChapters: Value(totalChapters),
       // Absent server meta must clear the cached sort mode.
       chapterSortMode: Value(chapterSortMode),
+      // The mirror sets it again once its whole write commits.
+      mirrorKey: const Value(null),
     ),
   );
 
@@ -700,6 +714,13 @@ class OfflineDatabase extends _$OfflineDatabase {
   /// [serverIds] must come from a successful fetch; never prune after a failed fetch.
   Future<void> pruneRemovedCategories(Set<int> serverIds) =>
       transaction(() async {
+        // The links removed below are still in these series' mirror keys:
+        // clearing the keys lets the next sync write the series again.
+        final relinked = selectOnly(offlineMangaCategories)
+          ..addColumns([offlineMangaCategories.mangaId])
+          ..where(offlineMangaCategories.categoryId.isNotIn(serverIds));
+        await (update(offlineMangas)..where((t) => t.id.isInQuery(relinked)))
+            .write(const OfflineMangasCompanion(mirrorKey: Value(null)));
         await (delete(
           offlineMangaCategories,
         )..where((t) => t.categoryId.isNotIn(serverIds))).go();
@@ -844,7 +865,10 @@ class OfflineDatabase extends _$OfflineDatabase {
       meta[key] = value;
     }
     await (update(offlineMangas)..where((t) => t.id.equals(mangaId))).write(
-      OfflineMangasCompanion(metaJson: Value(jsonEncode(meta))),
+      OfflineMangasCompanion(
+        metaJson: Value(jsonEncode(meta)),
+        mirrorKey: const Value(null),
+      ),
     );
   }
 
@@ -1091,6 +1115,44 @@ class OfflineDatabase extends _$OfflineDatabase {
     if (matched > 0) _ackGen[chapterId] = ++_pushGen;
   }
 
+  /// The key the library mirror last wrote per series, of [mangaId] alone
+  /// when given.
+  Future<Map<int, String>> mirrorKeys({int? mangaId}) async {
+    final t = offlineMangas;
+    final query = selectOnly(t)
+      ..addColumns([t.id, t.mirrorKey])
+      ..where(
+        t.mirrorKey.isNotNull() &
+            (mangaId == null ? const Constant(true) : t.id.equals(mangaId)),
+      );
+    return {
+      for (final row in await query.get())
+        row.read(t.id)!: row.read(t.mirrorKey)!,
+    };
+  }
+
+  Future<void> setMirrorKey(int mangaId, String key) =>
+      (update(offlineMangas)..where((t) => t.id.equals(mangaId))).write(
+        OfflineMangasCompanion(mirrorKey: Value(key)),
+      );
+
+  /// Series with an acknowledged read state that their stored unread count
+  /// does not include yet: the rows a mirror write would align
+  /// (see [alignSyncedReadBaseline]). Of [mangaId] alone when given.
+  Future<Set<int>> mangaWithUnalignedReadStates({int? mangaId}) async {
+    final t = offlineChapters;
+    final query = selectOnly(t, distinct: true)
+      ..addColumns([t.mangaId])
+      ..where(
+        t.readStateDirty.equals(false) &
+            t.isRead.equalsExp(t.syncedIsRead).not() &
+            (mangaId == null
+                ? const Constant(true)
+                : t.mangaId.equals(mangaId)),
+      );
+    return {for (final row in await query.get()) row.read(t.mangaId)!};
+  }
+
   /// Retires corrections only for clean rows acknowledged before [upToGen].
   /// Capture [upToGen] before fetching the aggregate; returns corrections needing a later fetch.
   Future<int> alignSyncedReadBaseline(
@@ -1271,7 +1333,10 @@ class OfflineDatabase extends _$OfflineDatabase {
       for (final entry in inLibraryAtById.entries) {
         b.update(
           offlineMangas,
-          OfflineMangasCompanion(inLibraryAt: Value(entry.value)),
+          OfflineMangasCompanion(
+            inLibraryAt: Value(entry.value),
+            mirrorKey: const Value(null),
+          ),
           where: (t) =>
               t.id.equals(entry.key) &
               t.inLibraryAt.equals(kLibraryRemovedSentinel),
@@ -1311,7 +1376,10 @@ class OfflineDatabase extends _$OfflineDatabase {
     return (update(
       offlineMangas,
     )..where((t) => t.id.isNotIn(libraryIds))).write(
-      const OfflineMangasCompanion(inLibraryAt: Value(kLibraryRemovedSentinel)),
+      const OfflineMangasCompanion(
+        inLibraryAt: Value(kLibraryRemovedSentinel),
+        mirrorKey: Value(null),
+      ),
     );
   }
 

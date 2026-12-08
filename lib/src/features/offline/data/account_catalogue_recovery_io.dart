@@ -92,6 +92,7 @@ void _reconcile(String source, String target, Map<int, bool> choices) {
             manga['id'] as int: manga['title'] as String,
       };
       final conflicts = <AccountProgressConflict>[];
+      final relinked = <Object?>{};
       current.execute('BEGIN IMMEDIATE');
       try {
         for (final table in tables) {
@@ -141,6 +142,9 @@ void _reconcile(String source, String target, Map<int, bool> choices) {
                   'INSERT OR REPLACE INTO _account_recovery_choices VALUES (?,?,?)',
                   [row['id'], _reading(row), _reading(inserted)],
                 );
+              }
+              if (name == 'offline_manga_categories') {
+                relinked.add(row['manga_id']);
               }
               continue;
             }
@@ -222,6 +226,21 @@ void _reconcile(String source, String target, Map<int, bool> choices) {
               [id, originalState, _reading(resolved)],
             );
           }
+        }
+        // Merged category links are missing from these series' mirror keys:
+        // clearing the keys lets the next sync write the series again.
+        if (relinked.isNotEmpty &&
+            current
+                .select(
+                  "SELECT 1 FROM pragma_table_info('offline_mangas') "
+                  "WHERE name = 'mirror_key'",
+                )
+                .isNotEmpty) {
+          current.execute(
+            'UPDATE offline_mangas SET mirror_key = NULL WHERE id IN '
+            '(${relinked.map((_) => '?').join(',')})',
+            relinked.toList(),
+          );
         }
         _check(current, target);
         current.execute('COMMIT');
