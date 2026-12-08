@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -21,8 +24,9 @@ const _tabletPortrait = Size(768, 1024);
 const _duoPortrait = Size(669, 951);
 const _landscape = Size(1024, 768);
 const _phonePortrait = Size(466, 678);
-const _hidden = ['SystemUiOverlay.bottom'];
-const _visible = ['SystemUiOverlay.top', 'SystemUiOverlay.bottom'];
+const _systemUiChannel = MethodChannel('tsumiru/system_ui');
+const _setMode = 'SystemChrome.setEnabledSystemUIMode';
+const _setOverlays = 'SystemChrome.setEnabledSystemUIOverlays';
 
 Future<ProviderContainer> _settings({bool? enabled}) async {
   SharedPreferences.setMockInitialValues({
@@ -34,29 +38,49 @@ Future<ProviderContainer> _settings({bool? enabled}) async {
   );
 }
 
-List<MethodCall> _recordSystemUi(WidgetTester tester) {
+List<MethodCall> _recordSystemUi(
+  WidgetTester tester, {
+  Future<void>? Function()? onEdgeToEdge,
+}) {
   final calls = <MethodCall>[];
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
     // Flutter dispatches manual mode through the overlays method.
-    if (call.method == 'SystemChrome.setEnabledSystemUIOverlays' ||
-        call.method == 'SystemChrome.setEnabledSystemUIMode') {
+    if (call.method == _setOverlays || call.method == _setMode) {
       calls.add(call);
+    }
+    if (call.method == _setMode &&
+        call.arguments == 'SystemUiMode.edgeToEdge') {
+      await onEdgeToEdge?.call();
     }
     return null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
+  messenger.setMockMethodCallHandler(_systemUiChannel, (call) async {
+    calls.add(call);
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    messenger.setMockMethodCallHandler(_systemUiChannel, null);
+  });
   return calls;
 }
 
-void _expectOverlays(List<MethodCall> calls, List<List<String>> expected) {
-  expect(
-    calls.map((call) => call.method),
-    everyElement('SystemChrome.setEnabledSystemUIOverlays'),
-  );
-  expect(calls.map((call) => call.arguments), expected);
+void _expectStatusBar(List<MethodCall> calls, List<bool> hiddenStates) {
+  expect(calls.map((call) => [call.method, call.arguments]), [
+    for (final hidden in hiddenStates)
+      if (defaultTargetPlatform == TargetPlatform.android) ...[
+        [_setMode, 'SystemUiMode.edgeToEdge'],
+        [
+          'setStatusBarHidden',
+          {'hidden': hidden},
+        ],
+      ] else
+        [
+          _setOverlays,
+          [if (!hidden) 'SystemUiOverlay.top', 'SystemUiOverlay.bottom'],
+        ],
+  ]);
 }
 
 Future<void> _pumpPolicy(WidgetTester tester, ProviderContainer container) {
@@ -146,14 +170,7 @@ void main() {
       preference.update(false);
       await tester.pump();
 
-      _expectOverlays(calls, [
-        _hidden,
-        _visible,
-        _hidden,
-        _visible,
-        _hidden,
-        _visible,
-      ]);
+      _expectStatusBar(calls, [true, false, true, false, true, false]);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,
@@ -180,7 +197,7 @@ void main() {
     final calls = _recordSystemUi(tester);
     final container = await _settings(enabled: true);
     await _pumpPolicy(tester, container);
-    _expectOverlays(calls, [_hidden]);
+    _expectStatusBar(calls, [true]);
 
     final owners = container.read(readerOwnsSystemUiProvider.notifier);
     final preference = container.read(
@@ -201,11 +218,11 @@ void main() {
     owners.acquire(second);
     owners.release(first);
     await tester.pump();
-    _expectOverlays(calls, [_hidden]);
+    _expectStatusBar(calls, [true]);
 
     owners.release(second);
     await tester.pump();
-    _expectOverlays(calls, [_hidden, _hidden]);
+    _expectStatusBar(calls, [true, true]);
   });
 
   testWidgets('restores both overlays after the reader with preference off', (
@@ -221,7 +238,7 @@ void main() {
 
     owners.release(token);
     await tester.pump();
-    _expectOverlays(calls, [_visible]);
+    _expectStatusBar(calls, [false]);
   });
 
   testWidgets('restores overlays when ownership changes between frames', (
@@ -237,16 +254,93 @@ void main() {
     owners.acquire(token);
     owners.release(token);
     await tester.pump();
-    _expectOverlays(calls, [_visible]);
+    _expectStatusBar(calls, [false]);
   });
 
-  for (final (platform, visible) in [
-    (TargetPlatform.android, true),
-    (TargetPlatform.iOS, true),
-    (TargetPlatform.macOS, false),
-    (TargetPlatform.linux, false),
+  testWidgets('reader acquisition cancels a pending Android status bar write', (
+    tester,
+  ) async {
+    final edgeToEdge = Completer<void>();
+    final calls = _recordSystemUi(
+      tester,
+      onEdgeToEdge: () => edgeToEdge.future,
+    );
+    final pending = applyAppSystemUi(hideStatusBar: true);
+    await tester.pump();
+    expect(calls.single.arguments, 'SystemUiMode.edgeToEdge');
+
+    final container = ProviderContainer.test();
+    container.read(readerOwnsSystemUiProvider.notifier).acquire(Object());
+    edgeToEdge.complete();
+    await pending;
+    expect(calls, hasLength(1));
+  });
+
+  testWidgets('only the newest Android policy writes status bar visibility', (
+    tester,
+  ) async {
+    final firstEdgeToEdge = Completer<void>();
+    var edgeToEdgeCalls = 0;
+    final calls = _recordSystemUi(
+      tester,
+      onEdgeToEdge: () =>
+          edgeToEdgeCalls++ == 0 ? firstEdgeToEdge.future : null,
+    );
+    final pending = applyAppSystemUi(hideStatusBar: true);
+    await tester.pump();
+    expect(calls.single.arguments, 'SystemUiMode.edgeToEdge');
+
+    await applyAppSystemUi(hideStatusBar: false);
+    firstEdgeToEdge.complete();
+    await pending;
+    _expectStatusBar(calls.skip(1).toList(), [false]);
+  });
+
+  testWidgets('Android resumes the applied policy only while the app owns UI', (
+    tester,
+  ) async {
+    final calls = _recordSystemUi(tester);
+    final container = await _settings(enabled: true);
+    await _pumpPolicy(tester, container);
+    _expectStatusBar(calls, [true]);
+
+    void resume() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    resume();
+    await tester.pump();
+    _expectStatusBar(calls, [true, true]);
+
+    final owners = container.read(readerOwnsSystemUiProvider.notifier);
+    final token = Object();
+    owners.acquire(token);
+    resume();
+    await tester.pump();
+    _expectStatusBar(calls, [true, true]);
+
+    container.read(hideStatusBarLargePortraitProvider.notifier).update(false);
+    owners.release(token);
+    await tester.pump();
+    _expectStatusBar(calls, [true, true, false]);
+
+    resume();
+    await tester.pump();
+    _expectStatusBar(calls, [true, true, false, false]);
+  });
+
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
   ]) {
-    testWidgets('General and settings search agree', (tester) async {
+    testWidgets('General and settings search agree as the window changes', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final container = await _settings();
       var resultIds = <String>[];
       await tester.pumpWidget(
@@ -271,11 +365,24 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
       final tile = find.byType(HideStatusBarTile);
-      expect(tile, visible ? findsOneWidget : findsNothing);
-      expect(resultIds, visible ? [_settingId] : <String>[]);
-      if (visible) {
+      final mobile =
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+      for (final (size, largeWindow) in [
+        (const Size(400, 800), false),
+        (_phonePortrait, false),
+        (const Size(600, 800), true),
+        (_duoPortrait, true),
+        (const Size(800, 600), true),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        final visible = mobile && largeWindow;
+        expect(canHideStatusBar(size.shortestSide), visible, reason: '$size');
+        expect(tile, visible ? findsOneWidget : findsNothing, reason: '$size');
+        expect(resultIds, visible ? [_settingId] : <String>[], reason: '$size');
+      }
+      if (mobile) {
         final parent = tester.widget<SettingsHighlightTarget>(
           find.ancestor(
             of: tile,

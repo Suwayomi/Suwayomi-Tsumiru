@@ -254,7 +254,7 @@ class ReaderScreen extends HookConsumerWidget {
       var active = true;
       final readerOwns = ref.read(readerOwnsSystemUiProvider.notifier);
       Future.microtask(() {
-        if (active) readerOwns.acquire(uiToken);
+        if (active) readerOwns.acquire(uiToken, showStatusBar: !fullscreen);
       });
       return () {
         active = false;
@@ -312,8 +312,8 @@ class ReaderScreen extends HookConsumerWidget {
           } else {
             readerOwns.release(uiToken);
           }
-          if (!canHideStatusBar()) {
-            applyAppSystemUi(hideStatusBar: false);
+          if (!isStatusBarPolicyPlatform()) {
+            unawaited(applyAppSystemUi(hideStatusBar: false));
           }
           // Await the progress flush before invalidating lists so they refetch the saved read state.
           debounce.value?.cancel();

@@ -61,7 +61,9 @@ class GeneralScreen extends ConsumerWidget {
                       MediaQuery.sizeOf(context).shortestSide,
                     ))
                       portraitTile,
-                    if (canHideStatusBar())
+                    if (canHideStatusBar(
+                      MediaQuery.sizeOf(context).shortestSide,
+                    ))
                       const SettingsHighlightTarget(
                         id: 'hideStatusBarLargePortrait',
                         child: HideStatusBarTile(),

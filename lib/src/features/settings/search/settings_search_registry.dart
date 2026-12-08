@@ -85,7 +85,7 @@ List<SettingsSearchEntry> get generalSettingsSearchEntries => [
     open: (c) => const GeneralSettingsRoute(
       highlight: 'hideStatusBarLargePortrait',
     ).push(c),
-    visible: (_, _) => canHideStatusBar(),
+    visible: (_, c) => canHideStatusBar(MediaQuery.sizeOf(c).shortestSide),
   ),
   SettingsSearchEntry(
     id: 'persistentSearchBar',

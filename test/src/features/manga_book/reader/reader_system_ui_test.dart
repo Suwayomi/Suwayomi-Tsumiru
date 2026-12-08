@@ -21,6 +21,11 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/webui_meta/webui_settings.dart';
 
+const _systemUiChannel = MethodChannel('tsumiru/system_ui');
+const _edgeToEdge = 'SystemUiMode.edgeToEdge';
+const _immersive = 'SystemUiMode.immersiveSticky';
+const _ios = TargetPlatformVariant({TargetPlatform.iOS});
+
 class _EmptyManga extends MangaWithId {
   @override
   Future<MangaDto?> build({required int mangaId}) async => null;
@@ -43,28 +48,44 @@ Future<
     GoRouter router,
     ProviderContainer container,
     List<List<Object?>> overlays,
+    List<Object?> androidCalls,
     _PopObserver observer,
   })
 >
-_pumpReaderApp(WidgetTester tester, {required bool hideStatusBar}) async {
+_pumpReaderApp(
+  WidgetTester tester, {
+  required bool hideStatusBar,
+  bool readerFullscreen = true,
+  Size size = const Size(768, 1024),
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(768, 1024);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
 
   final overlays = <List<Object?>>[];
+  final androidCalls = <Object?>[];
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
     if (call.method == 'SystemChrome.setEnabledSystemUIOverlays') {
       overlays.add(call.arguments as List<Object?>);
     }
+    if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+      androidCalls.add(call.arguments);
+    }
     return null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
+  messenger.setMockMethodCallHandler(_systemUiChannel, (call) async {
+    androidCalls.add([call.method, call.arguments]);
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    messenger.setMockMethodCallHandler(_systemUiChannel, null);
+  });
 
   SharedPreferences.setMockInitialValues({
     DBKeys.hideStatusBarLargePortrait.name: hideStatusBar,
+    DBKeys.readerFullscreen.name: readerFullscreen,
   });
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer.test(
@@ -110,6 +131,7 @@ _pumpReaderApp(WidgetTester tester, {required bool hideStatusBar}) async {
     router: router,
     container: container,
     overlays: overlays,
+    androidCalls: androidCalls,
     observer: observer,
   );
 }
@@ -118,10 +140,8 @@ void main() {
   testWidgets('chapter replacement keeps ownership until router.go exits', (
     tester,
   ) async {
-    final (:router, :container, :overlays, :observer) = await _pumpReaderApp(
-      tester,
-      hideStatusBar: false,
-    );
+    final (:router, :container, :overlays, :observer, androidCalls: _) =
+        await _pumpReaderApp(tester, hideStatusBar: false);
     final ownership = <bool>[];
     container.listen(readerOwnsSystemUiProvider, (_, owns) {
       ownership.add(owns);
@@ -146,15 +166,13 @@ void main() {
     expect(overlays, [
       ['SystemUiOverlay.top', 'SystemUiOverlay.bottom'],
     ]);
-  });
+  }, variant: _ios);
 
   testWidgets('disposing the reader without a pop restores both overlays', (
     tester,
   ) async {
-    final (:router, :container, :overlays, :observer) = await _pumpReaderApp(
-      tester,
-      hideStatusBar: false,
-    );
+    final (:router, :container, :overlays, :observer, androidCalls: _) =
+        await _pumpReaderApp(tester, hideStatusBar: false);
     router.push<void>('/reader/1');
     await tester.pumpAndSettle();
     expect(container.read(readerOwnsSystemUiProvider), isTrue);
@@ -169,15 +187,13 @@ void main() {
     expect(overlays, [
       ['SystemUiOverlay.top', 'SystemUiOverlay.bottom'],
     ]);
-  });
+  }, variant: _ios);
 
   testWidgets('pop reapplies the portrait policy during the exit transition', (
     tester,
   ) async {
-    final (:router, :container, :overlays, observer: _) = await _pumpReaderApp(
-      tester,
-      hideStatusBar: true,
-    );
+    final (:router, :container, :overlays, observer: _, androidCalls: _) =
+        await _pumpReaderApp(tester, hideStatusBar: true);
     router.push<void>('/reader/1');
     await tester.pumpAndSettle();
     expect(container.read(readerOwnsSystemUiProvider), isTrue);
@@ -197,5 +213,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReaderScreen), findsNothing);
     expect(overlays, hasLength(1));
+  }, variant: _ios);
+
+  testWidgets('Android reader pop restores edge-to-edge with the status bar', (
+    tester,
+  ) async {
+    final (
+      :router,
+      :container,
+      :overlays,
+      :androidCalls,
+      observer: _,
+    ) = await _pumpReaderApp(
+      tester,
+      hideStatusBar: false,
+      size: const Size(466, 678),
+    );
+    expect(androidCalls, isEmpty);
+
+    router.push<void>('/reader/1');
+    await tester.pumpAndSettle();
+    expect(container.read(readerOwnsSystemUiProvider), isTrue);
+    expect(androidCalls, [_immersive]);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(container.read(readerOwnsSystemUiProvider), isFalse);
+    expect(overlays, isEmpty);
+    expect(androidCalls, [
+      _immersive,
+      _edgeToEdge,
+      [
+        'setStatusBarHidden',
+        {'hidden': false},
+      ],
+    ]);
+  });
+
+  testWidgets('Android reader with fullscreen off shows a hidden status bar', (
+    tester,
+  ) async {
+    final (
+      :router,
+      :androidCalls,
+      container: _,
+      overlays: _,
+      observer: _,
+    ) = await _pumpReaderApp(
+      tester,
+      hideStatusBar: true,
+      readerFullscreen: false,
+    );
+
+    router.push<void>('/reader/1');
+    await tester.pumpAndSettle();
+    expect(androidCalls, [
+      _edgeToEdge,
+      [
+        'setStatusBarHidden',
+        {'hidden': true},
+      ],
+      _edgeToEdge,
+      [
+        'setStatusBarHidden',
+        {'hidden': false},
+      ],
+    ]);
   });
 }
