@@ -21,6 +21,7 @@ import '../../../utils/platform/platform_runtime.dart';
 import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
+import '../../manga_book/presentation/reader/controller/reader_load_ahead.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
 import '../../offline/data/background/catchup_settings.dart';
 import '../../offline/data/offline_repository.dart';
@@ -539,6 +540,16 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
     open: (c) => const ReaderSettingsRoute(highlight: 'feedbackToasts').push(c),
     visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'loadAheadOnlyOverWifi',
+    title: (l) => l.loadAheadOnlyOverWifi,
+    subtitle: (l) => l.loadAheadOnlyOverWifiSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) => const ReaderSettingsRoute(
+      highlight: 'loadAheadOnlyOverWifi',
+    ).push(c),
+    visible: (_, _) => supportsLoadAheadOnlyOverWifi(),
   ),
   SettingsSearchEntry(
     id: 'mouseScrollSpeed',

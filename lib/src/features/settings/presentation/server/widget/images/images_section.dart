@@ -11,6 +11,7 @@ import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../account/data/account_providers.dart';
 import '../../../../../account/domain/account_access.dart';
+import '../../../../../offline/data/offline_cover_warmer.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import 'data/images_repository.dart';
@@ -111,6 +112,9 @@ class ImagesSection extends HookConsumerWidget {
                               await ref
                                   .read(coverCacheManagerProvider)
                                   .emptyCache();
+                              ref
+                                  .read(offlineCoverWarmerProvider.notifier)
+                                  .forgetWarmedCovers();
                               // Decoded covers stay in memory until restart otherwise.
                               PaintingBinding.instance.imageCache.clear();
                               PaintingBinding.instance.imageCache

@@ -29,6 +29,8 @@ void main() {
       final support = await Directory.systemTemp.createTemp(
         'recovery-journey-',
       );
+      final previousPaths = PathProviderPlatform.instance;
+      addTearDown(() => PathProviderPlatform.instance = previousPaths);
       PathProviderPlatform.instance = _Support(support.path);
       final legacy = (await initOfflineStorage())!;
       final root = legacy.paths.baseDir;

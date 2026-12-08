@@ -63,7 +63,14 @@ void main() {
         );
   });
 
-  tearDown(() => db.close());
+  tearDown(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+    await db.close();
+  });
 
   for (final acquireFails in [false, true]) {
     testWidgets(

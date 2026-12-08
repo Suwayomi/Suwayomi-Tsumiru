@@ -9,6 +9,7 @@ import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/library/data/category_repository.dart';
 import 'package:tsumiru/src/features/library/data/default_category.dart';
+import 'package:tsumiru/src/features/library/domain/category/category_model.dart';
 import 'package:tsumiru/src/features/library/domain/category/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/library/presentation/category/controller/edit_category_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/category_library_options.dart';
@@ -214,6 +215,132 @@ void main() {
     container.read(libraryActiveCategoryProvider.notifier).update(2);
     expect(shown(), [1, 2]);
   });
+
+  test('All tab hides for a single category and skips hidden-only manga', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({'showAllCategoryTab': true});
+    final defaultCat = _category(1, 'Default', defaultCategory: true, totalCount: 1);
+    final completeCat = _category(2, 'Complete', totalCount: 1);
+    final hiddenCat = _category(
+      3,
+      'Hidden',
+      totalCount: 1,
+      meta: [
+        Fragment$CategoryDto$meta(
+          key: kCategoryHiddenMetaKey,
+          value: 'true',
+        ),
+      ],
+    );
+
+    expect(
+      defaultLibraryTabIds(
+        [defaultCat],
+        visibleCount: 1,
+        showAllTabEnabled: true,
+        style: LibraryGroupStyle.tabs,
+      ),
+      [1],
+    );
+    expect(
+      defaultLibraryTabIds(
+        [defaultCat, completeCat],
+        visibleCount: 2,
+        showAllTabEnabled: true,
+        style: LibraryGroupStyle.tabs,
+      ),
+      [kAllCategoryId, 1, 2],
+    );
+    expect(
+      defaultLibraryTabIds(
+        [defaultCat, completeCat],
+        visibleCount: 2,
+        showAllTabEnabled: true,
+        style: LibraryGroupStyle.headers,
+      ),
+      [1, 2],
+    );
+    expect(
+      defaultLibraryTabIds(
+        [defaultCat],
+        visibleCount: 2,
+        showAllTabEnabled: true,
+        style: LibraryGroupStyle.tabs,
+      ),
+      [kAllCategoryId, 1],
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        defaultCategoryIdProvider.overrideWith((ref) async => 1),
+        categoryControllerProvider.overrideWith(
+          () => _StaticCategories([defaultCat, completeCat, hiddenCat]),
+        ),
+        libraryMangaListProvider.overrideWith(
+          (ref) async => [
+            _filterManga(10, unread: 1, categories: const []),
+            _filterManga(11, unread: 1, categories: const [2]),
+            _filterManga(12, unread: 1, categories: const [3]),
+            _filterManga(13, unread: 1, categories: const [2, 3]),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(categoryControllerProvider.future);
+    final visibleIds = (await container.read(
+      categoryMangaListProvider(kAllCategoryId).future,
+    ))!
+        .map((m) => m.id)
+        .toList();
+    expect(visibleIds, [10, 11, 13]);
+
+    container.read(showHiddenCategoriesProvider.notifier).update(true);
+    final withHiddenIds = (await container.read(
+      categoryMangaListProvider(kAllCategoryId).future,
+    ))!
+        .map((m) => m.id)
+        .toList();
+    expect(withHiddenIds, [10, 11, 12, 13]);
+
+    SharedPreferences.setMockInitialValues({'showAllCategoryTab': true});
+    final unknownDefault = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        defaultCategoryIdProvider.overrideWith((ref) async => null),
+        categoryControllerProvider.overrideWith(
+          () => _StaticCategories([defaultCat, completeCat, hiddenCat]),
+        ),
+        libraryMangaListProvider.overrideWith(
+          (ref) async => [
+            _filterManga(10, unread: 1, categories: const []),
+            _filterManga(11, unread: 1, categories: const [2]),
+            _filterManga(12, unread: 1, categories: const [3]),
+          ],
+        ),
+      ],
+    );
+    addTearDown(unknownDefault.dispose);
+    await unknownDefault.read(categoryControllerProvider.future);
+    final unknownDefaultIds = (await unknownDefault.read(
+      categoryMangaListProvider(kAllCategoryId).future,
+    ))!
+        .map((m) => m.id)
+        .toList();
+    expect(unknownDefaultIds, [11]);
+  });
+}
+
+class _StaticCategories extends CategoryController {
+  _StaticCategories(this.items);
+  final List<Fragment$CategoryDto> items;
+  @override
+  Future<List<Fragment$CategoryDto>?> build() async => items;
 }
 
 class _EmptyCategories extends CategoryController {

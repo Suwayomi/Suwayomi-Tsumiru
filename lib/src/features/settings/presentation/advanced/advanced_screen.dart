@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,9 +22,11 @@ import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/upcoming/controller/upcoming_controller.dart';
+import '../../../offline/data/offline_cover_warmer.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'copy_crash_log_tile.dart';
+import 'verbose_logging_tile.dart';
 
 class AdvancedScreen extends ConsumerWidget {
   const AdvancedScreen({super.key});
@@ -58,6 +61,9 @@ class AdvancedScreen extends ConsumerWidget {
                           await ref
                               .read(coverCacheManagerProvider)
                               .emptyCache();
+                          ref
+                              .read(offlineCoverWarmerProvider.notifier)
+                              .forgetWarmedCovers();
                           // Decoded covers stay in memory until restart otherwise.
                           PaintingBinding.instance.imageCache.clear();
                           PaintingBinding.instance.imageCache
@@ -150,6 +156,7 @@ class AdvancedScreen extends ConsumerWidget {
                     ),
                     ),
                     const CopyCrashLogTile(),
+                    if (!kIsWeb) const VerboseLoggingTile(),
                   ],
                 ),
               ],

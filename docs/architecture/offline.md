@@ -12,6 +12,8 @@ Save chapters to the device and read them with **no server connection**, with au
 
 Design notes: there is **no foreign key** from chapters to mangas — a chapter whose server manga is gone becomes `deviceState = orphaned` instead of cascade-deleting. The metadata upserts (`upsertMangaMetadata` / `upsertChapterMetadata`) deliberately exclude device-managed columns (`deviceState`, `bytes`, `thumbnailRelPath`) from `ON CONFLICT UPDATE`, so a metadata sync can never clobber download state.
 
+Journal: account and non-account catalogues use write-ahead logging with `catalogueReaders` reader isolates (`offline_bootstrap_io.dart`). A select outside a transaction runs on a reader and sees the last commit, so a long write no longer queues every read behind it; selects inside a transaction stay on the writer. The unclaimed legacy root catalogue keeps rollback journaling, because account migration copies it as a single file.
+
 `data/offline_repository.dart` — `OfflineRepository`, the single interface over Drift (`localChapterPages`, `watchChapterState`, `keepRuleFor`, …). `data/offline_paths.dart` — `OfflinePaths`, pure path arithmetic (`<mangaId>/<chapterId>/<NNN>.<ext>` final, `<mangaId>/<chapterId>.part/` staging, forward-slash relative paths). `data/offline_page_store*.dart` — `OfflinePageStore` (abstract) + `IoOfflinePageStore` (writes page bytes to disk).
 
 ## Chapters are atomic

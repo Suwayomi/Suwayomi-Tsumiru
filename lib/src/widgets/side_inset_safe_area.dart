@@ -32,6 +32,15 @@ class SideInsetStyle {
   int get hashCode => Object.hash(fill, drawUnder);
 }
 
+/// Minimum width for treating a side inset as a column that can hold controls.
+const kSideColumnMinWidth = 72.0;
+
+/// Distance from the top of the column to the bottom of the status backing.
+///
+/// iOS reports the cover screen's entire column as a side inset, so the
+/// status backing's extent is specified here from the iPhone Duo layout.
+const kSideColumnStatusExtent = 160.0;
+
 /// Keeps compact layouts out of side insets.
 ///
 /// iPhone Duo's outer display is a compact portrait window with the status

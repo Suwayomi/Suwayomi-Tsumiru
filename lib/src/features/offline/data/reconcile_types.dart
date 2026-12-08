@@ -41,3 +41,14 @@ class ReconcilePlan {
   static const empty =
       ReconcilePlan(toDownload: {}, toEvict: {}, overCapWarning: false);
 }
+
+/// A read-only look at a reconcile: [effective] when a locked run would
+/// change something, [pending] when the manga has queued or running downloads.
+class ReconcilePreview {
+  const ReconcilePreview({required this.effective, required this.pending});
+
+  final bool effective;
+  final bool pending;
+
+  static const idle = ReconcilePreview(effective: false, pending: false);
+}

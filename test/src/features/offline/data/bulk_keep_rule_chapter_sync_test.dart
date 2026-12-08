@@ -64,6 +64,13 @@ void main() {
           (_) async => tmp.path,
         );
   });
+  tearDownAll(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        ),
+  );
 
   setUp(resetChapterCatchUpStateForTest);
   tearDown(resetChapterCatchUpStateForTest);

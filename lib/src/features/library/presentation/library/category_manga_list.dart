@@ -46,6 +46,7 @@ import '../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
+import '../../data/default_category.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
@@ -508,7 +509,11 @@ class CategoryMangaList extends HookConsumerWidget {
             unawaited(
               ref
                   .read(updatesRepositoryProvider)
-                  .fetchUpdates(categoryId: categoryId)
+                  .fetchUpdates(
+                    categoryId: categoryId == kAllCategoryId
+                        ? null
+                        : categoryId,
+                  )
                   .catchError((Object _) {}),
             );
             ref.invalidate(libraryMangaListProvider);

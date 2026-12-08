@@ -236,6 +236,42 @@ void main() {
     },
   );
 
+  test('sync adopts worker tokens once, then leaves the store alone', () async {
+    await login(jwt(2000000000, 'A'), 'refresh-A');
+    final controller = container.read(notificationsControllerProvider);
+    await controller.sync();
+    final store = NotificationStateStore(prefs);
+    final published = store.readTokenRecord()!;
+    // The worker refreshed in the background.
+    final refreshedAccess = jwt(2000000100, 'A');
+    await store.writeTokenRecord(
+      published.copyWith(
+        gen: published.gen + 1,
+        accessToken: refreshedAccess,
+        refreshToken: 'refresh-A2',
+      ),
+    );
+
+    await controller.sync();
+    final credentials = container.read(authCredentialsStoreProvider).value!;
+    expect(credentials.uiAccessToken, refreshedAccess);
+    expect(credentials.uiRefreshToken, 'refresh-A2');
+
+    // Writing the same tokens again would notify every credentials listener,
+    // the server identity among them, whose change publishes and syncs again.
+    var emissions = 0;
+    final sub = container.listen(
+      authCredentialsStoreProvider,
+      (_, _) => emissions++,
+    );
+    addTearDown(sub.close);
+    await controller.sync();
+    await controller.sync();
+    expect(emissions, 0);
+    expect(store.readTokenRecord()!.accessToken, refreshedAccess);
+    expect(store.readTokenRecord()!.gen, published.gen + 1);
+  });
+
   test(
     'the detection key survives a launch and a switch to the LAN address',
     () async {
@@ -305,5 +341,40 @@ void main() {
 
     expect(schedule.registrations, hasLength(1));
     expect(schedule.cancellations, [kNewChapterPeriodicName]);
+  });
+
+  test('an unchanged schedule is not applied again', () async {
+    await config();
+    await writeCatchupWorkSpec(container.read);
+    await reconcileBackgroundSchedule();
+    await reconcileBackgroundSchedule();
+    expect(schedule.registrations, hasLength(1));
+
+    await config(notices: true, charging: true);
+    await reconcileBackgroundSchedule();
+    expect(
+      schedule.registrations,
+      hasLength(1),
+      reason: 'download demand ignores charging, so nothing changed',
+    );
+
+    await prefs.setBool(DBKeys.offlineDownloadsPaused.name, true);
+    await reconcileBackgroundSchedule();
+    expect(schedule.registrations, hasLength(2));
+    expect(schedule.registrations.last.requiresCharging, isTrue);
+  });
+
+  test('an unchanged spec is not written again', () async {
+    final store = CatchupStateStore(prefs);
+    var changes = <bool>[];
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    expect(changes, [true, false]);
+
+    changes = [];
+    await db.setChapterDeviceState(5, OfflineDeviceState.downloaded);
+    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
+    expect(changes, [true]);
+    expect(store.readSpec()!.queuedChapters, isEmpty);
   });
 }

@@ -148,4 +148,121 @@ void main() {
   // ── RC5: convergence under storage cap ──────────────────────────────────────
 
   // ── RC5: convergence under storage cap ──────────────────────────────────────
+
+  // ── preview: plan without the download lock ────────────────────────────────
+
+  OfflineReconciler previewer({bool server = true}) => OfflineReconciler(
+    db: db,
+    nets: SafetyNetConfig.off,
+    onDownload: (_) async => fail('a preview must not queue'),
+    onEvict: (_) async => fail('a preview must not evict'),
+    now: DateTime(2026, 3, 1),
+    onServerDownload: server
+        ? (_) async => fail('a preview must not ask the server')
+        : null,
+  );
+
+  test('a preview of a settled manga is idle', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+    await seedChapter(1, 1, dev: OfflineDeviceState.downloaded);
+    await seedChapter(2, 2, read: true);
+
+    final preview = await previewer().preview(1);
+
+    expect(preview.effective, isFalse);
+    expect(preview.pending, isFalse);
+  });
+
+  test('a queued chapter is pending, not new work', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+    await seedChapter(1, 1, dev: OfflineDeviceState.queued);
+    await seedChapter(2, 2, dev: OfflineDeviceState.downloading);
+
+    final preview = await previewer().preview(1);
+
+    expect(preview.effective, isFalse, reason: 'queueChapter is a no-op');
+    expect(preview.pending, isTrue);
+  });
+
+  test('a preview sees each kind of change', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+    await seedChapter(1, 1);
+    expect(
+      (await previewer().preview(1)).effective,
+      isTrue,
+      reason: 'a wanted chapter to queue',
+    );
+
+    await db.setChapterDeviceState(1, OfflineDeviceState.downloaded);
+    await db.upsertChapterMetadata(
+      id: 1,
+      mangaId: 1,
+      name: 'c1',
+      chapterIndex: 1,
+      isRead: true,
+      lastPageRead: 0,
+      isBookmarked: false,
+      serverIsDownloaded: true,
+      pageCount: 1,
+      updatedAt: DateTime(2026),
+    );
+    expect(
+      (await previewer().preview(1)).effective,
+      isTrue,
+      reason: 'a read copy to evict',
+    );
+
+    await seedChapter(2, 2, serverDl: false);
+    expect(
+      (await previewer().preview(1)).effective,
+      isTrue,
+      reason: 'a server copy to ask for',
+    );
+  });
+
+  test('a preview writes nothing, even when a locked run would', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.all, 3);
+    await seedChapter(1, 1, serverDl: false);
+    await seedChapter(2, 2);
+    for (var attempt = 0; attempt < 5; attempt++) {
+      await db.incrementServerFetchAttempts(1);
+    }
+    await db.incrementServerFetchAttempts(2);
+
+    final preview = await previewer().preview(1);
+
+    expect(preview.effective, isTrue);
+    final giveUp = (await db.chapterById(1))!;
+    expect(giveUp.deviceState, OfflineDeviceState.none);
+    expect(giveUp.serverFetchAttempts, 5);
+    expect((await db.chapterById(2))!.serverFetchAttempts, 1);
+  });
+
+  test('only a retry reset is still work', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+    await seedChapter(1, 1, dev: OfflineDeviceState.downloaded);
+    await db.incrementServerFetchAttempts(1);
+
+    expect((await previewer().preview(1)).effective, isTrue);
+    await previewer().reconcileManga(1);
+    expect((await db.chapterById(1))!.serverFetchAttempts, 0);
+    expect(
+      (await previewer().preview(1)).effective,
+      isFalse,
+      reason: 'a locked run converges',
+    );
+  });
+
+  test('a launch-shaped preview ignores server-only work', () async {
+    await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+    await db.setKeepRule(1, OfflineKeepRule.all, 3);
+    await seedChapter(1, 1, serverDl: false);
+
+    expect((await previewer(server: false).preview(1)).effective, isFalse);
+  });
 }
