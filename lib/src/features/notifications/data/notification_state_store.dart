@@ -297,8 +297,11 @@ class NotificationStateStore {
     return NotificationStateStore(prefs);
   }
 
+  // Identical writes are skipped: each one rewrites the whole preferences file.
   Future<void> writeConfig(NotificationWorkerConfig config) async {
-    if (!await _prefs.setString(_configKey, jsonEncode(config.toJson()))) {
+    final raw = jsonEncode(config.toJson());
+    if (_prefs.getString(_configKey) == raw) return;
+    if (!await _prefs.setString(_configKey, raw)) {
       throw StateError('Failed to save notification worker config');
     }
   }
@@ -321,7 +324,9 @@ class NotificationStateStore {
   }
 
   Future<void> writeTokenRecord(BackgroundTokenRecord record) async {
-    if (!await _prefs.setString(_tokenKey, jsonEncode(record.toJson()))) {
+    final raw = jsonEncode(record.toJson());
+    if (_prefs.getString(_tokenKey) == raw) return;
+    if (!await _prefs.setString(_tokenKey, raw)) {
       throw StateError('Failed to save notification token record');
     }
   }

@@ -21,6 +21,9 @@ void main() {
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
     );
     addTearDown(container.dispose);
+    // turnOn awaits a platform call; unwatched, the provider would be disposed
+    // meanwhile once another test file has initialized the binding.
+    container.listen(eInkModeProvider, (_, _) {});
 
     container.read(animatePageTransitionsProvider.notifier).update(true);
     container

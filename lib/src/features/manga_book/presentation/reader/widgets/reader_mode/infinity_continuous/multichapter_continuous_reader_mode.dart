@@ -48,6 +48,7 @@ import '../../../../manga_details/controller/manga_details_controller.dart';
 import '../../../../manga_details/controller/scanlator_dedup.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
+import '../../../controller/reader_load_ahead.dart';
 import '../../../controller/reader_settings_model.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/flush_progress_on_lifecycle.dart';
@@ -733,19 +734,26 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       info.dispose();
     }
 
+    final canLoadAhead = ref.watch(readerCanLoadAheadProvider);
+    final canLoadAheadRef = useRef(canLoadAhead);
+    canLoadAheadRef.value = canLoadAhead;
+    final lastPrefetchIndex = useRef<int?>(null);
+
     // Prefetch in reading order; a new seek or chapter load cancels the old sweep by generation.
     void prefetchPagesFrom(int startGlobalIndex) {
       final gen = ++prefetchGen.value;
+      final loadAhead = canLoadAheadRef.value;
+      lastPrefetchIndex.value = startGlobalIndex;
       Future(() async {
         final urls = <String>[
           for (final c in loadedRef.value) ...c.pages.pages,
         ];
         if (urls.isEmpty) return;
-        final start = startGlobalIndex.clamp(0, urls.length - 1);
-        final order = <int>[
-          for (var i = start; i < urls.length; i++) i,
-          for (var i = start - 1; i >= 0; i--) i,
-        ];
+        final order = buildContinuousPrefetchOrder(
+          urls: urls,
+          startGlobalIndex: startGlobalIndex,
+          canLoadAhead: loadAhead,
+        );
         for (final i in order) {
           if (!context.mounted || prefetchGen.value != gen) return;
           try {
@@ -772,6 +780,15 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       });
       return () => adjustIdleTimer.value?.cancel();
     }, const []);
+
+    final lastCanLoadAhead = useRef<bool?>(null);
+    useEffect(() {
+      final previous = lastCanLoadAhead.value;
+      lastCanLoadAhead.value = canLoadAhead;
+      if (previous == null || previous == canLoadAhead) return null;
+      prefetchPagesFrom(currentGlobalIndex());
+      return null;
+    }, [canLoadAhead]);
 
     // Suppress neighbour loading while a programmatic jump settles.
     void markScrollAdjusting() {
@@ -1097,6 +1114,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
               InfinityContinuousConfig.minVisibleAreaThreshold,
         );
         if (globalIdx == null) return;
+        if (!canLoadAheadRef.value && lastPrefetchIndex.value != globalIdx) {
+          prefetchPagesFrom(globalIdx);
+        }
 
         int cumulative = 0;
         for (final ch in loaded) {
