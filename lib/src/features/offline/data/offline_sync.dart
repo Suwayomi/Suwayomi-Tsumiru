@@ -329,8 +329,10 @@ typedef MirrorState = ({Map<int, String> keys, Set<int> unaligned});
 
 // Only what the mirror writes: the aggregate also carries values the server
 // computes per request (age, chaptersAge), so two identical fetches never
-// compare equal as DTOs.
-String _mirrorKey(MangaDto manga) => jsonEncode([
+// compare equal as DTOs. The version prefix changes with the key's contents,
+// so a key from an older build never matches without a schema step.
+const _mirrorKeyVersion = '1:';
+String _mirrorKey(MangaDto manga) => _mirrorKeyVersion + jsonEncode([
   manga.title,
   manga.thumbnailUrl,
   manga.thumbnailUrlLastFetched,

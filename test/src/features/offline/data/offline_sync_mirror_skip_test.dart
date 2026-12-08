@@ -190,6 +190,24 @@ void main() {
       await db.restoreLibraryTimestamps({1: '1699000000000'});
       await expectWrittenAgain();
     });
+
+    test('a category the server removed', () async {
+      await db
+          .into(db.offlineMangaCategories)
+          .insert(
+            OfflineMangaCategoriesCompanion.insert(mangaId: 1, categoryId: 5),
+          );
+      await db.pruneRemovedCategories({});
+      await expectWrittenAgain();
+    });
+
+    test('a key from another key version', () async {
+      await db.customStatement(
+        "UPDATE offline_mangas SET mirror_key = substr(mirror_key, 3) "
+        'WHERE id = 1',
+      );
+      await expectWrittenAgain();
+    });
   });
 
   test('a library run reads the catalogue once and decides the same', () async {

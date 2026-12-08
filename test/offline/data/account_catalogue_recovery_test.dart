@@ -94,4 +94,37 @@ void main() {
     );
     after.close();
   });
+
+  test('merged category links clear the mirror key of their series', () async {
+    for (final path in [source, target]) {
+      final db = sqlite3.open(path);
+      db.execute(
+        'CREATE TABLE offline_mangas (id INTEGER PRIMARY KEY, title TEXT NOT NULL, mirror_key TEXT)',
+      );
+      db.execute(
+        'CREATE TABLE offline_manga_categories (manga_id INTEGER NOT NULL, category_id INTEGER NOT NULL, PRIMARY KEY (manga_id, category_id))',
+      );
+      db.execute(
+        "INSERT INTO offline_mangas VALUES (1,'One','key-1'),(2,'Two','key-2')",
+      );
+      db.execute('INSERT INTO offline_manga_categories VALUES (2,3)');
+      db.close();
+    }
+    final old = sqlite3.open(source);
+    old.execute('INSERT INTO offline_manga_categories VALUES (1,5)');
+    old.close();
+
+    await reconcileAccountCatalogues(source, target);
+
+    final merged = sqlite3.open(target);
+    final keys = merged
+        .select('SELECT id,mirror_key FROM offline_mangas ORDER BY id')
+        .map((row) => row.values)
+        .toList();
+    merged.close();
+    expect(keys, [
+      [1, null],
+      [2, 'key-2'],
+    ]);
+  });
 }

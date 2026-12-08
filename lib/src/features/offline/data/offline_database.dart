@@ -714,6 +714,13 @@ class OfflineDatabase extends _$OfflineDatabase {
   /// [serverIds] must come from a successful fetch; never prune after a failed fetch.
   Future<void> pruneRemovedCategories(Set<int> serverIds) =>
       transaction(() async {
+        // The links removed below are still in these series' mirror keys:
+        // clearing the keys lets the next sync write the series again.
+        final relinked = selectOnly(offlineMangaCategories)
+          ..addColumns([offlineMangaCategories.mangaId])
+          ..where(offlineMangaCategories.categoryId.isNotIn(serverIds));
+        await (update(offlineMangas)..where((t) => t.id.isInQuery(relinked)))
+            .write(const OfflineMangasCompanion(mirrorKey: Value(null)));
         await (delete(
           offlineMangaCategories,
         )..where((t) => t.categoryId.isNotIn(serverIds))).go();
