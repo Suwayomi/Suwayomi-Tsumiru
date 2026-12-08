@@ -70,6 +70,13 @@ class AlwaysShowChapterTransition extends _$AlwaysShowChapterTransition
 }
 
 @riverpod
+class ReaderLoadAheadOnlyOverWifi extends _$ReaderLoadAheadOnlyOverWifi
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.readerLoadAheadOnlyOverWifi);
+}
+
+@riverpod
 class FlashOnPageChange extends _$FlashOnPageChange
     with SharedPreferenceClientMixin<bool> {
   @override
