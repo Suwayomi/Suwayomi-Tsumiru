@@ -173,6 +173,170 @@ void main() {
     auth.adopt('account-a');
     await warmer.warmLibraryCovers(manga);
     expect(cache.downloads, hasLength(2));
-    expect(cache.lookups.last, cache.downloads.first.key);
+    expect(
+      cache.lookups,
+      hasLength(2),
+      reason: "account A's cover is known cached under its own key",
+    );
   });
+
+  group('covers known cached are not looked up again', () {
+    late SharedPreferences prefs;
+    late _CountingCache cache;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      cache = _CountingCache();
+    });
+
+    // A new container is a new process: nothing remembered in memory.
+    Future<OfflineCoverWarmer> launch() async {
+      final auth = _SessionStore();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authCredentialsStoreProvider.overrideWith(() => auth),
+          authTypeKeyProvider.overrideWith(_UiLogin.new),
+          coverCacheManagerProvider.overrideWithValue(cache),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authCredentialsStoreProvider.future);
+      auth.adopt('account-a');
+      return container.read(offlineCoverWarmerProvider.notifier);
+    }
+
+    final library = [
+      for (var id = 1; id <= 3; id++)
+        _manga(id, thumbnailUrl: '/manga/$id/thumbnail'),
+    ];
+
+    test('on a reload in the same process', () async {
+      final warmer = await launch();
+      await warmer.warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3));
+      expect(cache.downloads, hasLength(3));
+
+      await warmer.warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3));
+      expect(cache.downloads, hasLength(3));
+    });
+
+    test('after a restart with the same library', () async {
+      await (await launch()).warmLibraryCovers(library);
+      cache.lookups.clear();
+
+      await (await launch()).warmLibraryCovers(library);
+      expect(cache.lookups, isEmpty);
+    });
+
+    test('but every cover is checked for a changed library', () async {
+      await (await launch()).warmLibraryCovers(library);
+      cache.lookups.clear();
+
+      await (await launch()).warmLibraryCovers([
+        ...library,
+        _manga(4, thumbnailUrl: '/manga/4/thumbnail'),
+      ]);
+      expect(cache.lookups, hasLength(4));
+    });
+
+    test('a week later', () async {
+      await (await launch()).warmLibraryCovers(library);
+      final stored = prefs.getString('offline_cover_warm_signature')!;
+      final weekAgo = DateTime.now()
+          .subtract(const Duration(days: 8))
+          .millisecondsSinceEpoch;
+      await prefs.setString(
+        'offline_cover_warm_signature',
+        '${stored.substring(0, stored.lastIndexOf(':'))}:$weekAgo',
+      );
+      cache.lookups.clear();
+
+      await (await launch()).warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3));
+    });
+
+    test('once the cover cache was emptied', () async {
+      final warmer = await launch();
+      await warmer.warmLibraryCovers(library);
+      warmer.forgetWarmedCovers();
+      cache.lookups.clear();
+
+      await warmer.warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3));
+      cache.lookups.clear();
+      warmer.forgetWarmedCovers();
+      await (await launch()).warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3));
+    });
+
+    test(
+      'except a cover that could not be fetched, retried until it is',
+      () async {
+        cache.failing.add(2);
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.downloads, hasLength(2));
+        cache.lookups.clear();
+
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.lookups, hasLength(1));
+        expect(cache.lookups.single, contains('/manga/2/'));
+
+        cache.failing.clear();
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.downloads, hasLength(3));
+        cache.lookups.clear();
+
+        await (await launch()).warmLibraryCovers(library);
+        expect(cache.lookups, isEmpty);
+      },
+    );
+
+    test('a retry does not postpone the weekly full check', () async {
+      cache.failing.add(2);
+      await (await launch()).warmLibraryCovers(library);
+      final firstCheck = prefs.getString('offline_cover_warm_signature');
+
+      await (await launch()).warmLibraryCovers(library);
+      expect(prefs.getString('offline_cover_warm_signature'), firstCheck);
+    });
+  });
+}
+
+class _CountingCache extends _RecordingCacheManager {
+  final lookups = <String>[];
+
+  /// Series whose cover download fails.
+  final failing = <int>{};
+
+  @override
+  Future<FileInfo?> getFileFromCache(
+    String key, {
+    bool ignoreMemCache = false,
+  }) {
+    lookups.add(key);
+    return super.getFileFromCache(key, ignoreMemCache: ignoreMemCache);
+  }
+
+  @override
+  Future<FileInfo> downloadFile(
+    String url, {
+    String? key,
+    Map<String, String>? authHeaders,
+    bool force = false,
+  }) async {
+    if (failing.any((id) => url.contains('/manga/$id/'))) {
+      throw const HttpExceptionWithStatus(500, 'down');
+    }
+    final result = await super.downloadFile(
+      url,
+      key: key,
+      authHeaders: authHeaders,
+      force: force,
+    );
+    cachedKeys.add(key ?? url);
+    return result;
+  }
 }
