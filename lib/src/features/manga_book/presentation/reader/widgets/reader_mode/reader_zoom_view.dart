@@ -20,6 +20,7 @@ class ReaderZoomView extends HookWidget {
     required this.minScale,
     required this.pinchEnabled,
     required this.doubleTapToZoom,
+    this.modifierScrollToZoom = false,
     this.onScaleChanged,
     required this.child,
   });
@@ -34,6 +35,7 @@ class ReaderZoomView extends HookWidget {
   final double minScale;
   final bool pinchEnabled;
   final bool doubleTapToZoom;
+  final bool modifierScrollToZoom;
 
   /// Invoked with the live user-facing scale (1.0 = unzoomed) any time it
   /// changes, e.g. so callers can yield competing single-finger gestures
@@ -48,7 +50,9 @@ class ReaderZoomView extends HookWidget {
     // Read live scale for each double tap so intervening pinches cannot desynchronise the toggle.
     void onDoubleTap(TapDownDetails details) {
       if (!zoomController.isAttached) return;
-      final target = zoomController.scale > 1.01 ? 1.0 : zoomInTarget;
+      final target = (zoomController.scale - 1.0).abs() > 0.01
+          ? 1.0
+          : zoomInTarget;
       zoomController.setScaleWithAnimation(
         target,
         duration: context.reduceMotion
@@ -66,6 +70,7 @@ class ReaderZoomView extends HookWidget {
       maxScale: maxScale,
       minScale: minScale,
       pinchEnabled: pinchEnabled,
+      modifierScrollToZoom: modifierScrollToZoom,
       onDoubleTap: doubleTapToZoom ? onDoubleTap : null,
       onScaleChanged: onScaleChanged,
       // Hold the scrollable so the scale recognizer can win its gesture arena.

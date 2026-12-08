@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -23,11 +22,13 @@ import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../../utils/texture_limit.dart';
 import '../../../../../../../utils/theme/brand.dart';
 import '../../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../../../widgets/server_image.dart';
 import '../../../../../../../widgets/zoom/scroll_offset_to_scroll_controller.dart';
+import '../../../../../../../widgets/zoom/zoom_view.dart';
 import '../../../../../../history/presentation/history_controller.dart';
 import '../../../../../../offline/data/offline_download_providers.dart';
 import '../../../../../../offline/data/offline_repository.dart';
@@ -564,6 +565,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final bool isDoubleTapZoomEnabled = ref
         .watch(longStripDoubleTapToZoomProvider)
         .ifNull(true);
+    final bool desktopZoom = isDesktopTarget;
+    final bool modifierScrollToZoom = desktopZoom && isPinchToZoomEnabled;
     final bool isZoomOutDisabled = ref
         .watch(longStripDisableZoomOutProvider)
         .ifNull();
@@ -1742,7 +1745,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       speed: mouseScrollSpeed,
       axis: scrollDirection,
       reverse: reverse,
-      positionOf: () => scrollOffsetController.position,
+      positionOf: () => modifierScrollToZoom && isZoomScrollModifierPressed()
+          ? null
+          : scrollOffsetController.position,
       child: edgeAwareList,
     );
 
@@ -1758,17 +1763,20 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     );
 
     final child = AppUtils.wrapOn(
-      !kIsWeb &&
-              (Platform.isAndroid || Platform.isIOS) &&
-              (isPinchToZoomEnabled || isDoubleTapZoomEnabled)
+      isPinchToZoomEnabled || isDoubleTapZoomEnabled
           ? (Widget child) => ReaderZoomView(
               controller: zoomScrollController,
               scrollAxis: scrollDirection,
               reverse: reverse,
               maxScale: InfinityContinuousConfig.maxZoomScale,
-              minScale: isZoomOutDisabled ? 1 : 0.5,
+              minScale: isZoomOutDisabled
+                  ? 1
+                  : desktopZoom
+                  ? InfinityContinuousConfig.desktopMinZoomScale
+                  : InfinityContinuousConfig.mobileMinZoomScale,
               pinchEnabled: isPinchToZoomEnabled,
               doubleTapToZoom: isDoubleTapZoomEnabled,
+              modifierScrollToZoom: modifierScrollToZoom,
               onScaleChanged: (scale) {
                 final notifier = ref.read(readerIsZoomedInProvider.notifier);
                 final zoomed = scale > 1.01;

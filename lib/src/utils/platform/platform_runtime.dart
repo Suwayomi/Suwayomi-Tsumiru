@@ -19,6 +19,12 @@ bool get isDesktopPlatform =>
 
 bool get isKeyboardRuntime => kIsWeb || isDesktopPlatform;
 
+bool get isDesktopTarget =>
+    isDesktopPlatform ||
+    (kIsWeb &&
+        defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS);
+
 /// Test override for Android-only controls; null uses the real platform.
 @visibleForTesting
 bool? debugAndroidOverride;
