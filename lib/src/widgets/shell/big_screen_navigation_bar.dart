@@ -24,10 +24,14 @@ class BigScreenNavigationBar extends ConsumerWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.inSideColumn = false,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+
+  /// Fits the rail into a compact window's side inset below the status bar.
+  final bool inSideColumn;
 
   NavigationRailDestination getNavigationRailDestination(
     BuildContext context,
@@ -37,9 +41,16 @@ class BigScreenNavigationBar extends ConsumerWidget {
     int extensionUpdates,
   ) {
     final icon = NavMotionIcon(data, selected: selected);
+    final label = Text(
+      data.label(context),
+      maxLines: inSideColumn ? 1 : null,
+      softWrap: inSideColumn ? false : null,
+    );
     return NavigationRailDestination(
       icon: badgedNavIcon(icon, data, downloadsPaused, extensionUpdates),
-      label: Text(data.label(context)),
+      label: inSideColumn
+          ? FittedBox(fit: BoxFit.scaleDown, child: label)
+          : label,
     );
   }
 
@@ -76,6 +87,7 @@ class BigScreenNavigationBar extends ConsumerWidget {
       icon: logoIcon,
     );
 
+    final flat = BrandColors.of(context).flat;
     // NavigationRail cannot scroll itself; allow short windows to scroll destinations.
     final rail = LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -84,7 +96,9 @@ class BigScreenNavigationBar extends ConsumerWidget {
           child: IntrinsicHeight(
             child: NavigationRail(
               useIndicator: true,
-              elevation: BrandColors.of(context).flat ? null : 5,
+              elevation: inSideColumn || flat ? null : 5,
+              backgroundColor: inSideColumn ? Colors.transparent : null,
+              groupAlignment: inSideColumn ? 1 : null,
               extended: false,
               labelType: alwaysShowLabels
                   ? NavigationRailLabelType.all
@@ -108,7 +122,7 @@ class BigScreenNavigationBar extends ConsumerWidget {
         ),
       ),
     );
-    if (!BrandColors.of(context).flat) return rail;
+    if (inSideColumn || !flat) return rail;
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
