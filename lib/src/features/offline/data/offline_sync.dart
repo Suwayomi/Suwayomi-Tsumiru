@@ -129,24 +129,27 @@ class OfflineSync {
   Future<Set<int>> _syncChapters(List<ChapterDto> chapters) async {
     if (!_current) return {};
     final now = DateTime.now();
-    // Preserve pending local changes until up-sync succeeds.
-    final dirty = {for (final c in await _db.dirtyChapters()) c.id: c};
-    if (!_current) return {};
-    // Persisted baselines survive a restart between acknowledgement and aggregate refresh.
-    final existingRows = await _db.chaptersByIds([
-      for (final c in chapters) c.id,
-    ]);
-    if (!_current) return {};
-    final newlyRead = <int>{
-      for (final c in chapters)
-        if (!(dirty[c.id]?.readStateDirty ?? false) &&
-            existingRows[c.id] != null &&
-            !existingRows[c.id]!.isRead &&
-            c.user.isRead)
-          c.id,
-    };
+    var newlyRead = <int>{};
+    // Reads stay inside the transaction: outside it they run on a reader
+    // connection and can miss a local write still in flight, which the
+    // upsert would then overwrite with the server's value.
     // Mixed real and fallback chapter numbers could falsely merge distinct chapters after interruption.
-    await _db.transaction(() async {
+    final applied = await _db.transaction(() async {
+      // Preserve pending local changes until up-sync succeeds.
+      final dirty = {for (final c in await _db.dirtyChapters()) c.id: c};
+      // Persisted baselines survive a restart between acknowledgement and aggregate refresh.
+      final existingRows = await _db.chaptersByIds([
+        for (final c in chapters) c.id,
+      ]);
+      if (!_current) return false;
+      newlyRead = {
+        for (final c in chapters)
+          if (!(dirty[c.id]?.readStateDirty ?? false) &&
+              existingRows[c.id] != null &&
+              !existingRows[c.id]!.isRead &&
+              c.user.isRead)
+            c.id,
+      };
       for (final c in chapters) {
         final local = dirty[c.id];
         // Preserve each field only under its own dirty flag.
@@ -179,11 +182,12 @@ class OfflineSync {
           lastReadAt: c.user.lastReadAt,
         );
       }
+      return true;
     });
 
     // Orphan missing downloaded chapters only; active downloads belong to the worker.
     // An empty fetch must never orphan everything; gone rows without device content can be deleted.
-    if (!_current) return {};
+    if (!applied || !_current) return {};
     final serverIdsByManga = <int, Set<int>>{};
     for (final c in chapters) {
       (serverIdsByManga[c.mangaId] ??= <int>{}).add(c.id);

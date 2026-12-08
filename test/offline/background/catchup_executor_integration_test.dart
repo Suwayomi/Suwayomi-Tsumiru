@@ -230,6 +230,28 @@ void main() {
 
   tearDown(() async {
     if (!releasePage.isCompleted) releasePage.complete();
+    // These handlers assert on the calls they get: later test files in the
+    // same isolate must not inherit them.
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+      null,
+    );
+    for (final method in [
+      'registerPeriodicTask',
+      'registerOneOffTask',
+      'cancelByUniqueName',
+    ]) {
+      messenger.setMockMessageHandler(
+        'dev.flutter.pigeon.workmanager_platform_interface.WorkmanagerHostApi.$method',
+        null,
+      );
+    }
     await server.close(force: true);
     try {
       if (await tmp.exists()) await tmp.delete(recursive: true);

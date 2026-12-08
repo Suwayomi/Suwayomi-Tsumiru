@@ -9,6 +9,8 @@ import '../../offline/data/offline_repository.dart';
 import '../../offline/data/server_reachability.dart';
 import 'category_repository.dart';
 
+const int kAllCategoryId = -1;
+
 final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
   if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) return 0;
   final serverUnreachable = ref.watch(serverUnreachableProvider);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -5,6 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/logger/logger.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
@@ -260,10 +262,22 @@ int? libraryOptionsCategoryId(Ref ref) {
   if (!ref.watch(useCategoryLibraryOptionsProvider)) return null;
   final sections = libraryShowsAllCategorySections(ref);
   final categories = ref.watch(libraryShownCategoryListProvider).value ?? [];
-  final ids = categories.map((category) => category.id).toList();
+  final visibleCount =
+      (ref.watch(visibleCategoryListProvider).value ?? categories).length;
+  final style =
+      ref.watch(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs;
+  final showAll = ref.watch(showAllCategoryTabProvider) == true;
   final active = sections
       ? ref.watch(libraryVisibleSectionProvider)
       : ref.watch(libraryActiveCategoryProvider);
+  final ids = sections
+      ? categories.map((category) => category.id).toList()
+      : defaultLibraryTabIds(
+          categories,
+          visibleCount: visibleCount,
+          showAllTabEnabled: showAll,
+          style: style,
+        );
   return ids.contains(active) ? active : ids.firstOrNull;
 }
 
@@ -310,6 +324,13 @@ class CategoryLibraryMetadata extends _$CategoryLibraryMetadata {
   @override
   Map<String, String> build(int categoryId) {
     ref.keepAlive();
+    if (categoryId == kAllCategoryId) {
+      return decodeOfflineMeta(
+        ref
+            .watch(sharedPreferencesProvider)
+            .getString(DBKeys.allCategoryLibraryMeta.name),
+      );
+    }
     final storage = ref.watch(offlineRuntimeStorageProvider);
     if (!identical(storage, _storage)) {
       _storage = storage;
@@ -359,10 +380,6 @@ class CategoryLibraryMetadata extends _$CategoryLibraryMetadata {
   }
 
   void write(Map<String, String?> values) {
-    final repo = ref.read(categoryRepositoryProvider);
-    final sync = ref.read(categoryMetaSyncProvider);
-    final toast = ref.read(toastProvider);
-    final generation = _generation;
     final updates = {...values};
     final migration = num.tryParse(readWebUiValue(state, 'migration') ?? '0');
     // WebUI migration 10 moved hasTrackerBinding under {filters, mode}.
@@ -391,13 +408,25 @@ class CategoryLibraryMetadata extends _$CategoryLibraryMetadata {
     final next = {...state};
     for (final plan in plans) {
       for (final key in plan.delete) {
-        _optimistic[key] = null;
+        if (categoryId != kAllCategoryId) _optimistic[key] = null;
         next.remove(key);
       }
-      _optimistic.addAll(plan.set);
+      if (categoryId != kAllCategoryId) _optimistic.addAll(plan.set);
       next.addAll(plan.set);
     }
     state = next;
+    if (categoryId == kAllCategoryId) {
+      unawaited(
+        ref
+            .read(sharedPreferencesProvider)
+            .setString(DBKeys.allCategoryLibraryMeta.name, jsonEncode(next)),
+      );
+      return;
+    }
+    final repo = ref.read(categoryRepositoryProvider);
+    final sync = ref.read(categoryMetaSyncProvider);
+    final toast = ref.read(toastProvider);
+    final generation = _generation;
     final db = ref.read(offlineActiveProvider)
         ? ref.read(offlineRuntimeStorageProvider)?.db
         : null;

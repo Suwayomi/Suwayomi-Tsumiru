@@ -76,13 +76,20 @@ class LibraryMangaGroup extends ConsumerWidget {
               ],
             ),
           ),
-          if (style == LibraryGroupStyle.tabs)
+          if (style == LibraryGroupStyle.tabs) ...[
             CustomCheckboxListTile(
               title: context.l10n.categoryTabs,
               provider: categoryTabsProvider,
               onChanged: ref.read(categoryTabsProvider.notifier).update,
-            )
-          else
+            ),
+            if (current == LibraryGroup.byDefault)
+              CustomCheckboxListTile(
+                title: context.l10n.showAllCategoryTab,
+                provider: showAllCategoryTabProvider,
+                onChanged:
+                    ref.read(showAllCategoryTabProvider.notifier).update,
+              ),
+          ] else
             CustomCheckboxListTile(
               title: context.l10n.sectionHeadersShowAllCategories,
               provider: sectionHeadersShowAllCategoriesProvider,

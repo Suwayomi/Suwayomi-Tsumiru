@@ -5,8 +5,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 //
 // With "Ignore safe area" on, the page draws under side insets (iPhone Duo's
-// cover-screen status column, a notch in landscape), so the reader chrome has
-// to keep its controls out of them while its bars still run to the edge.
+// cover-screen status column, a notch in landscape), so the reader chrome
+// keeps its other controls clear while the side seek bar can use a wide column.
 
 import 'dart:math' as math;
 
@@ -39,6 +39,8 @@ Future<void> _pumpChrome(
   required EdgeInsets insets,
   bool useBottomSeekBar = false,
   bool showSideSeekBar = true,
+  bool ignoreSafeArea = true,
+  bool expandUtilsBar = true,
   Map<String, Object> prefValues = const {},
 }) async {
   tester.view.physicalSize = _window;
@@ -49,50 +51,54 @@ Future<void> _pumpChrome(
   final prefs = await SharedPreferences.getInstance();
   final visibility = ValueNotifier(true);
   addTearDown(visibility.dispose);
-  final utilsBarExpanded = ValueNotifier(true);
+  final utilsBarExpanded = ValueNotifier(expandUtilsBar);
   addTearDown(utilsBarExpanded.dispose);
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
-        chapterProvider(chapterId: 1).overrideWithBuild(
-          (ref, _) => testChapter(),
-        ),
+        chapterProvider(
+          chapterId: 1,
+        ).overrideWithBuild((ref, _) => testChapter()),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: Builder(
-            // What the reader sees with "Ignore safe area" on: nothing above
-            // it has applied the insets.
             builder: (context) => MediaQuery(
               data: MediaQuery.of(
                 context,
               ).copyWith(padding: insets, viewPadding: insets),
-              child: ReaderChrome(
-                manga: testManga(),
-                chapter: testChapter(),
-                chapterPages: ChapterPagesDto(
-                  chapter: ChapterPagesChapterDto(id: 1, pageCount: 3),
-                  pages: const ['a', 'b', 'c'],
+              child: SafeArea(
+                left: !ignoreSafeArea,
+                right: !ignoreSafeArea,
+                top: !ignoreSafeArea,
+                bottom: !ignoreSafeArea,
+                child: ReaderChrome(
+                  manga: testManga(),
+                  chapter: testChapter(),
+                  chapterPages: ChapterPagesDto(
+                    chapter: ChapterPagesChapterDto(id: 1, pageCount: 3),
+                    pages: const ['a', 'b', 'c'],
+                  ),
+                  currentIndex: 0,
+                  totalPageCount: null,
+                  visibility: visibility,
+                  utilsBarExpanded: utilsBarExpanded,
+                  useBottomSeekBar: useBottomSeekBar,
+                  showSideSeekBar: showSideSeekBar,
+                  scrollDirection: Axis.vertical,
+                  onPreviousChapter: () {},
+                  onNextChapter: () {},
+                  resolvedReaderMode: ReaderMode.webtoon,
+                  autoScrollSupported: true,
+                  reverseSeekBar: false,
+                  onChanged: (_) {},
+                  onOpenSettings: () {},
+                  onOpenReaderMode: () {},
                 ),
-                currentIndex: 0,
-                totalPageCount: null,
-                visibility: visibility,
-                utilsBarExpanded: utilsBarExpanded,
-                useBottomSeekBar: useBottomSeekBar,
-                showSideSeekBar: showSideSeekBar,
-                scrollDirection: Axis.vertical,
-                onPreviousChapter: () {},
-                onNextChapter: () {},
-                resolvedReaderMode: ReaderMode.webtoon,
-                autoScrollSupported: true,
-                reverseSeekBar: false,
-                onChanged: (_) {},
-                onOpenSettings: () {},
-                onOpenReaderMode: () {},
               ),
             ),
           ),
@@ -104,17 +110,27 @@ Future<void> _pumpChrome(
   await tester.pumpAndSettle();
 }
 
-/// Every control the chrome shows: buttons and seek bars.
-Iterable<Rect> _controlRects(WidgetTester tester) => [
-  ...find.byType(IconButton).evaluate(),
-  ...find.byType(BrandPageSeekBar).evaluate(),
-].map((element) {
-  final box = element.renderObject! as RenderBox;
-  return box.localToGlobal(Offset.zero) & box.size;
-});
+/// Controls outside the side seek bar, which has its own placement checks.
+Iterable<Rect> _controlRects() {
+  final controls = find.byWidgetPredicate(
+    (widget) => widget is IconButton || widget is BrandPageSeekBar,
+  );
+  final sideSeekBarControls = find.descendant(
+    of: find.byType(ReaderSideSeekBar),
+    matching: controls,
+  );
+  return controls
+      .evaluate()
+      .toSet()
+      .difference(sideSeekBarControls.evaluate().toSet())
+      .map((element) {
+        final box = element.renderObject! as RenderBox;
+        return box.localToGlobal(Offset.zero) & box.size;
+      });
+}
 
-void _expectClear(WidgetTester tester, {double left = 0, double right = 0}) {
-  final rects = _controlRects(tester).toList();
+void _expectClear({double left = 0, double right = 0}) {
+  final rects = _controlRects().toList();
   expect(rects, isNotEmpty);
   for (final rect in rects) {
     expect(rect.left, greaterThanOrEqualTo(left - 0.01), reason: '$rect');
@@ -131,25 +147,52 @@ Rect _barBackground<T extends Widget>(WidgetTester tester) => tester.getRect(
 );
 
 void main() {
-  testWidgets('controls stay out of a right side column', (tester) async {
+  testWidgets('side seek bar sits below the status bar in the right column', (
+    tester,
+  ) async {
     await _pumpChrome(
       tester,
       insets: const EdgeInsets.only(right: _column),
+      expandUtilsBar: false,
     );
 
-    _expectClear(tester, right: _column);
-    // The side seek bar keeps its 6 pt gap from the column, not the screen.
+    _expectClear(right: _column);
+    final seekBar = tester.getRect(find.byType(ReaderSideSeekBar));
+    expect(seekBar.center.dx, _window.width - _column / 2);
+    expect(seekBar.left, greaterThanOrEqualTo(_window.width - _column));
+    expect(seekBar.right, lessThanOrEqualTo(_window.width));
+    expect(seekBar.top, 160 + 8);
+  });
+
+  testWidgets('side seek bar clears taller top chrome in a column', (
+    tester,
+  ) async {
+    await _pumpChrome(
+      tester,
+      insets: const EdgeInsets.only(top: 160, right: _column),
+    );
+
+    final chromeBottom = tester.getRect(find.byType(ReaderUtilsBar)).bottom;
+    expect(chromeBottom, greaterThan(160));
     expect(
-      tester.getRect(find.byType(ReaderSideSeekBar)).right,
-      _window.width - _column - 6,
+      tester.getRect(find.byType(ReaderSideSeekBar)).top,
+      chromeBottom + 8,
     );
   });
 
+  testWidgets('right-handed side seek bar clears a narrow right inset', (
+    tester,
+  ) async {
+    await _pumpChrome(tester, insets: const EdgeInsets.only(right: 59));
+
+    _expectClear(right: 59);
+    final seekBar = tester.getRect(find.byType(ReaderSideSeekBar));
+    expect(seekBar.right, _window.width - 59 - 6);
+    expect(seekBar.top, tester.getRect(find.byType(ReaderUtilsBar)).bottom + 8);
+  });
+
   testWidgets('bar backgrounds still run under the column', (tester) async {
-    await _pumpChrome(
-      tester,
-      insets: const EdgeInsets.only(right: _column),
-    );
+    await _pumpChrome(tester, insets: const EdgeInsets.only(right: _column));
 
     for (final rect in [
       _barBackground<ReaderTopBar>(tester),
@@ -177,29 +220,57 @@ void main() {
     );
 
     expect(find.byType(BrandPageSeekBar), findsOneWidget);
-    _expectClear(tester, right: _column);
+    _expectClear(right: _column);
   });
 
-  testWidgets('left-handed side seek bar clears a left inset', (
+  testWidgets('left-handed side seek bar uses a 72 pt left column', (
     tester,
   ) async {
+    await _pumpChrome(
+      tester,
+      insets: const EdgeInsets.only(left: 72),
+      expandUtilsBar: false,
+      prefValues: const {'leftHandedVerticalSeekbar': true},
+    );
+
+    _expectClear(left: 72);
+    final seekBar = tester.getRect(find.byType(ReaderSideSeekBar));
+    expect(seekBar.center.dx, 72 / 2);
+    expect(seekBar.left, greaterThanOrEqualTo(0));
+    expect(seekBar.right, lessThanOrEqualTo(72));
+    expect(seekBar.top, 160 + 8);
+  });
+
+  testWidgets('left-handed side seek bar stays opposite a right column', (
+    tester,
+  ) async {
+    await _pumpChrome(
+      tester,
+      insets: const EdgeInsets.only(right: _column),
+      prefValues: const {'leftHandedVerticalSeekbar': true},
+    );
+
+    _expectClear(right: _column);
+    final seekBar = tester.getRect(find.byType(ReaderSideSeekBar));
+    expect(seekBar.left, 6);
+    expect(seekBar.top, tester.getRect(find.byType(ReaderUtilsBar)).bottom + 8);
+  });
+
+  testWidgets('left-handed side seek bar clears a left inset', (tester) async {
     await _pumpChrome(
       tester,
       insets: const EdgeInsets.symmetric(horizontal: 59),
       prefValues: const {'leftHandedVerticalSeekbar': true},
     );
 
-    _expectClear(tester, left: 59, right: 59);
+    _expectClear(left: 59, right: 59);
     expect(tester.getRect(find.byType(ReaderSideSeekBar)).left, 59 + 6);
   });
 
   testWidgets('centred controls centre on the screen beside a column', (
     tester,
   ) async {
-    await _pumpChrome(
-      tester,
-      insets: const EdgeInsets.only(right: _column),
-    );
+    await _pumpChrome(tester, insets: const EdgeInsets.only(right: _column));
 
     final toolbar = find
         .descendant(
@@ -235,12 +306,10 @@ void main() {
       tester.getCenter(find.text('1 / 3')).dx,
       moreOrLessEquals(_window.width / 2),
     );
-    _expectClear(tester, right: _column);
+    _expectClear(right: _column);
   });
 
-  testWidgets('page number makes way while the controls show', (
-    tester,
-  ) async {
+  testWidgets('page number makes way while the controls show', (tester) async {
     await _pumpChrome(tester, insets: EdgeInsets.zero);
 
     double opacity() => tester
@@ -306,10 +375,28 @@ void main() {
       tester.getRect(find.byType(ReaderSideSeekBar)).right,
       _window.width - 6,
     );
-    final controls = _controlRects(tester).toList();
+    final controls = _controlRects().toList();
     expect(
       controls.map((rect) => rect.right).reduce((a, b) => a > b ? a : b),
       greaterThan(_window.width - _column),
     );
+  });
+
+  testWidgets('side seek bar keeps its usual gap inside SafeArea', (
+    tester,
+  ) async {
+    await _pumpChrome(
+      tester,
+      insets: const EdgeInsets.only(right: _column),
+      ignoreSafeArea: false,
+    );
+
+    final chrome = find.byType(ReaderChrome);
+    expect(readerChromeSideInsets(tester.element(chrome)), EdgeInsets.zero);
+    expect(tester.getRect(chrome).right, _window.width - _column);
+    _expectClear(right: _column);
+    final seekBar = tester.getRect(find.byType(ReaderSideSeekBar));
+    expect(seekBar.right, _window.width - _column - 6);
+    expect(seekBar.top, tester.getRect(find.byType(ReaderUtilsBar)).bottom + 8);
   });
 }

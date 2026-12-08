@@ -809,7 +809,6 @@ class OfflineDatabase extends _$OfflineDatabase {
     offlineCategories,
   )..orderBy([(t) => OrderingTerm(expression: t.sortOrder)])).get();
 
-
   Future<void> setMangaCoverPath(int mangaId, String relPath) =>
       (update(offlineMangas)..where((t) => t.id.equals(mangaId))).write(
         OfflineMangasCompanion(thumbnailRelPath: Value(relPath)),
@@ -876,7 +875,9 @@ class OfflineDatabase extends _$OfflineDatabase {
   }) => (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
     OfflineChaptersCompanion(
       deviceState: Value(state),
-      failureReason: Value(state == OfflineDeviceState.error ? failureReason : null),
+      failureReason: Value(
+        state == OfflineDeviceState.error ? failureReason : null,
+      ),
       bytes: bytes == null ? const Value.absent() : Value(bytes),
       downloadedAt: downloadedAt == null
           ? const Value.absent()
@@ -1080,12 +1081,12 @@ class OfflineDatabase extends _$OfflineDatabase {
     required bool isRead,
   }) async {
     final matched =
-        await (update(offlineChapters)
-              ..where((t) => t.id.equals(chapterId) & t.isRead.equals(isRead)))
-            .write(
-              // Keep the baseline until the stored unread aggregate includes this acknowledgement.
-              const OfflineChaptersCompanion(readStateDirty: Value(false)),
-            );
+        await (update(
+          offlineChapters,
+        )..where((t) => t.id.equals(chapterId) & t.isRead.equals(isRead))).write(
+          // Keep the baseline until the stored unread aggregate includes this acknowledgement.
+          const OfflineChaptersCompanion(readStateDirty: Value(false)),
+        );
     // A concurrent local edit must re-acknowledge on a later pass.
     if (matched > 0) _ackGen[chapterId] = ++_pushGen;
   }
@@ -1194,7 +1195,6 @@ class OfflineDatabase extends _$OfflineDatabase {
                 t.readStateDirty.equals(true),
           ))
           .get();
-
 
   Future<OfflineManga?> mangaById(int mangaId) => (select(
     offlineMangas,
@@ -1457,12 +1457,19 @@ class OfflineDatabase extends _$OfflineDatabase {
             ..orderBy([(t) => OrderingTerm(expression: t.chapterIndex)]))
           .get();
 
+  /// Rechecks device state so a chapter deleted from the device after the
+  /// caller read it is not marked orphaned again.
   Future<void> markChaptersOrphaned(List<int> chapterIds) =>
-      (update(offlineChapters)..where((t) => t.id.isIn(chapterIds))).write(
-        const OfflineChaptersCompanion(
-          deviceState: Value(OfflineDeviceState.orphaned),
-        ),
-      );
+      (update(offlineChapters)..where(
+            (t) =>
+                t.id.isIn(chapterIds) &
+                t.deviceState.equalsValue(OfflineDeviceState.downloaded),
+          ))
+          .write(
+            const OfflineChaptersCompanion(
+              deviceState: Value(OfflineDeviceState.orphaned),
+            ),
+          );
 
   /// Rechecks device state so chapters queued during the fetch remain with the download worker.
   Future<int> deleteGoneChapters(List<int> chapterIds) =>

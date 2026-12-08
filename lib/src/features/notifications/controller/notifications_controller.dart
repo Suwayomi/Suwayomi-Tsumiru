@@ -166,20 +166,30 @@ class NotificationsController {
             : decodeJwtExp(token.accessToken!);
         if (savedExpiry != null &&
             (currentExpiry == null || !currentExpiry.isAfter(savedExpiry))) {
-          final credentials = _ref.read(authCredentialsStoreProvider.notifier);
-          final epoch = credentials.serverEpoch;
-          final adopted = await credentials.refreshUiLoginTokens(
-            accessToken: saved.accessToken!,
-            refreshToken: saved.refreshToken!,
-            originalRefreshToken: token.refreshToken!,
-            forEpoch: epoch,
-          );
-          if (!adopted ||
-              credentials.identityChanging ||
-              credentials.serverEpoch != epoch ||
-              !controls.identityAuthorized ||
-              controls.identityEpoch != identityEpoch) {
-            return;
+          // Once adopted, the worker's tokens are the app's own: writing them
+          // again would notify every credentials listener, the server identity
+          // among them, whose change publishes the queue and syncs here again.
+          final alreadyAdopted =
+              saved.accessToken == token.accessToken &&
+              saved.refreshToken == token.refreshToken;
+          if (!alreadyAdopted) {
+            final credentials = _ref.read(
+              authCredentialsStoreProvider.notifier,
+            );
+            final epoch = credentials.serverEpoch;
+            final adopted = await credentials.refreshUiLoginTokens(
+              accessToken: saved.accessToken!,
+              refreshToken: saved.refreshToken!,
+              originalRefreshToken: token.refreshToken!,
+              forEpoch: epoch,
+            );
+            if (!adopted ||
+                credentials.identityChanging ||
+                credentials.serverEpoch != epoch ||
+                !controls.identityAuthorized ||
+                controls.identityEpoch != identityEpoch) {
+              return;
+            }
           }
           token = saved.copyWith(
             notificationSessionId: token.notificationSessionId,

@@ -1301,6 +1301,14 @@
   "addToLibrary": "Add to library",
   "advanced": "Advanced",
   "animatePageTransitions": "Animate page transitions",
+  "loadAheadOnlyOverWifi": "Load ahead only on Wi-Fi",
+  "@loadAheadOnlyOverWifi": {
+    "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+  },
+  "loadAheadOnlyOverWifiSubtitle": "Saves mobile data by loading only the pages near the one you're reading",
+  "@loadAheadOnlyOverWifiSubtitle": {
+    "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+  },
   "appLanguage": "App language",
   "appTheme": "Theme mode",
   "appearance": "Appearance",
@@ -1496,6 +1504,10 @@
   "categoryTabs": "Show category tabs",
   "@categoryTabs": {
     "description": "Library Group checkbox to show or hide the category tab bar in Tabs mode"
+  },
+  "showAllCategoryTab": "Show All tab",
+  "@showAllCategoryTab": {
+    "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
   },
   "categoryVisibilityDeviceOnly": "Changed on this device only until you reconnect",
   "@categoryVisibilityDeviceOnly": {
@@ -2989,6 +3001,7 @@
   "crashLogCleared": "Debug log cleared",
   "crashLogCopied": "Debug log copied to clipboard",
   "noCrashLog": "No debug log found",
+  "verboseLogging": "Verbose logging",
   "serverUrl": "Server URL",
   "serverUrlHintText": "Server URL",
   "addLocalNetworkAddress": "Add a local network address",
