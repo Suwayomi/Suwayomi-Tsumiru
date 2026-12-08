@@ -186,6 +186,54 @@ void main() {
     expect(catchUp.runs, 0, reason: 'only a return to the app runs one');
   });
 
+  test('a pause resumed in the background still catches up on the return '
+      'to the app', () async {
+    // Earlier tests left the app resumed.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    started(AppLifecycleState.paused);
+    await settle();
+    expect(pause.calls, ['pause']);
+
+    catchUp.pending = true;
+    await settle();
+    catchUp.pending = false;
+    expect(pause.calls, ['pause', 'resume']);
+    expect(catchUp.runs, 0);
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle();
+    expect(
+      catchUp.runs,
+      1,
+      reason: 'events the paused socket missed are still unseen',
+    );
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle();
+    expect(catchUp.runs, 1, reason: 'a return without a pause owes nothing');
+  });
+
   test('a running library update keeps it open until it ends', () async {
     container.read(_running.notifier).set(true);
     started(AppLifecycleState.paused);

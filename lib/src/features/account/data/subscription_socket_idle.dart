@@ -35,13 +35,13 @@ class SubscriptionSocketIdle {
     @visibleForTesting AppLifecycleState? initialState,
     @visibleForTesting Listenable? catchUpActivity,
     @visibleForTesting bool Function()? catchUpPending,
-    @visibleForTesting Future<void> Function()? runCatchUp,
+    required Future<void> Function() runCatchUp,
   }) : _foreground = _isForeground(
          initialState ?? WidgetsBinding.instance.lifecycleState,
        ),
        _catchUpActivity = catchUpActivity ?? offlineCatchUpActivity,
        _catchUpPending = catchUpPending ?? (() => catchUpNeedsSocket),
-       _runCatchUp = runCatchUp ?? (() => runKeepRuleCatchUp(container));
+       _runCatchUp = runCatchUp;
 
   final ProviderContainer container;
   final Duration grace;
@@ -53,6 +53,12 @@ class SubscriptionSocketIdle {
   Timer? _timer;
   bool _foreground;
   bool _paused = false;
+
+  /// Set by a pause and kept until the app comes back, even if pending work
+  /// resumes the socket in the background first: the events it missed while
+  /// paused, such as a library update that ended meanwhile, would have
+  /// started a catch-up.
+  bool _catchUpOwed = false;
 
   static bool _isForeground(AppLifecycleState? state) =>
       state == null ||
@@ -91,11 +97,10 @@ class SubscriptionSocketIdle {
         _paused = false;
         _log('resumed reason=${_foreground ? 'foreground' : 'pending'}');
         container.read(subscriptionSocketPauseProvider).resume();
-        // Events the paused socket missed, such as a library update that
-        // ended meanwhile, would have started this pass.
-        if (_foreground) {
-          unawaited(Future(_runCatchUp).catchError((Object _) {}));
-        }
+      }
+      if (_foreground && _catchUpOwed) {
+        _catchUpOwed = false;
+        unawaited(Future(_runCatchUp).catchError((Object _) {}));
       }
       return;
     }
@@ -104,6 +109,7 @@ class SubscriptionSocketIdle {
       _timer = null;
       if (_foreground || _pending || _paused) return;
       _paused = true;
+      _catchUpOwed = true;
       _log('paused reason=background-idle');
       // Held across client rebuilds, such as a LAN/external switch.
       container.read(subscriptionSocketPauseProvider).pause();

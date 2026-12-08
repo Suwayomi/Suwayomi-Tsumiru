@@ -144,7 +144,14 @@ class AccountSessionStartup {
     // Backgrounded, the subscription socket only pings to stay open once
     // nothing needs it; pausing it spares the radio.
     if (isAndroidNative) {
-      _socketIdle = SubscriptionSocketIdle(container)..start();
+      _socketIdle = SubscriptionSocketIdle(
+        container,
+        // Until the launch steps succeed the catch-up has not loaded its
+        // saved state, and the retry that runs them catches up itself.
+        runCatchUp: () async {
+          if (_current && _initialized) await runKeepRuleCatchUp(container);
+        },
+      )..start();
     }
     return _request(restoreUnbound: false);
   }
