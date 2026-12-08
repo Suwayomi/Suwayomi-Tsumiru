@@ -102,14 +102,13 @@ class ExtensionInfoScreen extends HookConsumerWidget {
                               ).push(context),
                               child: Text(context.l10n.latest),
                             ),
-                          if (source.isConfigurable)
-                            IconButton(
-                              tooltip: context.l10n.settings,
-                              icon: const Icon(FluentIcons.settings_24_regular),
-                              onPressed: () => SourcePreferenceRoute(
-                                sourceId: source.id,
-                              ).push(context),
-                            ),
+                          IconButton(
+                            tooltip: context.l10n.settings,
+                            icon: const Icon(FluentIcons.settings_24_regular),
+                            onPressed: () => SourcePreferenceRoute(
+                              sourceId: source.id,
+                            ).push(context),
+                          ),
                         ],
                       ),
                     ),
