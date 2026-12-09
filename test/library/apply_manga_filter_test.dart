@@ -138,6 +138,11 @@ void main() {
       expect(excludeIds, containsAll([10, 13]));
       expect(excludeIds, isNot(contains(11)));
       expect(excludeIds, isNot(contains(12)));
+
+      expect(
+        _filter([inCat2, noCat], filterCategories: true, include: {'0'}),
+        [13],
+      );
     });
   });
 }

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import '../../features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -32,10 +33,17 @@ class SmallScreenNavigationBar extends ConsumerWidget {
     bool selected,
     bool downloadsPaused,
     int extensionUpdates,
+    int newChapters,
   ) {
     final icon = NavMotionIcon(data, selected: selected);
     return NavigationDestination(
-      icon: badgedNavIcon(icon, data, downloadsPaused, extensionUpdates),
+      icon: badgedNavIcon(
+        icon,
+        data,
+        downloadsPaused,
+        extensionUpdates,
+        newChapters,
+      ),
       label: data.label(context),
       tooltip: data.label(context),
     );
@@ -46,6 +54,7 @@ class SmallScreenNavigationBar extends ConsumerWidget {
     final downloadsPaused = ref.watch(downloadsPausedBadgeProvider);
     final extensionUpdates =
         ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
+    final newChapters = ref.watch(updatesNewChapterBadgeProvider);
     final showUpdates = ref.watch(showNavUpdatesProvider).ifNull(true);
     final showHistory = ref.watch(showNavHistoryProvider).ifNull();
     final showDownloads = ref.watch(showNavDownloadsProvider).ifNull(true);
@@ -74,6 +83,7 @@ class SmallScreenNavigationBar extends ConsumerWidget {
             i == activeIndex,
             downloadsPaused,
             extensionUpdates,
+            newChapters,
           ),
       ],
     );

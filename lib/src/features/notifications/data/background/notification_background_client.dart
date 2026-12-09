@@ -13,7 +13,6 @@ import 'package:http/http.dart' as http;
 import '../../../../constants/app_distribution.dart';
 import '../../../../constants/endpoints.dart';
 import '../../../../utils/crash/diagnostics.dart';
-import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/server_file_url.dart';
 import '../../../../utils/network/server_image_cache_url.dart';
 import '../../../../widgets/cover_cache/cover_cache_key.dart';
@@ -21,7 +20,6 @@ import '../../../../widgets/cover_cache/cover_cache_manager_stub.dart'
     if (dart.library.io) '../../../../widgets/cover_cache/cover_cache_manager_io.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
-import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../../offline/data/background/background_chapter_fetch.dart';
 import '../../../offline/data/background/background_endpoint.dart';
 import '../../../offline/data/background/background_token_record.dart'
@@ -310,19 +308,10 @@ query NotifNewChapters($f: LongString!, $after: Cursor) {
     }
     final cover = resolveDisplayCover(thumbnailUrl: serverCover, meta: meta);
     final lastFetched = manga?['thumbnailUrlLastFetched'];
-    final scanlator = n['scanlator'] as String?;
-    final group = scanlator.isNotBlank ? scanlator! : kUnknownScanlatorGroup;
-    var hiddenByScanlatorFilter = false;
-    try {
-      final preferred = MangaMeta.fromJson({
-        for (final m in meta)
-          if (m.key == MangaMetaKeys.preferredScanlators.key ||
-              m.key == MangaMetaKeys.scanlator.key)
-            m.key: m.value,
-      }).effectivePreferredScanlators;
-      hiddenByScanlatorFilter =
-          preferred.isNotEmpty && !preferred.contains(group);
-    } catch (_) {}
+    final hiddenByScanlatorFilter = isHiddenByScanlatorFilter(
+      meta: meta,
+      scanlator: n['scanlator'] as String?,
+    );
     return (
       id: (n['id'] as num).toInt(),
       mangaId: (n['mangaId'] as num).toInt(),

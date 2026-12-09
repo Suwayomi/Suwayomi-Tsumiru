@@ -1,0 +1,34 @@
+query NewChapterBadgeWatermark {
+  chapters(
+    filter: { inLibrary: { equalTo: true } }
+    order: [{ by: FETCHED_AT, byType: DESC }]
+    first: 1
+  ) {
+    nodes {
+      fetchedAt
+    }
+  }
+}
+
+query NewChapterBadgeCandidates($filter: ChapterFilterInput, $first: Int!, $offset: Int!) {
+  chapters(
+    filter: $filter
+    order: [{ by: FETCHED_AT, byType: DESC }]
+    first: $first
+    offset: $offset
+  ) {
+    nodes {
+      fetchedAt
+      scanlator
+      manga {
+        user {
+          inLibraryAt
+        }
+        meta {
+          key
+          value
+        }
+      }
+    }
+  }
+}

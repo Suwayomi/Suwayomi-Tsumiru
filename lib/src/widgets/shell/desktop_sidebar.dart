@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/enum.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import '../../features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import '../../features/offline/data/offline_nav_status.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/incognito/incognito_mode.dart';
@@ -84,6 +85,7 @@ class DesktopSidebar extends ConsumerWidget {
     final downloadsPaused = ref.watch(downloadsPausedBadgeProvider);
     final extensionUpdates =
         ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
+    final newChapters = ref.watch(updatesNewChapterBadgeProvider);
     final showFoot = context.windowSizeClass >= WindowSizeClass.expanded;
     final navList = showFoot
         ? NavigationBarData.desktopNavList
@@ -207,6 +209,7 @@ class DesktopSidebar extends ConsumerWidget {
             data,
             downloadsPaused,
             extensionUpdates,
+            newChapters,
           ),
         ),
         onTap: () => onDestinationSelected(index),

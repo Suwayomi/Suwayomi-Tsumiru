@@ -2068,6 +2068,7 @@
   "hideCategory": "Hide category",
   "showCategory": "Show category",
   "showUpdateProgressBanner": "Show update progress banner",
+  "showUpdatesBadge": "Show unread count on Updates icon",
   "libraryPersistentSearchBar": "Persistent search bar",
   "@libraryPersistentSearchBar": {
     "description": "Library setting: always show the search bar under the app bar instead of behind the search button"

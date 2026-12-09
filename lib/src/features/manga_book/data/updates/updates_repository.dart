@@ -26,6 +26,17 @@ const int updatesPageSize = 50;
 /// At most [updatesPageSize] chapters, newest first, with a flag for another page.
 typedef UpdatesPage = ({List<ChapterWithMangaDto> nodes, bool hasNextPage});
 
+/// Filtered Updates page with the next raw server offset to resume from.
+typedef VisibleUpdatesPage = ({
+  List<ChapterWithMangaDto> nodes,
+  bool hasNextPage,
+  int nextOffset,
+});
+
+/// Batch size when fast-forwarding past hidden pre-library or filtered chapters.
+const int _updatesFastForwardBatch = 500;
+const int _updatesMaxFastForwardBatches = 20;
+
 /// Splits a window fetched as [pageSize] + 1 rows into the page and whether
 /// another one follows.
 ({List<T> nodes, bool hasNextPage}) splitPageWindow<T>(
@@ -36,27 +47,85 @@ typedef UpdatesPage = ({List<ChapterWithMangaDto> nodes, bool hasNextPage});
   hasNextPage: window.length > pageSize,
 );
 
+bool _isVisibleUpdateChapter(ChapterWithMangaDto chapter) => isVisibleInUpdates(
+  fetchedAt: chapter.fetchedAt,
+  inLibraryAt: chapter.manga.user.inLibraryAt,
+  meta: [for (final m in chapter.manga.meta) (key: m.key, value: m.value)],
+  scanlator: chapter.scanlator,
+);
+
+/// Scans raw server windows until at least one visible chapter is found or the feed ends.
+Future<VisibleUpdatesPage?> collectVisibleUpdatesPage({
+  required int startOffset,
+  required Future<List<ChapterWithMangaDto>?> Function(int offset, int first)
+  fetchWindow,
+  int pageSize = updatesPageSize,
+  int fastForwardBatch = _updatesFastForwardBatch,
+  int maxFastForwardBatches = _updatesMaxFastForwardBatches,
+}) async {
+  var currentOffset = startOffset;
+  var batchSize = pageSize;
+  for (var step = 0; step <= maxFastForwardBatches; step++) {
+    final window = await fetchWindow(currentOffset, batchSize + 1);
+    if (window == null) return null;
+    final split = splitPageWindow(window, batchSize);
+    final visible = <ChapterWithMangaDto>[];
+    var consumed = 0;
+    for (final chapter in split.nodes) {
+      consumed++;
+      if (_isVisibleUpdateChapter(chapter)) {
+        visible.add(chapter);
+        if (visible.length >= pageSize) break;
+      }
+    }
+    final hasMore = consumed < split.nodes.length || split.hasNextPage;
+    currentOffset += consumed;
+    if (visible.isNotEmpty || !hasMore) {
+      return (nodes: visible, hasNextPage: hasMore, nextOffset: currentOffset);
+    }
+    batchSize = fastForwardBatch;
+  }
+  return (
+    nodes: const <ChapterWithMangaDto>[],
+    hasNextPage: false,
+    nextOffset: currentOffset,
+  );
+}
+
 Input$BooleanFilterInput? _equals(bool? value) =>
     value == null ? null : Input$BooleanFilterInput(equalTo: value);
 
-Input$ChapterFilterInput updatesFilterInput(UpdatesFilter filter) =>
-    Input$ChapterFilterInput(
-      inLibrary: Input$BooleanFilterInput(equalTo: true),
-      isDownloaded: _equals(filter.downloaded),
-      isRead: filter.unread == null ? null : _equals(!filter.unread!),
-      isBookmarked: _equals(filter.bookmarked),
-      // Finished chapters count as neither started nor not-started (updatesView.sq).
-      and: filter.started == null
-          ? null
-          : [
-              Input$ChapterFilterInput(isRead: _equals(false)),
-              Input$ChapterFilterInput(
-                lastPageRead: filter.started!
-                    ? Input$IntFilterInput(greaterThan: 0)
-                    : Input$IntFilterInput(equalTo: 0),
-              ),
-            ],
-    );
+/// Null means the include selection matches no library manga.
+Input$ChapterFilterInput? updatesFilterInput(UpdatesFilter filter) {
+  if (filter.categoriesInclude.values.isNotEmpty &&
+      (filter.mangaIdsInclude?.values ?? const <int>[]).isEmpty) {
+    return null;
+  }
+  final include = filter.mangaIdsInclude?.values;
+  final exclude = filter.mangaIdsExclude?.values;
+  final includeIds = include != null && include.isNotEmpty ? include : null;
+  final excludeIds = exclude != null && exclude.isNotEmpty ? exclude : null;
+  return Input$ChapterFilterInput(
+    inLibrary: Input$BooleanFilterInput(equalTo: true),
+    isDownloaded: _equals(filter.downloaded),
+    isRead: filter.unread == null ? null : _equals(!filter.unread!),
+    isBookmarked: _equals(filter.bookmarked),
+    // Finished chapters count as neither started nor not-started (updatesView.sq).
+    and: filter.started == null
+        ? null
+        : [
+            Input$ChapterFilterInput(isRead: _equals(false)),
+            Input$ChapterFilterInput(
+              lastPageRead: filter.started!
+                  ? Input$IntFilterInput(greaterThan: 0)
+                  : Input$IntFilterInput(equalTo: 0),
+            ),
+          ],
+    mangaId: includeIds == null && excludeIds == null
+        ? null
+        : Input$IntFilterInput($in: includeIds, notIn: excludeIds),
+  );
+}
 
 class UpdatesRepository {
   const UpdatesRepository(this.client, this.subscriptionClient);
@@ -66,25 +135,60 @@ class UpdatesRepository {
 
 
   /// Fetch one extra row to detect another page without the server cost of COUNT/pageInfo.
+  /// Unfiltered by visibility so offline catchup does not stop early on short pages.
   Future<UpdatesPage?> getRecentChaptersPage({
     int pageNo = 0,
     UpdatesFilter filter = kNoUpdatesFilter,
   }) async {
-    final page = await _getRecentChaptersWindow(pageNo, filter);
+    final filterInput = updatesFilterInput(filter);
+    if (filterInput == null) {
+      return (nodes: const <ChapterWithMangaDto>[], hasNextPage: false);
+    }
+    final page = await _getRecentChaptersWindow(
+      offset: pageNo * updatesPageSize,
+      first: updatesPageSize + 1,
+      filterInput: filterInput,
+    );
     return page == null ? null : splitPageWindow(page.nodes, updatesPageSize);
   }
 
-  Future<ChapterPageWithMangaDto?> _getRecentChaptersWindow(
-    int pageNo,
-    UpdatesFilter filter,
-  ) =>
+  Future<VisibleUpdatesPage?> getVisibleUpdatesPage({
+    int offset = 0,
+    UpdatesFilter filter = kNoUpdatesFilter,
+  }) async {
+    final filterInput = updatesFilterInput(filter);
+    if (filterInput == null) {
+      return (
+        nodes: const <ChapterWithMangaDto>[],
+        hasNextPage: false,
+        nextOffset: offset,
+      );
+    }
+    return collectVisibleUpdatesPage(
+      startOffset: offset,
+      fetchWindow: (windowOffset, first) async {
+        final page = await _getRecentChaptersWindow(
+          offset: windowOffset,
+          first: first,
+          filterInput: filterInput,
+        );
+        return page?.nodes;
+      },
+    );
+  }
+
+  Future<ChapterPageWithMangaDto?> _getRecentChaptersWindow({
+    required int offset,
+    required int first,
+    required Input$ChapterFilterInput filterInput,
+  }) =>
       client
           .query$GetChapterWithMangaPage(
             Options$Query$GetChapterWithMangaPage(
               variables: Variables$Query$GetChapterWithMangaPage(
-                filter: updatesFilterInput(filter),
-                first: updatesPageSize + 1,
-                offset: pageNo * updatesPageSize,
+                filter: filterInput,
+                first: first,
+                offset: offset,
                 order: [
                   Input$ChapterOrderInput(
                     by: Enum$ChapterOrderBy.FETCHED_AT,

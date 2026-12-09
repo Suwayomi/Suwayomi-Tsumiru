@@ -86,6 +86,8 @@ enum DBKeys {
   updatesFilterUnread(null),
   updatesFilterStarted(null),
   updatesFilterBookmarked(null),
+  updatesFilterCategoriesInclude(<String>[]),
+  updatesFilterCategoriesExclude(<String>[]),
   updatesGroupingMode(null),
   updatesDisplayMode(null),
   upcomingView(null),
@@ -276,7 +278,8 @@ enum DBKeys {
   einkDevice(''),
   einkSnapshot(null),
   einkDetectionDone(false),
-  einkOffer(false);
+  einkOffer(false),
+  showUpdatesBadge(true);
 
   const DBKeys(this.initial);
 

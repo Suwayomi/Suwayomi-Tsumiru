@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/features/settings/presentation/incognito/incognito_mode.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
@@ -35,6 +36,7 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           downloadsPausedBadgeProvider.overrideWith((ref) => false),
           extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+          updatesNewChapterCountProvider.overrideWith((ref) async => 0),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,

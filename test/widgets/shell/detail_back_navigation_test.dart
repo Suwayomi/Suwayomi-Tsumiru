@@ -33,6 +33,7 @@ import 'package:tsumiru/src/features/manga_book/presentation/manga_details/contr
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/controller/next_update_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/manga_details_screen.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/recommends/recommends_screen.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/manga_book/widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
@@ -233,6 +234,7 @@ Future<GoRouter> _pump(
         offlineEnabledProvider.overrideWithValue(false),
         downloadsPausedBadgeProvider.overrideWith((ref) => false),
         extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+        updatesNewChapterCountProvider.overrideWith((ref) async => 0),
         failedUpdatesProvider.overrideWith((ref) async => []),
         mangaWithIdProvider(mangaId: 1).overrideWith(_Manga.new),
         mangaChapterListProvider(mangaId: 1).overrideWith(_Chapters.new),

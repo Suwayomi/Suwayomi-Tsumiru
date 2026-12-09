@@ -57,6 +57,7 @@ List<MangaDto> applyLibraryFilterSort(
   required bool? mangaFilterLewd,
   required int mangaFilterMinRating,
   required bool filterCategories,
+  int defaultCategoryId = 0,
   required Set<String> filterCategoriesInclude,
   required Set<String> filterCategoriesExclude,
   required bool filterTags,
@@ -142,7 +143,7 @@ List<MangaDto> applyLibraryFilterSort(
       return false;
     }
     if (filterCategories) {
-      final ids = manga.categories.nodes.map((c) => c.id.toString()).toSet();
+      final ids = mangaCategoryIds(manga, defaultCategoryId).map((id) => '$id').toSet();
       if (filterCategoriesInclude.isNotEmpty &&
           ids.intersection(filterCategoriesInclude).isEmpty) {
         return false;
@@ -434,6 +435,7 @@ class CategoryMangaListWithQueryAndFilter
               mangaFilterMinRating:
                   ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
               filterCategories: filterCategories,
+              defaultCategoryId: ref.watch(defaultCategoryIdProvider).value ?? 0,
               filterCategoriesInclude: filterCategoriesInclude,
               filterCategoriesExclude: filterCategoriesExclude,
               filterTags: filterTags,
@@ -545,7 +547,7 @@ class LibraryFilterCategories extends _$LibraryFilterCategories
   bool? build() => initialize(DBKeys.filterCategories);
 }
 
-List<String>? _validCategoryFilter(
+List<String>? validCategoryFilter(
   Ref ref,
   AsyncValue<List<CategoryDto>?> categories,
   List<String>? selected,
@@ -566,18 +568,25 @@ List<String>? _validCategoryFilter(
   return valid;
 }
 
+void listenCategoryFilter(
+  Ref ref,
+  List<String>? Function() current,
+  void Function(List<String>?) update,
+  DBKeys key,
+) {
+  ref.listen(categoryControllerProvider, (_, next) {
+    update(validCategoryFilter(ref, next, current(), key));
+  });
+}
+
 @riverpod
 class LibraryFilterCategoriesInclude extends _$LibraryFilterCategoriesInclude
     with SharedPreferenceClientMixin<List<String>> {
   @override
   List<String>? build() {
     final saved = initialize(DBKeys.filterCategoriesInclude);
-    ref.listen(categoryControllerProvider, (_, next) {
-      update(_validCategoryFilter(
-        ref, next, state, DBKeys.filterCategoriesInclude,
-      ));
-    });
-    return _validCategoryFilter(
+    listenCategoryFilter(ref, () => state, update, DBKeys.filterCategoriesInclude);
+    return validCategoryFilter(
       ref,
       ref.read(categoryControllerProvider),
       saved,
@@ -592,12 +601,8 @@ class LibraryFilterCategoriesExclude extends _$LibraryFilterCategoriesExclude
   @override
   List<String>? build() {
     final saved = initialize(DBKeys.filterCategoriesExclude);
-    ref.listen(categoryControllerProvider, (_, next) {
-      update(_validCategoryFilter(
-        ref, next, state, DBKeys.filterCategoriesExclude,
-      ));
-    });
-    return _validCategoryFilter(
+    listenCategoryFilter(ref, () => state, update, DBKeys.filterCategoriesExclude);
+    return validCategoryFilter(
       ref,
       ref.read(categoryControllerProvider),
       saved,
@@ -880,6 +885,7 @@ class GroupedMangaListWithQueryAndFilter
               mangaFilterMinRating:
                   ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
               filterCategories: filterCategories,
+              defaultCategoryId: ref.watch(defaultCategoryIdProvider).value ?? 0,
               filterCategoriesInclude: filterCategoriesInclude,
               filterCategoriesExclude: filterCategoriesExclude,
               filterTags: filterTags,

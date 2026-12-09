@@ -30,6 +30,7 @@ import 'package:tsumiru/src/features/library/presentation/library/widgets/catego
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/downloads_screen.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import 'package:tsumiru/src/features/settings/presentation/settings/settings_screen.dart';
@@ -287,6 +288,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsPausedBadgeProvider.overrideWith((ref) => false),
             extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+            updatesNewChapterCountProvider.overrideWith((ref) async => 0),
             failedUpdatesProvider.overrideWith((ref) async => []),
             loggedInTrackersProvider.overrideWithValue(
               const AsyncData(<Fragment$TrackerDto>[]),

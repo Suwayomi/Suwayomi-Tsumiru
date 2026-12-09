@@ -10,7 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -30,6 +32,7 @@ Future<void> _pump(
   int selectedIndex = 0,
   ValueChanged<int>? onDestinationSelected,
   bool downloadsPaused = false,
+  int newChapters = 0,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -52,6 +55,7 @@ Future<void> _pump(
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWith((ref) => downloadsPaused),
         extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+        updatesNewChapterCountProvider.overrideWith((ref) async => newChapters),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -205,5 +209,25 @@ void main() {
       ),
     );
     handle.dispose();
+  });
+
+  testWidgets('Updates icon shows the new-chapters count when enabled', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(const {});
+    final prefs = await SharedPreferences.getInstance();
+    await _pump(tester, prefs, newChapters: 3);
+
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('Updates icon hides the new-chapters count when disabled', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({DBKeys.showUpdatesBadge.name: false});
+    final prefs = await SharedPreferences.getInstance();
+    await _pump(tester, prefs, newChapters: 3);
+
+    expect(find.text('3'), findsNothing);
   });
 }

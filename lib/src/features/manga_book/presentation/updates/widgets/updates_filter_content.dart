@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../library/presentation/library/widgets/library_filter_content.dart';
 import '../../../../library/presentation/library/widgets/library_filter_segments.dart';
 import '../controller/updates_filter_controller.dart';
 import '../controller/updates_grouping_controller.dart';
@@ -33,6 +34,12 @@ class UpdatesFilterHeader extends ConsumerWidget {
                   ref.read(updatesFilterUnreadProvider.notifier).update(null);
                   ref.read(updatesFilterStartedProvider.notifier).update(null);
                   ref.read(updatesFilterBookmarkedProvider.notifier).update(null);
+                  ref
+                      .read(updatesFilterCategoriesIncludeProvider.notifier)
+                      .update(const []);
+                  ref
+                      .read(updatesFilterCategoriesExcludeProvider.notifier)
+                      .update(const []);
                 }
               : null,
           child: Text(context.l10n.reset),
@@ -40,6 +47,24 @@ class UpdatesFilterHeader extends ConsumerWidget {
       ],
     );
   }
+}
+
+CategoryFilterSelection updatesCategoryFilterSelection(WidgetRef ref) {
+  final include = ref.watch(updatesFilterCategoriesIncludeProvider);
+  final exclude = ref.watch(updatesFilterCategoriesExcludeProvider);
+  return buildCategorySelection(
+    include: include,
+    exclude: exclude,
+    enabled: (include?.isNotEmpty ?? false) || (exclude?.isNotEmpty ?? false),
+    write: (nextInclude, nextExclude) {
+      ref
+          .read(updatesFilterCategoriesIncludeProvider.notifier)
+          .update(nextInclude);
+      ref
+          .read(updatesFilterCategoriesExcludeProvider.notifier)
+          .update(nextExclude);
+    },
+  );
 }
 
 class UpdatesFilterSegments extends ConsumerWidget {
@@ -73,8 +98,18 @@ class UpdatesFilterSegments extends ConsumerWidget {
           provider: updatesFilterBookmarkedProvider,
           onChanged: ref.read(updatesFilterBookmarkedProvider.notifier).update,
         ),
+        const UpdatesCategoryFilter(),
       ],
     );
+  }
+}
+
+class UpdatesCategoryFilter extends ConsumerWidget {
+  const UpdatesCategoryFilter({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return const LibraryCategoryFilter(source: updatesCategoryFilterSelection);
   }
 }
 
