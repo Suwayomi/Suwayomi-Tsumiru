@@ -86,6 +86,8 @@ enum DBKeys {
   updatesFilterUnread(null),
   updatesFilterStarted(null),
   updatesFilterBookmarked(null),
+  updatesFilterCategoriesInclude(<String>[]),
+  updatesFilterCategoriesExclude(<String>[]),
   updatesGroupingMode(null),
   updatesDisplayMode(null),
   upcomingView(null),

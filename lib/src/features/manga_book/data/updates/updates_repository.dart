@@ -36,27 +36,48 @@ typedef UpdatesPage = ({List<ChapterWithMangaDto> nodes, bool hasNextPage});
   hasNextPage: window.length > pageSize,
 );
 
+bool _isHiddenScanlatorChapter(ChapterWithMangaDto chapter) =>
+    isHiddenByScanlatorFilter(
+      meta: [
+        for (final m in chapter.manga.meta) (key: m.key, value: m.value),
+      ],
+      scanlator: chapter.scanlator,
+    );
+
 Input$BooleanFilterInput? _equals(bool? value) =>
     value == null ? null : Input$BooleanFilterInput(equalTo: value);
 
-Input$ChapterFilterInput updatesFilterInput(UpdatesFilter filter) =>
-    Input$ChapterFilterInput(
-      inLibrary: Input$BooleanFilterInput(equalTo: true),
-      isDownloaded: _equals(filter.downloaded),
-      isRead: filter.unread == null ? null : _equals(!filter.unread!),
-      isBookmarked: _equals(filter.bookmarked),
-      // Finished chapters count as neither started nor not-started (updatesView.sq).
-      and: filter.started == null
-          ? null
-          : [
-              Input$ChapterFilterInput(isRead: _equals(false)),
-              Input$ChapterFilterInput(
-                lastPageRead: filter.started!
-                    ? Input$IntFilterInput(greaterThan: 0)
-                    : Input$IntFilterInput(equalTo: 0),
-              ),
-            ],
-    );
+/// Null means the include selection matches no library manga.
+Input$ChapterFilterInput? updatesFilterInput(UpdatesFilter filter) {
+  if (filter.categoriesInclude.values.isNotEmpty &&
+      (filter.mangaIdsInclude?.values ?? const <int>[]).isEmpty) {
+    return null;
+  }
+  final include = filter.mangaIdsInclude?.values;
+  final exclude = filter.mangaIdsExclude?.values;
+  final includeIds = include != null && include.isNotEmpty ? include : null;
+  final excludeIds = exclude != null && exclude.isNotEmpty ? exclude : null;
+  return Input$ChapterFilterInput(
+    inLibrary: Input$BooleanFilterInput(equalTo: true),
+    isDownloaded: _equals(filter.downloaded),
+    isRead: filter.unread == null ? null : _equals(!filter.unread!),
+    isBookmarked: _equals(filter.bookmarked),
+    // Finished chapters count as neither started nor not-started (updatesView.sq).
+    and: filter.started == null
+        ? null
+        : [
+            Input$ChapterFilterInput(isRead: _equals(false)),
+            Input$ChapterFilterInput(
+              lastPageRead: filter.started!
+                  ? Input$IntFilterInput(greaterThan: 0)
+                  : Input$IntFilterInput(equalTo: 0),
+            ),
+          ],
+    mangaId: includeIds == null && excludeIds == null
+        ? null
+        : Input$IntFilterInput($in: includeIds, notIn: excludeIds),
+  );
+}
 
 class UpdatesRepository {
   const UpdatesRepository(this.client, this.subscriptionClient);
@@ -70,19 +91,31 @@ class UpdatesRepository {
     int pageNo = 0,
     UpdatesFilter filter = kNoUpdatesFilter,
   }) async {
-    final page = await _getRecentChaptersWindow(pageNo, filter);
-    return page == null ? null : splitPageWindow(page.nodes, updatesPageSize);
+    final filterInput = updatesFilterInput(filter);
+    if (filterInput == null) {
+      return (nodes: const <ChapterWithMangaDto>[], hasNextPage: false);
+    }
+    final page = await _getRecentChaptersWindow(pageNo, filterInput);
+    if (page == null) return null;
+    final split = splitPageWindow(page.nodes, updatesPageSize);
+    return (
+      nodes: [
+        for (final chapter in split.nodes)
+          if (!_isHiddenScanlatorChapter(chapter)) chapter,
+      ],
+      hasNextPage: split.hasNextPage,
+    );
   }
 
   Future<ChapterPageWithMangaDto?> _getRecentChaptersWindow(
     int pageNo,
-    UpdatesFilter filter,
+    Input$ChapterFilterInput filterInput,
   ) =>
       client
           .query$GetChapterWithMangaPage(
             Options$Query$GetChapterWithMangaPage(
               variables: Variables$Query$GetChapterWithMangaPage(
-                filter: updatesFilterInput(filter),
+                filter: filterInput,
                 first: updatesPageSize + 1,
                 offset: pageNo * updatesPageSize,
                 order: [

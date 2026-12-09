@@ -6,14 +6,12 @@
 
 import 'package:collection/collection.dart';
 
-import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/manga/manga_model.dart' show scanlatorGroupName;
 
-/// Group key for chapters with no scanlator; displayed via l10n as "Unknown".
-const String kUnknownScanlatorGroup = '';
+export '../../../domain/manga/manga_model.dart' show kUnknownScanlatorGroup;
 
-String scanlatorGroupOf(ChapterDto c) =>
-    c.scanlator.isNotBlank ? c.scanlator! : kUnknownScanlatorGroup;
+String scanlatorGroupOf(ChapterDto c) => scanlatorGroupName(c.scanlator);
 
 /// Filters by scanlator without assuming that equal chapter numbers identify
 /// alternate releases. Every row from a preferred group survives, including

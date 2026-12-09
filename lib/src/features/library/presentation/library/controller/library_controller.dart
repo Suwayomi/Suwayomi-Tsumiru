@@ -545,7 +545,7 @@ class LibraryFilterCategories extends _$LibraryFilterCategories
   bool? build() => initialize(DBKeys.filterCategories);
 }
 
-List<String>? _validCategoryFilter(
+List<String>? validCategoryFilter(
   Ref ref,
   AsyncValue<List<CategoryDto>?> categories,
   List<String>? selected,
@@ -566,18 +566,26 @@ List<String>? _validCategoryFilter(
   return valid;
 }
 
+/// Drops deleted categories from a saved category filter as the category list changes.
+void listenCategoryFilter(
+  Ref ref,
+  List<String>? Function() current,
+  void Function(List<String>?) update,
+  DBKeys key,
+) {
+  ref.listen(categoryControllerProvider, (_, next) {
+    update(validCategoryFilter(ref, next, current(), key));
+  });
+}
+
 @riverpod
 class LibraryFilterCategoriesInclude extends _$LibraryFilterCategoriesInclude
     with SharedPreferenceClientMixin<List<String>> {
   @override
   List<String>? build() {
     final saved = initialize(DBKeys.filterCategoriesInclude);
-    ref.listen(categoryControllerProvider, (_, next) {
-      update(_validCategoryFilter(
-        ref, next, state, DBKeys.filterCategoriesInclude,
-      ));
-    });
-    return _validCategoryFilter(
+    listenCategoryFilter(ref, () => state, update, DBKeys.filterCategoriesInclude);
+    return validCategoryFilter(
       ref,
       ref.read(categoryControllerProvider),
       saved,
@@ -592,12 +600,8 @@ class LibraryFilterCategoriesExclude extends _$LibraryFilterCategoriesExclude
   @override
   List<String>? build() {
     final saved = initialize(DBKeys.filterCategoriesExclude);
-    ref.listen(categoryControllerProvider, (_, next) {
-      update(_validCategoryFilter(
-        ref, next, state, DBKeys.filterCategoriesExclude,
-      ));
-    });
-    return _validCategoryFilter(
+    listenCategoryFilter(ref, () => state, update, DBKeys.filterCategoriesExclude);
+    return validCategoryFilter(
       ref,
       ref.read(categoryControllerProvider),
       saved,

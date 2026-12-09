@@ -10,6 +10,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../../constants/enum.dart';
 import '../../../../features/library/domain/library_search_query.dart';
+import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/webui_meta/webui_meta_codec.dart';
 import 'graphql/__generated__/fragment.graphql.dart';
 
@@ -159,6 +160,31 @@ extension MangaMetaPreferences on MangaMeta {
     }
     return [legacy];
   }
+}
+
+/// Group key for chapters with no scanlator; displayed via l10n as "Unknown".
+const String kUnknownScanlatorGroup = '';
+
+String scanlatorGroupName(String? scanlator) =>
+    scanlator.isNotBlank ? scanlator! : kUnknownScanlatorGroup;
+
+bool isHiddenByScanlatorFilter({
+  required Iterable<({String key, String value})> meta,
+  required String? scanlator,
+}) {
+  List<String> preferred;
+  try {
+    preferred = MangaMeta.fromJson({
+      for (final m in meta)
+        if (m.key == MangaMetaKeys.preferredScanlators.key ||
+            m.key == MangaMetaKeys.scanlator.key)
+          m.key: m.value,
+    }).effectivePreferredScanlators;
+  } catch (_) {
+    return false;
+  }
+  if (preferred.isEmpty) return false;
+  return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
 extension MangaBaseExtensions on MangaBaseDto {

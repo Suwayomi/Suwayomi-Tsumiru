@@ -8,6 +8,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../../../library/presentation/library/controller/library_controller.dart';
+import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../domain/updates/updates_filter.dart';
 
 export '../../../domain/updates/updates_filter.dart';
@@ -43,13 +46,82 @@ class UpdatesFilterBookmarked extends _$UpdatesFilterBookmarked
 }
 
 @riverpod
-UpdatesFilter updatesFilter(Ref ref) => (
-      downloaded: ref.watch(updatesFilterDownloadedProvider),
-      unread: ref.watch(updatesFilterUnreadProvider),
-      started: ref.watch(updatesFilterStartedProvider),
-      bookmarked: ref.watch(updatesFilterBookmarkedProvider),
+class UpdatesFilterCategoriesInclude extends _$UpdatesFilterCategoriesInclude
+    with SharedPreferenceClientMixin<List<String>> {
+  @override
+  List<String>? build() {
+    final saved = initialize(DBKeys.updatesFilterCategoriesInclude);
+    listenCategoryFilter(
+      ref,
+      () => state,
+      update,
+      DBKeys.updatesFilterCategoriesInclude,
     );
+    return validCategoryFilter(
+      ref,
+      ref.read(categoryControllerProvider),
+      saved,
+      DBKeys.updatesFilterCategoriesInclude,
+    );
+  }
+}
 
 @riverpod
-bool updatesHasActiveFilters(Ref ref) =>
-    ref.watch(updatesFilterProvider) != kNoUpdatesFilter;
+class UpdatesFilterCategoriesExclude extends _$UpdatesFilterCategoriesExclude
+    with SharedPreferenceClientMixin<List<String>> {
+  @override
+  List<String>? build() {
+    final saved = initialize(DBKeys.updatesFilterCategoriesExclude);
+    listenCategoryFilter(
+      ref,
+      () => state,
+      update,
+      DBKeys.updatesFilterCategoriesExclude,
+    );
+    return validCategoryFilter(
+      ref,
+      ref.read(categoryControllerProvider),
+      saved,
+      DBKeys.updatesFilterCategoriesExclude,
+    );
+  }
+}
+
+@riverpod
+UpdatesFilter updatesFilter(Ref ref) {
+  final include = SortedIds(
+    ref.watch(updatesFilterCategoriesIncludeProvider) ?? const <String>[],
+  );
+  final exclude = SortedIds(
+    ref.watch(updatesFilterCategoriesExcludeProvider) ?? const <String>[],
+  );
+  final hasCategories =
+      include.values.isNotEmpty || exclude.values.isNotEmpty;
+  final resolved = resolveUpdatesCategoryMangaIds(
+    (hasCategories ? ref.watch(libraryMangaListProvider).value : null) ??
+        const [],
+    include: include.values.toSet(),
+    exclude: exclude.values.toSet(),
+  );
+  return (
+    downloaded: ref.watch(updatesFilterDownloadedProvider),
+    unread: ref.watch(updatesFilterUnreadProvider),
+    started: ref.watch(updatesFilterStartedProvider),
+    bookmarked: ref.watch(updatesFilterBookmarkedProvider),
+    categoriesInclude: include,
+    categoriesExclude: exclude,
+    mangaIdsInclude: resolved.mangaIdsInclude,
+    mangaIdsExclude: resolved.mangaIdsExclude,
+  );
+}
+
+@riverpod
+bool updatesHasActiveFilters(Ref ref) {
+  final filter = ref.watch(updatesFilterProvider);
+  return filter.downloaded != null ||
+      filter.unread != null ||
+      filter.started != null ||
+      filter.bookmarked != null ||
+      filter.categoriesInclude.values.isNotEmpty ||
+      filter.categoriesExclude.values.isNotEmpty;
+}

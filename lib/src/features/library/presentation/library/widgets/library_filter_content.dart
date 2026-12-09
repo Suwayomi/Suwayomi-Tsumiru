@@ -393,18 +393,95 @@ class _TrackerSegments extends ConsumerWidget {
   }
 }
 
+/// Values and writes for a category include/exclude row and its dialog.
+typedef CategoryFilterSelection = ({
+  bool enabled,
+  Set<String> include,
+  Set<String> exclude,
+  ValueChanged<bool>? setEnabled,
+  void Function(int categoryId) toggle,
+});
+
+/// Cycles a category's filter state: ignored -> included -> excluded -> ignored.
+bool? nextCategoryFilterValue(bool? current) {
+  if (current == null) return true;
+  if (current == true) return false;
+  return null;
+}
+
+/// Reads the selection from the calling widget's ref so it rebuilds on every change.
+typedef CategoryFilterSource = CategoryFilterSelection Function(WidgetRef ref);
+
+CategoryFilterSelection buildCategorySelection({
+  required List<String>? include,
+  required List<String>? exclude,
+  required bool enabled,
+  required void Function(List<String> include, List<String> exclude) write,
+  ValueChanged<bool>? setEnabled,
+}) {
+  final includeSet = (include ?? const <String>[]).toSet();
+  final excludeSet = (exclude ?? const <String>[]).toSet();
+  void toggle(int id) {
+    final s = id.toString();
+    final next = nextCategoryFilterValue(
+      excludeSet.contains(s) ? false : (includeSet.contains(s) ? true : null),
+    );
+    final newInclude = Set<String>.from(includeSet)..remove(s);
+    final newExclude = Set<String>.from(excludeSet)..remove(s);
+    if (next == true) newInclude.add(s);
+    if (next == false) newExclude.add(s);
+    write(newInclude.toList(), newExclude.toList());
+    if (setEnabled != null &&
+        (newInclude.isNotEmpty || newExclude.isNotEmpty)) {
+      setEnabled(true);
+    }
+  }
+
+  return (
+    enabled: enabled,
+    include: includeSet,
+    exclude: excludeSet,
+    setEnabled: setEnabled,
+    toggle: toggle,
+  );
+}
+
+CategoryFilterSelection libraryCategoryFilterSelection(WidgetRef ref) {
+  return buildCategorySelection(
+    include: ref.watch(libraryFilterCategoriesIncludeProvider),
+    exclude: ref.watch(libraryFilterCategoriesExcludeProvider),
+    enabled: ref.watch(libraryFilterCategoriesProvider) ?? false,
+    write: (include, exclude) {
+      ref
+          .read(libraryFilterCategoriesIncludeProvider.notifier)
+          .update(include);
+      ref
+          .read(libraryFilterCategoriesExcludeProvider.notifier)
+          .update(exclude);
+    },
+    setEnabled: (value) =>
+        ref.read(libraryFilterCategoriesProvider.notifier).update(value),
+  );
+}
+
 class LibraryCategoryFilter extends ConsumerWidget {
-  const LibraryCategoryFilter({super.key});
+  const LibraryCategoryFilter({
+    super.key,
+    this.source = libraryCategoryFilterSelection,
+  });
+
+  final CategoryFilterSource source;
+
+  void _openDialog(BuildContext context, CategoryFilterSource source) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => CategoryFilterDialog(source: source),
+        animationStyle: context.motionStyle,
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(libraryFilterCategoriesProvider).ifNull(false);
-    final include =
-        (ref.watch(libraryFilterCategoriesIncludeProvider) ?? const <String>[])
-            .toSet();
-    final exclude =
-        (ref.watch(libraryFilterCategoriesExcludeProvider) ?? const <String>[])
-            .toSet();
+    final s = source(ref);
     final categories = ref.watch(categoryControllerProvider).value ?? const [];
     String nameFor(String id) =>
         categories
@@ -412,13 +489,14 @@ class LibraryCategoryFilter extends ConsumerWidget {
             .map((c) => c.name)
             .firstOrNull ??
         id;
-    final summary = include.isEmpty && exclude.isEmpty
+    final summary = s.include.isEmpty && s.exclude.isEmpty
         ? context.l10n.anyCategory
         : [
-            for (final id in include) '+${nameFor(id)}',
-            for (final id in exclude) '−${nameFor(id)}',
+            for (final id in s.include) '+${nameFor(id)}',
+            for (final id in s.exclude) '−${nameFor(id)}',
           ].join(', ');
     final scheme = context.theme.colorScheme;
+    final setEnabled = s.setEnabled;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -426,9 +504,9 @@ class LibraryCategoryFilter extends ConsumerWidget {
         FilterSectionHeading(context.l10n.categories),
         InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => ref
-              .read(libraryFilterCategoriesProvider.notifier)
-              .update(!enabled),
+          onTap: setEnabled == null
+              ? () => _openDialog(context, source)
+              : () => setEnabled(!s.enabled),
           child: Container(
             padding: const EdgeInsets.only(
               left: 12,
@@ -449,18 +527,14 @@ class LibraryCategoryFilter extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.theme.textTheme.bodyMedium?.copyWith(
-                      color: include.isEmpty && exclude.isEmpty
+                      color: s.include.isEmpty && s.exclude.isEmpty
                           ? scheme.onSurfaceVariant
                           : null,
                     ),
                   ),
                 ),
                 TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => const CategoryFilterDialog(),
-                    animationStyle: context.motionStyle,
-                  ),
+                  onPressed: () => _openDialog(context, source),
                   child: Text(context.l10n.edit),
                 ),
               ],
@@ -707,13 +781,12 @@ class LibraryTagFilter extends HookConsumerWidget {
 
 /// null ignores a category, true includes, false excludes; any selection enables the filter.
 class CategoryFilterDialog extends ConsumerWidget {
-  const CategoryFilterDialog({super.key});
+  const CategoryFilterDialog({
+    super.key,
+    this.source = libraryCategoryFilterSelection,
+  });
 
-  static bool? _nextValue(bool? current) {
-    if (current == null) return true;
-    if (current == true) return false;
-    return null;
-  }
+  final CategoryFilterSource source;
 
   Widget _leadingIcon(BuildContext context, bool? value) {
     final activeColor = context.theme.colorScheme.primary;
@@ -733,36 +806,13 @@ class CategoryFilterDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(categoryControllerProvider);
-    final includeSet =
-        (ref.watch(libraryFilterCategoriesIncludeProvider) ?? const <String>[])
-            .toSet();
-    final excludeSet =
-        (ref.watch(libraryFilterCategoriesExcludeProvider) ?? const <String>[])
-            .toSet();
+    final s = source(ref);
 
     bool? stateFor(int id) {
-      final s = id.toString();
-      if (excludeSet.contains(s)) return false;
-      if (includeSet.contains(s)) return true;
+      final idStr = id.toString();
+      if (s.exclude.contains(idStr)) return false;
+      if (s.include.contains(idStr)) return true;
       return null;
-    }
-
-    void toggle(int id) {
-      final s = id.toString();
-      final next = _nextValue(stateFor(id));
-      final newInclude = Set<String>.from(includeSet)..remove(s);
-      final newExclude = Set<String>.from(excludeSet)..remove(s);
-      if (next == true) newInclude.add(s);
-      if (next == false) newExclude.add(s);
-      ref
-          .read(libraryFilterCategoriesIncludeProvider.notifier)
-          .update(newInclude.toList());
-      ref
-          .read(libraryFilterCategoriesExcludeProvider.notifier)
-          .update(newExclude.toList());
-      if (newInclude.isNotEmpty || newExclude.isNotEmpty) {
-        ref.read(libraryFilterCategoriesProvider.notifier).update(true);
-      }
     }
 
     final categories = categoriesAsync.value ?? [];
@@ -782,7 +832,7 @@ class CategoryFilterDialog extends ConsumerWidget {
                   return ListTile(
                     leading: _leadingIcon(context, state),
                     title: Text(cat.name),
-                    onTap: () => toggle(cat.id),
+                    onTap: () => s.toggle(cat.id),
                   );
                 },
               ),

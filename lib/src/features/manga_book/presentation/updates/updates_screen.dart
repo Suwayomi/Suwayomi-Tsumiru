@@ -27,6 +27,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
+import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
@@ -832,11 +833,17 @@ class UpdatesScreen extends HookConsumerWidget {
   Future<ServerPage<ChapterWithMangaDto>> _fetchPage(
     UpdatesRepository repository,
     int pageKey,
-    UpdatesFilter filter,
+    WidgetRef ref,
   ) async {
+    final initial = ref.read(updatesFilterProvider);
+    // Category ids resolve against the library list; wait so the first request is not unresolved.
+    if (initial.categoriesInclude.values.isNotEmpty ||
+        initial.categoriesExclude.values.isNotEmpty) {
+      await ref.read(libraryMangaListProvider.future);
+    }
     final page = await repository.getRecentChaptersPage(
       pageNo: pageKey,
-      filter: filter,
+      filter: ref.read(updatesFilterProvider),
     );
     if (page == null) {
       return (items: <ChapterWithMangaDto>[], hasNextPage: false);
@@ -878,11 +885,12 @@ class UpdatesScreen extends HookConsumerWidget {
     latestFilter.value = filter;
     final controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
+      maxEmptyPageSkips: 5,
       // Read the repository per request because endpoint switches dispose the captured client.
       fetchPage: (pageKey) => _fetchPage(
         ref.read(updatesRepositoryProvider),
         pageKey,
-        latestFilter.value,
+        ref,
       ),
     );
     // List resets invalidate replies from earlier generations.
