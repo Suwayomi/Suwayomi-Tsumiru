@@ -35,7 +35,7 @@ VoidCallback randomLibraryEntryAction(BuildContext context, WidgetRef ref) {
           : defaultLibraryTabIds(
               categories,
               visibleCount: visibleCount,
-              showAllTabEnabled: ref.read(showAllCategoryTabProvider) ?? false,
+              showAllTabEnabled: ref.read(showAllCategoryTabProvider) ?? true,
               style: style,
             );
       for (var i = 0; i < tabIds.length; i++) {

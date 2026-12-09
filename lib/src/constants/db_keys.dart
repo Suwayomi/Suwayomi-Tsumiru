@@ -176,7 +176,7 @@ enum DBKeys {
   libraryLandscapeColumns(0),
   // Hides only the tab bar; pages remain swipeable.
   categoryTabs(true),
-  showAllCategoryTab(false),
+  showAllCategoryTab(true),
   allCategoryLibraryMeta('{}'),
   // Section headers: true uses one continuous scroll; false uses a page per section.
   sectionHeadersShowAllCategories(false),
