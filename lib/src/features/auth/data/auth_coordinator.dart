@@ -601,6 +601,8 @@ class AuthCoordinator extends _$AuthCoordinator {
     GraphQLClient gqlClient,
     String trigger,
   ) async {
+    final session = store.sessionEpoch;
+    final handovers = store.handovers;
     // A refresh due at launch: the first endpoint selection may hand over to
     // another address, which would discard an attempt begun before it.
     final selection = ref.read(firstEndpointSelectionProvider).pending;
@@ -608,14 +610,12 @@ class AuthCoordinator extends _$AuthCoordinator {
       try {
         await selection.timeout(kFirstSelectionBudget, onTimeout: () {});
       } catch (_) {}
-      if (!ref.mounted) {
+      if (!ref.mounted || store.sessionEpoch != session) {
         return RefreshOutcome.transientFailure(
           StateError('Authentication session changed'),
         );
       }
     }
-    final session = store.sessionEpoch;
-    final handovers = store.handovers;
     final watch = Stopwatch()..start();
     final outcome = await _refreshUiAccessTokenImpl(gqlClient);
     if (outcome is! RefreshTransientFailure) return outcome;

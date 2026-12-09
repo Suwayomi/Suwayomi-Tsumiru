@@ -344,7 +344,10 @@ Future<void> _startApp() async {
   // A refresh due at launch fires before the resolver starts (it waits for
   // the account session); announcing the selection keeps that refresh off a
   // saved LAN address this network may not reach.
-  if (!hostedWeb) container.read(firstEndpointSelectionProvider).announce();
+  if (!hostedWeb &&
+      (container.read(serverLanUrlProvider)?.trim().isNotEmpty ?? false)) {
+    container.read(firstEndpointSelectionProvider).announce();
+  }
 
   // Start proactive auth refresh before any image request can use an expired token.
   try {
