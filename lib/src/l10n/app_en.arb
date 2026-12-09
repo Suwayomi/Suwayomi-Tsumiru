@@ -1597,6 +1597,10 @@
   "chapterSortUploadDate": "By upload date",
   "checkForServerUpdates": "Check for server updates",
   "checkForUpdates": "Check for updates",
+  "checkForUpdatesOnLaunch": "Check for updates on launch",
+  "@checkForUpdatesOnLaunch": {
+    "description": "About setting toggle to check GitHub for new app releases when the app starts"
+  },
   "clearCache": "Clear cache",
   "clearCookiesAndCache": "Clear cookies and cache",
   "clearedWebViewCookiesAndCache": "Cleared WebView cookies and cache",

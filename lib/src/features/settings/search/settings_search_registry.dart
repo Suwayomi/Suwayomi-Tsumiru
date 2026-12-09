@@ -2128,6 +2128,18 @@ List<SettingsSearchEntry> get trackingSettingsSearchEntries => [
   ),
 ];
 
+List<SettingsSearchEntry> get aboutSettingsSearchEntries => [
+  SettingsSearchEntry(
+    id: 'checkForUpdatesOnLaunch',
+    title: (l) => l.checkForUpdatesOnLaunch,
+    breadcrumb: (l) => l.about,
+    open: (c) => const AboutRoute(
+      highlight: 'checkForUpdatesOnLaunch',
+    ).push(c),
+    visible: (ref, _) => !isGooglePlayBuild && !ref.watch(hostedWebProvider),
+  ),
+];
+
 /// Keeps server providers alive for the open search, even when matching stops at local results.
 void pinSettingsSearchProviders(WidgetRef ref) {
   ref.watch(settingsProvider);
@@ -2157,4 +2169,5 @@ List<SettingsSearchEntry> get allSettingsSearchEntries => [
   ...connectionSettingsSearchEntries,
   ...syncSettingsSearchEntries,
   ...trackingSettingsSearchEntries,
+  ...aboutSettingsSearchEntries,
 ];

@@ -14,7 +14,9 @@ class MoreRoute extends GoRouteData with $MoreRoute {
 // Keep settings in the desktop window beneath the global-shortcut shell.
 
 class AboutRoute extends GoRouteData with $AboutRoute {
-  const AboutRoute();
+  const AboutRoute({this.highlight});
+
+  final String? highlight;
 
   Widget get _screen => const AboutScreen();
 

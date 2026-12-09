@@ -121,6 +121,13 @@ AboutRepository aboutRepository(Ref ref) {
   );
 }
 
+@riverpod
+class CheckForUpdatesOnLaunch extends _$CheckForUpdatesOnLaunch
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.checkForUpdatesOnLaunch);
+}
+
 /// Empty until the user opts to skip a release version.
 @riverpod
 class DismissedUpdateVersion extends _$DismissedUpdateVersion
