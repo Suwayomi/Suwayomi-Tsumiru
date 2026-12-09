@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../library/data/default_category.dart';
 import '../../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
@@ -102,6 +103,7 @@ UpdatesFilter updatesFilter(Ref ref) {
         const [],
     include: include.values.toSet(),
     exclude: exclude.values.toSet(),
+    defaultCategoryId: ref.watch(defaultCategoryIdProvider).value ?? 0,
   );
   return (
     downloaded: ref.watch(updatesFilterDownloadedProvider),

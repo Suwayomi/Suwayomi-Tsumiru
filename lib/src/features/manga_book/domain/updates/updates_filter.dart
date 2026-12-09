@@ -55,6 +55,7 @@ resolveUpdatesCategoryMangaIds(
   List<MangaDto> library, {
   required Set<String> include,
   required Set<String> exclude,
+  required int defaultCategoryId,
 }) {
   if (include.isEmpty && exclude.isEmpty) {
     return (mangaIdsInclude: null, mangaIdsExclude: null);
@@ -62,7 +63,7 @@ resolveUpdatesCategoryMangaIds(
   final includeIds = <int>[];
   final excludeIds = <int>[];
   for (final manga in library) {
-    final ids = manga.categories.nodes.map((c) => c.id.toString()).toSet();
+    final ids = mangaCategoryIds(manga, defaultCategoryId).map((id) => '$id').toSet();
     if (include.isNotEmpty && ids.intersection(include).isNotEmpty) {
       includeIds.add(manga.id);
     }

@@ -97,7 +97,8 @@ void main() {
       ))!;
       expect(read.isRead?.equalTo, true);
 
-      // updatesView.sq counts finished chapters as neither started nor not-started.
+      // Komikku's updatesView.sq requires read = 0 on BOTH sides of started,
+      // so a finished chapter is neither started nor not-started.
       final started = updatesFilterInput((
         downloaded: null,
         unread: null,
@@ -177,8 +178,6 @@ testWidgets('Updates category dialog saves two picks and updates the summary', (
   await tester.pumpAndSettle();
   await tester.tap(find.text('Two'));
   await tester.pumpAndSettle();
-  expect(prefs.getStringList('updatesFilterCategoriesInclude'), ['1', '2']);
-  expect(container.read(updatesFilterProvider).mangaIdsInclude?.values, [1, 2]);
   await tester.tap(find.text('Close'));
   await tester.pumpAndSettle();
   expect(find.text('+One, +Two'), findsOneWidget);

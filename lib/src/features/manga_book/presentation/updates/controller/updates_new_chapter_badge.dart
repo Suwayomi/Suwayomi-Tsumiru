@@ -11,6 +11,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../auth/data/auth_state.dart';
+import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import '../../../../settings/presentation/library/widgets/show_updates_badge/show_updates_badge.dart';
@@ -47,22 +48,15 @@ class NewChapterBadgeRepository {
   }
 
   Future<int> newChaptersSince(
-    int watermark, {
-    SortedIds<int>? include,
-    SortedIds<int>? exclude,
-  }) async {
-    final includeIds = include?.values;
-    final excludeIds = exclude?.values;
+    int watermark,
+    Input$ChapterFilterInput filter,
+  ) async {
     final nodes = await client
         .query$NewChapterBadgeCandidates(
           Options$Query$NewChapterBadgeCandidates(
             variables: Variables$Query$NewChapterBadgeCandidates(
-              filter: Input$ChapterFilterInput(
-                inLibrary: Input$BooleanFilterInput(equalTo: true),
+              filter: filter.copyWith(
                 fetchedAt: Input$LongFilterInput(greaterThan: '$watermark'),
-                mangaId: includeIds == null && excludeIds == null
-                    ? null
-                    : Input$IntFilterInput($in: includeIds, notIn: excludeIds),
               ),
             ),
           ),
@@ -100,6 +94,10 @@ class UpdatesTabSelected extends _$UpdatesTabSelected {
 }
 
 @riverpod
+Input$ChapterFilterInput? updatesBadgeFilterInput(Ref ref) =>
+    updatesFilterInput(ref.watch(updatesFilterProvider));
+
+@riverpod
 Future<int> updatesNewChapterCount(Ref ref) async {
   if (ref.watch(serverUnreachableProvider) ||
       ref.watch(viewOfflineNowProvider)) {
@@ -111,7 +109,7 @@ Future<int> updatesNewChapterCount(Ref ref) async {
     }
   });
   final tabSelected = ref.watch(updatesTabSelectedProvider);
-  final filter = ref.watch(updatesFilterProvider);
+  ref.watch(updatesBadgeFilterInputProvider);
   try {
     final repository = ref.watch(newChapterBadgeRepositoryProvider);
     if (tabSelected) {
@@ -123,11 +121,16 @@ Future<int> updatesNewChapterCount(Ref ref) async {
       await repository.markSeen();
       return 0;
     }
-    if (filter.mangaIdsInclude?.values.isEmpty ?? false) return 0;
+    final current = ref.read(updatesFilterProvider);
+    if (current.categoriesInclude.values.isNotEmpty ||
+        current.categoriesExclude.values.isNotEmpty) {
+      await ref.read(libraryMangaListProvider.future);
+    }
+    final filterInput = ref.read(updatesBadgeFilterInputProvider);
+    if (filterInput == null) return 0;
     return await repository.newChaptersSince(
       int.tryParse(watermark) ?? 0,
-      include: filter.mangaIdsInclude,
-      exclude: filter.mangaIdsExclude,
+      filterInput,
     );
   } catch (_) {
     return 0;

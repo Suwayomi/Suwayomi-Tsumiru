@@ -187,6 +187,12 @@ bool isHiddenByScanlatorFilter({
   return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
+/// Series with no categories belong to the default category.
+Set<int> mangaCategoryIds(MangaDto manga, int defaultCategoryId) {
+  final ids = {for (final c in manga.categories.nodes) c.id};
+  return ids.isEmpty ? {defaultCategoryId} : ids;
+}
+
 extension MangaBaseExtensions on MangaBaseDto {
   String get displayCoverUrl => resolveDisplayCover(
     thumbnailUrl: thumbnailUrl,

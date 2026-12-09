@@ -36,6 +36,10 @@ typedef UpdatesPage = ({List<ChapterWithMangaDto> nodes, bool hasNextPage});
   hasNextPage: window.length > pageSize,
 );
 
+bool _isBeforeLibraryChapter(ChapterWithMangaDto chapter) =>
+    (int.tryParse(chapter.fetchedAt) ?? 0) <=
+    (int.tryParse(chapter.manga.user.inLibraryAt) ?? 0);
+
 bool _isHiddenScanlatorChapter(ChapterWithMangaDto chapter) =>
     isHiddenByScanlatorFilter(
       meta: [
@@ -101,7 +105,9 @@ class UpdatesRepository {
     return (
       nodes: [
         for (final chapter in split.nodes)
-          if (!_isHiddenScanlatorChapter(chapter)) chapter,
+          if (!_isBeforeLibraryChapter(chapter) &&
+              !_isHiddenScanlatorChapter(chapter))
+            chapter,
       ],
       hasNextPage: split.hasNextPage,
     );

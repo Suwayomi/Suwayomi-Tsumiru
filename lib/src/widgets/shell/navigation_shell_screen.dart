@@ -206,15 +206,22 @@ class NavigationShellScreen extends HookConsumerWidget {
     final updatesBranch = StartScreen.updates.branchIndex;
     final previousBranch = useRef<int?>(null);
     useEffect(() {
-      final wasUpdates = previousBranch.value == updatesBranch;
+      final previous = previousBranch.value;
       final isUpdates = child.currentIndex == updatesBranch;
       previousBranch.value = child.currentIndex;
-      if (wasUpdates == isUpdates) return null;
-      if (isUpdates) {
-        ref.read(updatesTabSelectedProvider.notifier).set(true);
+      if (previous != null && (previous == updatesBranch) == isUpdates) {
         return null;
       }
-      () async {
+      if (isUpdates || previous == null) {
+        Future.microtask(() {
+          if (context.mounted) {
+            ref.read(updatesTabSelectedProvider.notifier).set(isUpdates);
+          }
+        });
+        return null;
+      }
+      Future.microtask(() async {
+        if (!context.mounted) return;
         if (!ref.read(viewOfflineNowProvider) &&
             !ref.read(serverUnreachableProvider) &&
             !ref.read(needsReauthProvider)) {
@@ -223,9 +230,10 @@ class NavigationShellScreen extends HookConsumerWidget {
               .markSeen()
               .catchError((_) {});
         }
+        if (!context.mounted || previousBranch.value == updatesBranch) return;
         ref.read(updatesTabSelectedProvider.notifier).set(false);
         ref.invalidate(updatesNewChapterCountProvider);
-      }();
+      });
       return null;
     }, [child.currentIndex]);
 

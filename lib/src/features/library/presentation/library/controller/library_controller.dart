@@ -57,6 +57,7 @@ List<MangaDto> applyLibraryFilterSort(
   required bool? mangaFilterLewd,
   required int mangaFilterMinRating,
   required bool filterCategories,
+  int defaultCategoryId = 0,
   required Set<String> filterCategoriesInclude,
   required Set<String> filterCategoriesExclude,
   required bool filterTags,
@@ -142,7 +143,7 @@ List<MangaDto> applyLibraryFilterSort(
       return false;
     }
     if (filterCategories) {
-      final ids = manga.categories.nodes.map((c) => c.id.toString()).toSet();
+      final ids = mangaCategoryIds(manga, defaultCategoryId).map((id) => '$id').toSet();
       if (filterCategoriesInclude.isNotEmpty &&
           ids.intersection(filterCategoriesInclude).isEmpty) {
         return false;
@@ -434,6 +435,7 @@ class CategoryMangaListWithQueryAndFilter
               mangaFilterMinRating:
                   ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
               filterCategories: filterCategories,
+              defaultCategoryId: ref.watch(defaultCategoryIdProvider).value ?? 0,
               filterCategoriesInclude: filterCategoriesInclude,
               filterCategoriesExclude: filterCategoriesExclude,
               filterTags: filterTags,
@@ -566,7 +568,6 @@ List<String>? validCategoryFilter(
   return valid;
 }
 
-/// Drops deleted categories from a saved category filter as the category list changes.
 void listenCategoryFilter(
   Ref ref,
   List<String>? Function() current,
@@ -884,6 +885,7 @@ class GroupedMangaListWithQueryAndFilter
               mangaFilterMinRating:
                   ref.watch(libraryMangaFilterMinRatingProvider) ?? 0,
               filterCategories: filterCategories,
+              defaultCategoryId: ref.watch(defaultCategoryIdProvider).value ?? 0,
               filterCategoriesInclude: filterCategoriesInclude,
               filterCategoriesExclude: filterCategoriesExclude,
               filterTags: filterTags,

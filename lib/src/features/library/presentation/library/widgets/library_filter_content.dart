@@ -393,7 +393,6 @@ class _TrackerSegments extends ConsumerWidget {
   }
 }
 
-/// Values and writes for a category include/exclude row and its dialog.
 typedef CategoryFilterSelection = ({
   bool enabled,
   Set<String> include,
@@ -402,7 +401,6 @@ typedef CategoryFilterSelection = ({
   void Function(int categoryId) toggle,
 });
 
-/// Cycles a category's filter state: ignored -> included -> excluded -> ignored.
 bool? nextCategoryFilterValue(bool? current) {
   if (current == null) return true;
   if (current == true) return false;
