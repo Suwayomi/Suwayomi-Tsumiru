@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
+import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../offline/data/offline_awaiting_server_downloads.dart';
 import '../../offline/data/offline_chapter_catchup.dart';
@@ -66,6 +67,10 @@ class SubscriptionSocketIdle {
       state == AppLifecycleState.inactive;
 
   void start() {
+    // A retained session replaces this object on the same container: take
+    // over a pause the previous one left, so a return to the app resumes it.
+    _paused = container.read(subscriptionSocketPauseProvider).paused;
+    _catchUpOwed |= _paused;
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         _foreground = _isForeground(state);
@@ -76,7 +81,10 @@ class SubscriptionSocketIdle {
       ..add(
         container.listen(updateRunningSocketProvider, (_, _) => _evaluate()),
       )
-      ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()));
+      ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()))
+      ..add(
+        container.listen(downloaderRunStateProvider, (_, _) => _evaluate()),
+      );
     _catchUpActivity.addListener(_evaluate);
     _evaluate();
   }
@@ -86,7 +94,10 @@ class SubscriptionSocketIdle {
   /// with chapters left to pull.
   bool get _pending =>
       (container.read(updateRunningSocketProvider).value ?? false) ||
-      container.read(downloadsMapProvider).isNotEmpty ||
+      serverDownloadsMoving(
+        container.read(downloadsMapProvider).values.map((d) => d.state),
+        container.read(downloaderRunStateProvider),
+      ) ||
       _catchUpPending();
 
   void _evaluate() {
@@ -115,6 +126,20 @@ class SubscriptionSocketIdle {
       container.read(subscriptionSocketPauseProvider).pause();
     });
   }
+
+  /// Whether the server queue will still change by itself: a chapter queued
+  /// or downloading, and a downloader not stopped (unknown counts as
+  /// running). Failed chapters stay in the queue until someone retries or
+  /// removes them, and a stopped downloader moves nothing.
+  @visibleForTesting
+  static bool serverDownloadsMoving(
+    Iterable<DownloadState> states,
+    DownloaderState? downloader,
+  ) =>
+      downloader != DownloaderState.STOPPED &&
+      states.any(
+        (s) => s == DownloadState.QUEUED || s == DownloadState.DOWNLOADING,
+      );
 
   void _log(String event) =>
       recordDiagnostic('[${DateTime.now().toIso8601String()}] ws: $event\n');

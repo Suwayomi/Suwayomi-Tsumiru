@@ -12,6 +12,7 @@ import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:tsumiru/src/features/account/data/subscription_socket_idle.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
+import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'package:tsumiru/src/features/offline/data/offline_chapter_catchup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
@@ -74,6 +75,7 @@ void main() {
         subscriptionSocketPauseProvider.overrideWithValue(pause),
         updateRunningSocketProvider.overrideWith((ref) => ref.watch(_running)),
         downloadsMapProvider.overrideWith(_NoServerDownloads.new),
+        downloaderRunStateProvider.overrideWithValue(null),
         graphQlSubscriptionClientProvider.overrideWithValue(
           GraphQLClient(
             link: Link.function((request, [forward]) => const Stream.empty()),
@@ -243,5 +245,59 @@ void main() {
     container.read(_running.notifier).set(false);
     await settle();
     expect(pause.calls, ['pause']);
+  });
+
+  test('a session retained while paused resumes on the return to the '
+      'app', () async {
+    // Earlier tests left the app resumed.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    final previous = SubscriptionSocketIdle(
+      container,
+      grace: grace,
+      initialState: AppLifecycleState.paused,
+      catchUpActivity: catchUp,
+      catchUpPending: () => catchUp.pending,
+      runCatchUp: () async {},
+    )..start();
+    await settle();
+    expect(pause.calls, ['pause']);
+
+    // retainSession replaces the startup, and its idle, on the same container.
+    previous.dispose();
+    started(AppLifecycleState.paused);
+    await settle();
+    expect(pause.calls, ['pause']);
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle();
+    expect(pause.calls, ['pause', 'resume']);
+    expect(catchUp.runs, 1, reason: 'the previous pause still owes one');
+  });
+
+  test('only a queue the server is working through counts as pending', () {
+    bool moving(List<DownloadState> states, [DownloaderState? downloader]) =>
+        SubscriptionSocketIdle.serverDownloadsMoving(states, downloader);
+    expect(moving([DownloadState.QUEUED]), isTrue);
+    expect(moving([DownloadState.ERROR, DownloadState.DOWNLOADING]), isTrue);
+    expect(moving([DownloadState.QUEUED], DownloaderState.STARTED), isTrue);
+    expect(moving([DownloadState.ERROR]), isFalse, reason: 'failed, idle');
+    expect(moving([]), isFalse);
+    expect(
+      moving([DownloadState.QUEUED], DownloaderState.STOPPED),
+      isFalse,
+      reason: 'a stopped downloader moves nothing',
+    );
   });
 }
