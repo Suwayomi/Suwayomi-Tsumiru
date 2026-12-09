@@ -128,6 +128,9 @@ class NavigationShellScreen extends HookConsumerWidget {
     useEffect(() {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;
+        if (!ref.read(checkForUpdatesOnLaunchProvider).ifNull(true)) {
+          return null;
+        }
         Future.microtask(() async {
           if (!context.mounted) return;
           await checkForUpdate(

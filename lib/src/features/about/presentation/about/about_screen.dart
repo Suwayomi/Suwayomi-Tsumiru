@@ -19,11 +19,12 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/tsumiru_logo.dart';
-import '../../../../widgets/web_selection_area.dart';
 import '../../../settings/presentation/settings/settings_pane_scope.dart';
+import '../../../settings/search/settings_search_registry.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/about_repository.dart';
 import '../../data/app_update.dart';
@@ -149,7 +150,7 @@ class AboutScreen extends HookConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(leading: detailNavigationBackButton(context), title: title),
-      body: WebSelectionArea(
+      body: SettingsHighlightScope(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(aboutProvider.future),
           child: Center(
@@ -239,6 +240,20 @@ class AboutScreen extends HookConsumerWidget {
                                       .checkUpdate,
                                   toast: toast,
                                 ),
+                        ),
+                      if (!isGooglePlayBuild && !serverHosted)
+                        SettingsHighlightTarget(
+                          id: 'checkForUpdatesOnLaunch',
+                          child: CompactSwitchListTile(
+                            controlAffinity: ListTileControlAffinity.trailing,
+                            title: Text(context.l10n.checkForUpdatesOnLaunch),
+                            value: ref
+                                .watch(checkForUpdatesOnLaunchProvider)
+                                .ifNull(true),
+                            onChanged: ref
+                                .read(checkForUpdatesOnLaunchProvider.notifier)
+                                .update,
+                          ),
                         ),
                       ListTile(
                         title: Text(context.l10n.privacyPolicy),

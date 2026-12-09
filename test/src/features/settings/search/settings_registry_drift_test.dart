@@ -21,10 +21,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/app_theme.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
+import 'package:tsumiru/src/features/about/presentation/about/about_screen.dart';
+import 'package:tsumiru/src/features/about/presentation/about/controllers/about_controller.dart';
 import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/account_repository.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
@@ -717,6 +720,25 @@ void main() {
         ),
         const TrackingSettingsScreen(),
         trackingSettingsSearchEntries,
+      );
+
+      await pumpAndCheck(
+        await _container(
+          extra: [
+            aboutProvider.overrideWith((ref) async => null),
+            aboutWebUIProvider.overrideWith((ref) async => null),
+            packageInfoProvider.overrideWithValue(
+              PackageInfo(
+                appName: 'Tsumiru',
+                packageName: 'org.suwayomi.tsumiru',
+                version: '1.7.0',
+                buildNumber: '5008',
+              ),
+            ),
+          ],
+        ),
+        const AboutScreen(),
+        aboutSettingsSearchEntries,
       );
     });
   });
