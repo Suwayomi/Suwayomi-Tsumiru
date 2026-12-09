@@ -9,8 +9,17 @@
 
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+bool isZoomScrollModifierPressed() {
+  final keyboard = HardwareKeyboard.instance;
+  return defaultTargetPlatform == TargetPlatform.macOS
+      ? keyboard.isMetaPressed
+      : keyboard.isControlPressed;
+}
 
 class ZoomViewController {
   _ZoomViewState? _state;
@@ -318,7 +327,7 @@ class _ZoomListViewState extends State<ZoomListView> {
   }
 }
 
-enum DragMode { pan, doubleTapDrag, pinchScale, none }
+enum DragMode { pan, doubleTapDrag, pinchScale, trackpadScrollScale, none }
 
 final class ZoomViewScaleEndDetails {
   final int pointerCount;
@@ -346,9 +355,10 @@ class ZoomView extends StatefulWidget {
     this.doubleTapDrag = false,
     this.forceHoldOnPointerDown = false,
     this.pinchEnabled = true,
+    this.modifierScrollToZoom = false,
     this.onScaleChanged,
     this.onScaleEnd,
-  });
+  }) : assert(!modifierScrollToZoom || zoomViewController != null);
 
   final void Function(TapDownDetails details)? onDoubleTap;
   final Widget child;
@@ -375,6 +385,9 @@ class ZoomView extends StatefulWidget {
 
   /// Disabling pinch resets to 1x; double-tap zoom remains available.
   final bool pinchEnabled;
+
+  /// Requires [zoomViewController]; scroll-wheel and two-finger scroll zoom while Ctrl/Cmd is held.
+  final bool modifierScrollToZoom;
 
   final void Function(double scale)? onScaleChanged;
 
@@ -525,6 +538,7 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
   double get _maxInternalScale => 1 / widget.minScale;
 
   Offset? _previousDragPosition;
+  Offset? _trackpadScrollFocalPoint;
 
   DragMode _dragMode = DragMode.none;
 
@@ -547,13 +561,63 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
     });
   }
 
+  void _zoomByFactor(double factor, Offset focalPoint) {
+    final controller = widget.zoomViewController;
+    if (controller == null || !controller.isAttached) return;
+    if (!factor.isFinite || factor <= 0) return;
+    _clearScaleAnimationListeners();
+    _masterAnimationController.stop();
+    controller.setScale(controller.scale * factor, focalPoint: focalPoint);
+  }
+
+  void _zoomByScroll(double scrollDelta, Offset focalPoint) {
+    final exponent = (-scrollDelta / 200).clamp(-0.35, 0.35);
+    _zoomByFactor(exp(exponent), focalPoint);
+  }
+
+  void _onPointerSignal(
+    PointerSignalEvent event,
+    BuildContext viewportContext,
+  ) {
+    final isScaleSignal = event is PointerScaleEvent && widget.pinchEnabled;
+    final isModifierScroll =
+        event is PointerScrollEvent &&
+        widget.modifierScrollToZoom &&
+        isZoomScrollModifierPressed();
+    if (!isScaleSignal && !isModifierScroll) return;
+
+    GestureBinding.instance.pointerSignalResolver.register(event, (
+      resolvedEvent,
+    ) {
+      if (!mounted) return;
+      final renderObject = viewportContext.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) return;
+      final localFocal = renderObject.globalToLocal(resolvedEvent.position);
+
+      if (resolvedEvent is PointerScaleEvent) {
+        if (!widget.pinchEnabled || resolvedEvent.scale == 1.0) return;
+        resolvedEvent.respond(allowPlatformDefault: false);
+        _zoomByFactor(resolvedEvent.scale, localFocal);
+        return;
+      }
+      if (resolvedEvent is! PointerScrollEvent) return;
+      final delta = resolvedEvent.scrollDelta.dy != 0
+          ? resolvedEvent.scrollDelta.dy
+          : resolvedEvent.scrollDelta.dx;
+      if (delta == 0) return;
+
+      resolvedEvent.respond(allowPlatformDefault: false);
+      _zoomByScroll(delta, localFocal);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         double height = constraints.maxHeight;
         double width = constraints.maxWidth;
-        return Listener(
+        final gestureChild = Listener(
           behavior: HitTestBehavior.translucent,
           onPointerUp: (PointerUpEvent event) {
             _dragMode = DragMode.none;
@@ -580,6 +644,10 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
               _trackPadState = details.kind == PointerDeviceKind.trackpad
                   ? TrackPadState.waiting
                   : TrackPadState.none;
+              _trackpadScrollFocalPoint =
+                  details.kind == PointerDeviceKind.trackpad
+                      ? details.localFocalPoint
+                      : null;
               if (details.pointerCount == 1) {
                 DragStartDetails dragDetails = DragStartDetails(
                   globalPosition: details.focalPoint,
@@ -600,14 +668,20 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
                   } else {
                     _globalTrackpadDistance += details.focalPointDelta * _scale;
                     if (_globalTrackpadDistance.longestSide > kPrecisePointerPanSlop) {
-                      _trackPadState = TrackPadState.pan;
-                      _dragMode = DragMode.pan;
-                      DragStartDetails dragDetails = DragStartDetails(
-                        globalPosition: details.focalPoint,
-                        kind: PointerDeviceKind.touch,
-                      );
-                      _verticalTouchHandler.handleDragStart(dragDetails);
-                      _horizontalTouchHandler.handleDragStart(dragDetails);
+                      if (widget.modifierScrollToZoom &&
+                          isZoomScrollModifierPressed()) {
+                        _trackPadState = TrackPadState.scale;
+                        _dragMode = DragMode.trackpadScrollScale;
+                      } else {
+                        _trackPadState = TrackPadState.pan;
+                        _dragMode = DragMode.pan;
+                        DragStartDetails dragDetails = DragStartDetails(
+                          globalPosition: details.focalPoint,
+                          kind: PointerDeviceKind.touch,
+                        );
+                        _verticalTouchHandler.handleDragStart(dragDetails);
+                        _horizontalTouchHandler.handleDragStart(dragDetails);
+                      }
                     }
                   }
                 } else if (details.pointerCount > 1) {
@@ -735,6 +809,20 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
                   _updateScale(newScale);
                   _verticalController.jumpTo(verticalOffset);
                   _horizontalController.jumpTo(horizontalOffset);
+                case DragMode.trackpadScrollScale:
+                  if (!widget.modifierScrollToZoom ||
+                      !isZoomScrollModifierPressed()) {
+                    break;
+                  }
+                  final panDelta = details.focalPointDelta.dy != 0
+                      ? details.focalPointDelta.dy
+                      : details.focalPointDelta.dx;
+                  if (panDelta != 0) {
+                    _zoomByScroll(
+                      -panDelta,
+                      _trackpadScrollFocalPoint ?? details.localFocalPoint,
+                    );
+                  }
                 case DragMode.none:
               }
             },
@@ -743,6 +831,7 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
               _globalTrackpadDistance = Size.zero;
               _lastScale = _scale;
               _previousDragPosition = null;
+              _trackpadScrollFocalPoint = null;
 
               Offset velocity = _tracker.getVelocity().pixelsPerSecond;
               DragEndDetails endDetails = DragEndDetails(
@@ -815,6 +904,23 @@ class _ZoomViewState extends State<ZoomView> with SingleTickerProviderStateMixin
               ],
             ),
           ),
+        );
+        if (!widget.modifierScrollToZoom &&
+            !(widget.pinchEnabled && widget.zoomViewController != null)) {
+          return gestureChild;
+        }
+        // Overlay the signal listener above the scrollable so first-wins resolution intercepts wheel and web scale signals.
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            gestureChild,
+            Positioned.fill(
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerSignal: (event) => _onPointerSignal(event, context),
+              ),
+            ),
+          ],
         );
       },
     );
