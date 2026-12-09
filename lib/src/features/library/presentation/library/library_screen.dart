@@ -88,7 +88,7 @@ List<_LibraryTab> _defaultLibraryTabs(
   final visibleCount =
       (ref.watch(visibleCategoryListProvider).value ?? shown).length;
   final includeAll = shouldShowAllCategoryTab(
-    enabled: ref.watch(showAllCategoryTabProvider).ifNull(false),
+    enabled: ref.watch(showAllCategoryTabProvider).ifNull(true),
     style: style,
     visibleCount: visibleCount,
   );

@@ -266,7 +266,7 @@ int? libraryOptionsCategoryId(Ref ref) {
       (ref.watch(visibleCategoryListProvider).value ?? categories).length;
   final style =
       ref.watch(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs;
-  final showAll = ref.watch(showAllCategoryTabProvider) == true;
+  final showAll = ref.watch(showAllCategoryTabProvider) ?? true;
   final active = sections
       ? ref.watch(libraryVisibleSectionProvider)
       : ref.watch(libraryActiveCategoryProvider);
