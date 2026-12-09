@@ -16,7 +16,7 @@ class MoreUpdatesRoute extends GoRouteData with $MoreUpdatesRoute {
 
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
 
-  Widget get _screen => const UpdatesScreen();
+  Widget get _screen => const UpdatesScreen(markSeenOnLifecycle: true);
 
   @override
   Widget build(context, state) =>

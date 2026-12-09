@@ -23,6 +23,46 @@ import './updates_filter_controller.dart';
 part 'updates_new_chapter_badge.g.dart';
 
 const kUpdatesLastSeenMetaKey = 'tsumiru_updates_last_seen';
+const int _badgePageSize = 500;
+const int _badgeMaxPages = 10;
+const int _badgeDisplayCap = 100;
+
+Future<int> countVisibleNewChapters({
+  required Future<
+    List<
+      ({
+        String fetchedAt,
+        String inLibraryAt,
+        Iterable<({String key, String value})> meta,
+        String? scanlator,
+      })
+    >?
+  >
+  Function(int offset, int first)
+  fetchPage,
+  int pageSize = _badgePageSize,
+  int maxPages = _badgeMaxPages,
+  int cap = _badgeDisplayCap,
+}) async {
+  var total = 0;
+  for (var page = 0; page < maxPages; page++) {
+    final nodes = await fetchPage(page * pageSize, pageSize);
+    if (nodes == null || nodes.isEmpty) break;
+    for (final chapter in nodes) {
+      if (isVisibleInUpdates(
+        fetchedAt: chapter.fetchedAt,
+        inLibraryAt: chapter.inLibraryAt,
+        meta: chapter.meta,
+        scanlator: chapter.scanlator,
+      )) {
+        total++;
+        if (total >= cap) return cap;
+      }
+    }
+    if (nodes.length < pageSize) break;
+  }
+  return total;
+}
 
 class NewChapterBadgeRepository {
   const NewChapterBadgeRepository(this.client, this.metaRepository);
@@ -50,30 +90,35 @@ class NewChapterBadgeRepository {
   Future<int> newChaptersSince(
     int watermark,
     Input$ChapterFilterInput filter,
-  ) async {
-    final nodes = await client
-        .query$NewChapterBadgeCandidates(
-          Options$Query$NewChapterBadgeCandidates(
-            variables: Variables$Query$NewChapterBadgeCandidates(
-              filter: filter.copyWith(
-                fetchedAt: Input$LongFilterInput(greaterThan: '$watermark'),
+  ) => countVisibleNewChapters(
+    fetchPage: (offset, first) async {
+      final nodes = await client
+          .query$NewChapterBadgeCandidates(
+            Options$Query$NewChapterBadgeCandidates(
+              variables: Variables$Query$NewChapterBadgeCandidates(
+                filter: filter.copyWith(
+                  fetchedAt: Input$LongFilterInput(greaterThan: '$watermark'),
+                ),
+                first: first,
+                offset: offset,
               ),
             ),
-          ),
-        )
-        .getData((data) => data.chapters.nodes);
-    return (nodes ?? const []).where((chapter) {
-      final fetchedAt = int.tryParse(chapter.fetchedAt) ?? 0;
-      final inLibraryAt = int.tryParse(chapter.manga.user.inLibraryAt) ?? 0;
-      return fetchedAt > inLibraryAt &&
-          !isHiddenByScanlatorFilter(
+          )
+          .getData((data) => data.chapters.nodes);
+      if (nodes == null) return null;
+      return [
+        for (final chapter in nodes)
+          (
+            fetchedAt: chapter.fetchedAt,
+            inLibraryAt: chapter.manga.user.inLibraryAt,
             meta: [
               for (final m in chapter.manga.meta) (key: m.key, value: m.value),
             ],
             scanlator: chapter.scanlator,
-          );
-    }).length;
-  }
+          ),
+      ];
+    },
+  );
 }
 
 @riverpod
@@ -100,7 +145,8 @@ Input$ChapterFilterInput? updatesBadgeFilterInput(Ref ref) =>
 @riverpod
 Future<int> updatesNewChapterCount(Ref ref) async {
   if (ref.watch(serverUnreachableProvider) ||
-      ref.watch(viewOfflineNowProvider)) {
+      ref.watch(viewOfflineNowProvider) ||
+      ref.watch(needsReauthProvider)) {
     return 0;
   }
   ref.listen(updateRunningSocketProvider, (previous, next) {
@@ -113,7 +159,9 @@ Future<int> updatesNewChapterCount(Ref ref) async {
   try {
     final repository = ref.watch(newChapterBadgeRepositoryProvider);
     if (tabSelected) {
-      if (!ref.read(needsReauthProvider)) await repository.markSeen();
+      if (!(ref.read(updateRunningSocketProvider).value ?? false)) {
+        await repository.markSeen();
+      }
       return 0;
     }
     final watermark = await repository.watermark();

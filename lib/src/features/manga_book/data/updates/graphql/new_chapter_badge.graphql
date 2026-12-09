@@ -10,11 +10,12 @@ query NewChapterBadgeWatermark {
   }
 }
 
-query NewChapterBadgeCandidates($filter: ChapterFilterInput) {
+query NewChapterBadgeCandidates($filter: ChapterFilterInput, $first: Int!, $offset: Int!) {
   chapters(
     filter: $filter
     order: [{ by: FETCHED_AT, byType: DESC }]
-    first: 1000
+    first: $first
+    offset: $offset
   ) {
     nodes {
       fetchedAt

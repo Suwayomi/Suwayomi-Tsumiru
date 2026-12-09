@@ -26,10 +26,12 @@ import '../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../auth/data/auth_state.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
+import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
@@ -50,6 +52,7 @@ import '../manga_details/widgets/chapter_selection_header.dart';
 import '../reader/controller/reader_controller.dart';
 import 'controller/updates_filter_controller.dart';
 import 'controller/updates_grouping_controller.dart';
+import 'controller/updates_new_chapter_badge.dart';
 import 'widgets/chapter_manga_grouped_tile.dart';
 import 'widgets/chapter_manga_list_tile.dart';
 import 'widgets/updates_filter.dart';
@@ -827,35 +830,61 @@ extractNewUpdatesFromPage(
 }
 
 class UpdatesScreen extends HookConsumerWidget {
-  const UpdatesScreen({super.key});
+  const UpdatesScreen({super.key, this.markSeenOnLifecycle = false});
+
+  final bool markSeenOnLifecycle;
 
   // Drop replies after a refresh/filter reset so results from different lists cannot interleave.
   Future<ServerPage<ChapterWithMangaDto>> _fetchPage(
     UpdatesRepository repository,
     int pageKey,
+    BuildContext context,
     WidgetRef ref,
+    ObjectRef<int> nextOffset,
+    ObjectRef<int> generation,
+    Set<int> existingIds,
   ) async {
+    if (!context.mounted) {
+      return (items: <ChapterWithMangaDto>[], hasNextPage: false);
+    }
+    final gen = generation.value;
     final initial = ref.read(updatesFilterProvider);
     // Category ids resolve against the library list; wait so the first request is not unresolved.
     if (initial.categoriesInclude.values.isNotEmpty ||
         initial.categoriesExclude.values.isNotEmpty) {
       await ref.read(libraryMangaListProvider.future);
     }
-    final page = await repository.getRecentChaptersPage(
-      pageNo: pageKey,
-      filter: ref.read(updatesFilterProvider),
-    );
-    if (page == null) {
+    if (!context.mounted || generation.value != gen) {
       return (items: <ChapterWithMangaDto>[], hasNextPage: false);
     }
-    return (items: page.nodes, hasNextPage: page.hasNextPage);
+    var offset = pageKey == 0 ? 0 : nextOffset.value;
+    while (true) {
+      final page = await repository.getVisibleUpdatesPage(
+        offset: offset,
+        filter: ref.read(updatesFilterProvider),
+      );
+      if (!context.mounted || generation.value != gen || page == null) {
+        return (items: <ChapterWithMangaDto>[], hasNextPage: false);
+      }
+      nextOffset.value = page.nextOffset;
+      final items = existingIds.isEmpty
+          ? page.nodes
+          : page.nodes.where((item) => !existingIds.contains(item.id)).toList();
+      if (items.isNotEmpty || !page.hasNextPage || page.nextOffset <= offset) {
+        return (
+          items: items,
+          hasNextPage: page.hasNextPage && page.nextOffset > offset,
+        );
+      }
+      offset = page.nextOffset;
+    }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Use the screen context after awaits; row contexts can be recycled during scroll.
     final screenContext = context;
-    final updatesRepository = ref.watch(updatesRepositoryProvider);
+    ref.watch(updatesRepositoryProvider);
     final lastUpdated = ref.watch(libraryLastUpdatedProvider).value;
     final selectedChapters = useState<Map<int, ChapterDto>>({});
     final selectionAnchor = useState<int?>(null);
@@ -883,20 +912,29 @@ class UpdatesScreen extends HookConsumerWidget {
     // The fetcher is captured once; read current filters through a holder to avoid stale closures.
     final latestFilter = useRef(filter);
     latestFilter.value = filter;
+    // List resets invalidate replies from earlier generations.
+    final generation = useRef(0);
+    final nextOffset = useRef(0);
+    final existingIdsRef = useRef<Set<int> Function()>(() => const {});
     final controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
-      maxEmptyPageSkips: 5,
       // Read the repository per request because endpoint switches dispose the captured client.
       fetchPage: (pageKey) => _fetchPage(
         ref.read(updatesRepositoryProvider),
         pageKey,
+        screenContext,
         ref,
+        nextOffset,
+        generation,
+        pageKey == 0 ? const {} : existingIdsRef.value(),
       ),
     );
-    // List resets invalidate replies from earlier generations.
-    final generation = useRef(0);
+    existingIdsRef.value = () => {
+      for (final item in controller.items ?? <ChapterWithMangaDto>[]) item.id,
+    };
     final resetList = useCallback(() {
       generation.value++;
+      nextOffset.value = 0;
       refreshEpoch.value++;
       selectedChapters.value = ({});
       selectionAnchor.value = null;
@@ -921,23 +959,35 @@ class UpdatesScreen extends HookConsumerWidget {
       final existingIds = {
         for (final item in controller.items ?? <ChapterWithMangaDto>[]) item.id,
       };
+      if (existingIds.isEmpty) {
+        if (controller.isLoading ||
+            (controller.pages == null && controller.error == null)) {
+          return;
+        }
+        resetList();
+        return;
+      }
       final newItems = <ChapterWithMangaDto>[];
       // Cap at three pages; larger backlogs reset instead of prepending many stale entries.
       const maxPages = 3;
+      var offset = 0;
       for (var pageNo = 0; pageNo < maxPages; pageNo++) {
         final snapshot = await AsyncValue.guard(
-          () => updatesRepository.getRecentChaptersPage(
-            pageNo: pageNo,
-            filter: latestFilter.value,
-          ),
+          () => ref
+              .read(updatesRepositoryProvider)
+              .getVisibleUpdatesPage(
+                offset: offset,
+                filter: latestFilter.value,
+              ),
         );
-        if (generation.value != gen) return;
+        if (generation.value != gen || !screenContext.mounted) return;
         final page = snapshot.asData?.value;
         if (page == null) return;
         final result = extractNewUpdatesFromPage(page.nodes, existingIds);
         newItems.addAll(result.items);
         if (result.boundaryFound) break;
         if (!page.hasNextPage) break;
+        offset = page.nextOffset;
         if (pageNo == maxPages - 1) {
           resetList();
           return;
@@ -947,6 +997,7 @@ class UpdatesScreen extends HookConsumerWidget {
       // Prepend within the first page to preserve page keys and the next fetch key.
       final pages = controller.pages;
       if (pages == null || pages.isEmpty) return;
+      nextOffset.value += newItems.length;
       controller.value = controller.value.copyWith(
         pages: [
           [...newItems, ...pages.first],
@@ -963,6 +1014,63 @@ class UpdatesScreen extends HookConsumerWidget {
       }
       lastRunningUpdates.value = running;
     });
+    // Refresh an already-mounted Updates tab on entry so clearing the badge never hides new rows.
+    ref.listen(updatesTabSelectedProvider, (previous, next) {
+      if (previous == false && next) {
+        if (!ref.read(viewOfflineNowProvider) &&
+            !ref.read(serverUnreachableProvider) &&
+            !ref.read(needsReauthProvider)) {
+          liveUpdate();
+        }
+      }
+    });
+    final backgroundedAt = useRef<DateTime?>(null);
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.paused ||
+          current == AppLifecycleState.hidden) {
+        backgroundedAt.value ??= DateTime.now();
+        return;
+      }
+      if (current != AppLifecycleState.resumed) return;
+      final since = backgroundedAt.value;
+      backgroundedAt.value = null;
+      if ((markSeenOnLifecycle || ref.read(updatesTabSelectedProvider)) &&
+          shouldRefreshLibraryOnResume(
+            backgroundedAt: since,
+            now: DateTime.now(),
+            offline:
+                ref.read(viewOfflineNowProvider) ||
+                ref.read(serverUnreachableProvider),
+            needsReauth: ref.read(needsReauthProvider),
+          )) {
+        liveUpdate();
+      }
+    });
+    useEffect(() {
+      if (!markSeenOnLifecycle) return null;
+      final container = ProviderScope.containerOf(screenContext, listen: false);
+      Future.microtask(() {
+        if (screenContext.mounted) {
+          container.read(updatesTabSelectedProvider.notifier).set(true);
+        }
+      });
+      return () {
+        Future.microtask(() async {
+          try {
+            if (!container.read(viewOfflineNowProvider) &&
+                !container.read(serverUnreachableProvider) &&
+                !container.read(needsReauthProvider) &&
+                !(container.read(updateRunningSocketProvider).value ?? false)) {
+              await container
+                  .read(newChapterBadgeRepositoryProvider)
+                  .markSeen()
+                  .catchError((_) {});
+            }
+            container.read(updatesTabSelectedProvider.notifier).set(false);
+          } catch (_) {}
+        });
+      };
+    }, [markSeenOnLifecycle]);
     // Skip the mount run to avoid fetching page zero twice; later server-side filter changes reset all pages.
     final isFilterMount = useRef(true);
     useEffect(() {

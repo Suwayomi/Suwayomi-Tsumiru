@@ -25,6 +25,7 @@ import '../../features/account/data/account_providers.dart';
 import '../../features/auth/data/auth_state.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/library/presentation/library/controller/library_controller.dart';
+import '../../features/manga_book/data/updates/updates_repository.dart';
 import '../../features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/data/server_reachability.dart';
@@ -224,7 +225,8 @@ class NavigationShellScreen extends HookConsumerWidget {
         if (!context.mounted) return;
         if (!ref.read(viewOfflineNowProvider) &&
             !ref.read(serverUnreachableProvider) &&
-            !ref.read(needsReauthProvider)) {
+            !ref.read(needsReauthProvider) &&
+            !(ref.read(updateRunningSocketProvider).value ?? false)) {
           await ref
               .read(newChapterBadgeRepositoryProvider)
               .markSeen()
@@ -232,7 +234,6 @@ class NavigationShellScreen extends HookConsumerWidget {
         }
         if (!context.mounted || previousBranch.value == updatesBranch) return;
         ref.read(updatesTabSelectedProvider.notifier).set(false);
-        ref.invalidate(updatesNewChapterCountProvider);
       });
       return null;
     }, [child.currentIndex]);

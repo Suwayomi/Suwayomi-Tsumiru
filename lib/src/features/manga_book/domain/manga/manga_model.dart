@@ -187,6 +187,15 @@ bool isHiddenByScanlatorFilter({
   return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
+bool isVisibleInUpdates({
+  required String fetchedAt,
+  required String inLibraryAt,
+  required Iterable<({String key, String value})> meta,
+  required String? scanlator,
+}) =>
+    (int.tryParse(fetchedAt) ?? 0) > (int.tryParse(inLibraryAt) ?? 0) &&
+    !isHiddenByScanlatorFilter(meta: meta, scanlator: scanlator);
+
 /// Series with no categories belong to the default category.
 Set<int> mangaCategoryIds(MangaDto manga, int defaultCategoryId) {
   final ids = {for (final c in manga.categories.nodes) c.id};

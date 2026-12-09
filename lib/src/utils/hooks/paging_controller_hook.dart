@@ -14,44 +14,27 @@ class ServerPagingController<ItemType> extends PagingController<int, ItemType> {
   factory ServerPagingController({
     required int firstPageKey,
     required Future<ServerPage<ItemType>> Function(int pageKey) fetchPage,
-    int maxEmptyPageSkips = 0,
   }) =>
       ServerPagingController._(
         _PageFlag(),
         firstPageKey: firstPageKey,
         fetchPage: fetchPage,
-        maxEmptyPageSkips: maxEmptyPageSkips,
       );
 
   ServerPagingController._(
     this._flag, {
     required int firstPageKey,
     required Future<ServerPage<ItemType>> Function(int pageKey) fetchPage,
-    required int maxEmptyPageSkips,
   }) : super(
           getNextPageKey: (state) {
             final lastKey = state.keys?.lastOrNull;
             if (lastKey == null) return firstPageKey;
-            return _flag.hasNextPage ? _flag.nextKey : null;
+            return _flag.hasNextPage ? lastKey + 1 : null;
           },
           fetchPage: (pageKey) async {
             final epoch = _flag.epoch;
-            var key = pageKey;
-            var page = await fetchPage(key);
-            // Filtering can empty a whole server page; skip ahead so the list is not blank.
-            for (
-              var skips = 0;
-              page.items.isEmpty && page.hasNextPage && skips < maxEmptyPageSkips;
-              skips++
-            ) {
-              key += 1;
-              page = await fetchPage(key);
-            }
-            if (epoch == _flag.epoch) {
-              _flag
-                ..hasNextPage = page.hasNextPage
-                ..nextKey = key + 1;
-            }
+            final page = await fetchPage(pageKey);
+            if (epoch == _flag.epoch) _flag.hasNextPage = page.hasNextPage;
             return page.items;
           },
         );
@@ -70,20 +53,17 @@ class ServerPagingController<ItemType> extends PagingController<int, ItemType> {
 class _PageFlag {
   int epoch = 0;
   bool hasNextPage = true;
-  int nextKey = 0;
 }
 
 /// Disposed automatically; fetchPage is captured once, so read changing values through a ref.
 ServerPagingController<ItemType> useServerPagingController<ItemType>({
   required int firstPageKey,
   required Future<ServerPage<ItemType>> Function(int pageKey) fetchPage,
-  int maxEmptyPageSkips = 0,
 }) {
   final controller = useMemoized(
     () => ServerPagingController<ItemType>(
       firstPageKey: firstPageKey,
       fetchPage: fetchPage,
-      maxEmptyPageSkips: maxEmptyPageSkips,
     ),
   );
   useEffect(() => controller.dispose, [controller]);
