@@ -210,17 +210,22 @@ class NavigationShellScreen extends HookConsumerWidget {
       final isUpdates = child.currentIndex == updatesBranch;
       previousBranch.value = child.currentIndex;
       if (wasUpdates == isUpdates) return null;
-      ref.read(updatesTabSelectedProvider.notifier).set(isUpdates);
-      if (ref.read(viewOfflineNowProvider) ||
-          ref.read(serverUnreachableProvider) ||
-          ref.read(needsReauthProvider)) {
+      if (isUpdates) {
+        ref.read(updatesTabSelectedProvider.notifier).set(true);
         return null;
       }
-      ref
-          .read(newChapterBadgeRepositoryProvider)
-          .markSeen()
-          .then((_) => ref.invalidate(updatesNewChapterCountProvider))
-          .catchError((_) {});
+      () async {
+        if (!ref.read(viewOfflineNowProvider) &&
+            !ref.read(serverUnreachableProvider) &&
+            !ref.read(needsReauthProvider)) {
+          await ref
+              .read(newChapterBadgeRepositoryProvider)
+              .markSeen()
+              .catchError((_) {});
+        }
+        ref.read(updatesTabSelectedProvider.notifier).set(false);
+        ref.invalidate(updatesNewChapterCountProvider);
+      }();
       return null;
     }, [child.currentIndex]);
 

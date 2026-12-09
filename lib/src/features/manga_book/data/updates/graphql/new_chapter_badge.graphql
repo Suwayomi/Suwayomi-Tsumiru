@@ -10,17 +10,22 @@ query NewChapterBadgeWatermark {
   }
 }
 
-query NewChapterBadgeCandidates($fetchedAfter: LongString!) {
+query NewChapterBadgeCandidates($filter: ChapterFilterInput) {
   chapters(
-    filter: { inLibrary: { equalTo: true }, fetchedAt: { greaterThan: $fetchedAfter } }
+    filter: $filter
     order: [{ by: FETCHED_AT, byType: DESC }]
     first: 1000
   ) {
     nodes {
       fetchedAt
+      scanlator
       manga {
         user {
           inLibraryAt
+        }
+        meta {
+          key
+          value
         }
       }
     }

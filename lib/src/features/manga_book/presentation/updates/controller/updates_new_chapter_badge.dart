@@ -8,6 +8,7 @@ import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../global_providers/global_providers.dart';
+import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../auth/data/auth_state.dart';
 import '../../../../offline/data/server_reachability.dart';
@@ -15,6 +16,8 @@ import '../../../../settings/presentation/downloads/data/delete_chapters_setting
 import '../../../../settings/presentation/library/widgets/show_updates_badge/show_updates_badge.dart';
 import '../../../data/updates/graphql/__generated__/new_chapter_badge.graphql.dart';
 import '../../../data/updates/updates_repository.dart';
+import '../../../domain/manga/manga_model.dart';
+import './updates_filter_controller.dart';
 
 part 'updates_new_chapter_badge.g.dart';
 
@@ -43,12 +46,24 @@ class NewChapterBadgeRepository {
     await metaRepository.setRawGlobalMeta(kUpdatesLastSeenMetaKey, newest ?? '0');
   }
 
-  Future<int> newChaptersSince(int watermark) async {
+  Future<int> newChaptersSince(
+    int watermark, {
+    SortedIds<int>? include,
+    SortedIds<int>? exclude,
+  }) async {
+    final includeIds = include?.values;
+    final excludeIds = exclude?.values;
     final nodes = await client
         .query$NewChapterBadgeCandidates(
           Options$Query$NewChapterBadgeCandidates(
             variables: Variables$Query$NewChapterBadgeCandidates(
-              fetchedAfter: '$watermark',
+              filter: Input$ChapterFilterInput(
+                inLibrary: Input$BooleanFilterInput(equalTo: true),
+                fetchedAt: Input$LongFilterInput(greaterThan: '$watermark'),
+                mangaId: includeIds == null && excludeIds == null
+                    ? null
+                    : Input$IntFilterInput($in: includeIds, notIn: excludeIds),
+              ),
             ),
           ),
         )
@@ -56,7 +71,13 @@ class NewChapterBadgeRepository {
     return (nodes ?? const []).where((chapter) {
       final fetchedAt = int.tryParse(chapter.fetchedAt) ?? 0;
       final inLibraryAt = int.tryParse(chapter.manga.user.inLibraryAt) ?? 0;
-      return fetchedAt > inLibraryAt;
+      return fetchedAt > inLibraryAt &&
+          !isHiddenByScanlatorFilter(
+            meta: [
+              for (final m in chapter.manga.meta) (key: m.key, value: m.value),
+            ],
+            scanlator: chapter.scanlator,
+          );
     }).length;
   }
 }
@@ -90,6 +111,7 @@ Future<int> updatesNewChapterCount(Ref ref) async {
     }
   });
   final tabSelected = ref.watch(updatesTabSelectedProvider);
+  final filter = ref.watch(updatesFilterProvider);
   try {
     final repository = ref.watch(newChapterBadgeRepositoryProvider);
     if (tabSelected) {
@@ -101,7 +123,12 @@ Future<int> updatesNewChapterCount(Ref ref) async {
       await repository.markSeen();
       return 0;
     }
-    return await repository.newChaptersSince(int.tryParse(watermark) ?? 0);
+    if (filter.mangaIdsInclude?.values.isEmpty ?? false) return 0;
+    return await repository.newChaptersSince(
+      int.tryParse(watermark) ?? 0,
+      include: filter.mangaIdsInclude,
+      exclude: filter.mangaIdsExclude,
+    );
   } catch (_) {
     return 0;
   }
