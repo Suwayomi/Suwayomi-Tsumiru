@@ -26,18 +26,21 @@ class ServerSearchButton extends ConsumerWidget {
     // Preserve the old single-URL setup when discovery is the first address a
     // user enters. They can add a remote address later without losing this LAN
     // connection as the fallback.
+    // Read before the await, like the headers in [getServerAddress].
+    final lan = ref.read(serverLanUrlProvider.notifier);
     if (ref.read(serverExternalUrlProvider) == DBKeys.serverUrl.initial) {
       await ref.read(serverExternalUrlProvider.notifier).update(tempUrl);
     }
-    ref.read(serverLanUrlProvider.notifier).update(tempUrl);
+    lan.update(tempUrl);
   }
 
   /// Searches the configured port for the first server, this device's own
   /// first, which keeps the loopback default.
   Future<String?> getServerAddress(WidgetRef ref, int port) async {
+    // Read before the first await: the button can be gone by the time it ends.
+    final headers = ref.read(customHttpHeadersProvider).value;
     final ip = await localLanIp();
     if (ip == null || ip.isEmpty) return null;
-    final headers = ref.read(customHttpHeadersProvider).value;
     final found = await findFirstServerOnLan(
       ip: ip,
       port: port,
@@ -59,14 +62,11 @@ class ServerSearchButton extends ConsumerWidget {
       onPressed: port != null
           ? () async {
               final value = await getServerAddress(ref, port);
+              if (!context.mounted) return;
               if (value != null) {
                 await _update(value, ref);
               } else {
-                if (context.mounted) {
-                  ref
-                      .read(toastProvider)
-                      ?.showError(context.l10n.noServerFound);
-                }
+                ref.read(toastProvider)?.showError(context.l10n.noServerFound);
               }
             }
           : null,

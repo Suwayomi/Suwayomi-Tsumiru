@@ -117,9 +117,10 @@ Future<List<DiscoveredServer>> discoverServersOnLan({
 
 /// The first server on [port] in sweep order: [ip] itself, then .1 to .254.
 ///
-/// Probes every host in one lot like [discoverServersOnLan], and returns as
-/// soon as every host before that server is ruled out, instead of waiting out
-/// the timeouts of the rest of the /24.
+/// Probes every host in one lot like [discoverServersOnLan], with the same cap
+/// of 8 confirmations at once, and returns as soon as every host before that
+/// server is ruled out, instead of waiting out the timeouts of the rest of the
+/// /24.
 Future<DiscoveredServer?> findFirstServerOnLan({
   required String ip,
   required int port,
@@ -132,13 +133,16 @@ Future<DiscoveredServer?> findFirstServerOnLan({
       probe ?? (String host, int port) => _probe(host, port, _probeTimeout);
   final doConfirm = confirm ?? _confirmSuwayomi;
   final sockets = _Gate(maxOpen ?? _defaultMaxOpen);
+  final confirmations = _Gate(8);
   var done = false;
   final results = _spreadOut(subnetHosts(ip), spread, (host) async {
     final result = await sockets.run(
       () => done ? Future.value(PortProbe.silent) : doProbe(host, port),
     );
     if (done || result != PortProbe.open) return null;
-    return doConfirm('http://$host:$port');
+    return confirmations.run(
+      () => done ? Future.value() : doConfirm('http://$host:$port'),
+    );
   }, stopped: () => done);
   try {
     for (final result in results) {

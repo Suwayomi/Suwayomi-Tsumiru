@@ -175,6 +175,9 @@ void main() {
       final sweep = discoverServersOnLan(
         wifiIp: () async => '192.168.1.50',
         spread: Duration.zero,
+        // Room for every host at once: under the iOS and macOS cap of 128,
+        // .7's other ports would wait for the hosts still holding a slot.
+        maxOpen: 256,
         probe: (host, port) async {
           probed.add('$host:$port');
           if (host == '192.168.1.7') return PortProbe.refused;
@@ -305,6 +308,25 @@ void main() {
       );
       expect(found, isNull);
       expect(probed, hasLength(254));
+    });
+
+    test('confirms at most 8 open hosts at once', () async {
+      var running = 0;
+      var peak = 0;
+      final found = await findFirstServerOnLan(
+        ip: '192.168.1.50',
+        spread: Duration.zero,
+        port: 80,
+        probe: (host, port) async => PortProbe.open,
+        confirm: (url) async {
+          peak = ++running > peak ? running : peak;
+          await pumpEventQueue();
+          running--;
+          return null;
+        },
+      );
+      expect(found, isNull);
+      expect(peak, 8);
     });
   });
 }
