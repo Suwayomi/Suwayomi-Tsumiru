@@ -79,6 +79,81 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="1.7.0" date="2026-12-08">
+      <description>
+        <ul>
+          <li>Added in-app updates to Android APKs from GitHub releases</li>
+          <li>Added in-app updates to Windows builds from GitHub releases</li>
+          <li>Added in-app updates to Linux AppImages from GitHub releases</li>
+          <li>Added E-ink mode under Appearance with a flat black and white theme, no animations, periodic screen refreshes and automatic e-ink display detection</li>
+          <li>Added paged lists and a Go to page dialog for Library, Browse and Updates in E-ink mode</li>
+          <li>Added password manager autofill across sign-in, account, tracker and server forms</li>
+          <li>Added a Trackers not logged into warning before restoring a backup</li>
+          <li>Added Delete downloads of current entry after migration to clean up the old series' downloads automatically</li>
+          <li>Added Advanced search mode to migration for searching by title keywords</li>
+          <li>Added hosted web mode with a dedicated login page when Suwayomi-Server serves Tsumiru as its web interface</li>
+          <li>Added a cover size slider to the desktop library tab strip</li>
+          <li>Added a Show rating toggle under Appearance for the star rating on series pages</li>
+          <li>Added Show Updates in navigation bar and Show Downloads in navigation bar under Appearance on phones, moving hidden tabs into More</li>
+          <li>Added Always show navigation labels under Appearance on phones to hide labels on inactive tabs when turned off</li>
+          <li>Added Show History in navigation bar under Appearance on phones, keeping the bar capped at five tabs</li>
+          <li>Added a Start screen setting under General to pick which screen opens at launch</li>
+          <li>Added an All tab to Library combining every visible category when you have multiple categories, with Show All tab under Library Group settings to toggle it</li>
+          <li>Added Verbose logging under Advanced to include extra timings and traces in the debug log</li>
+          <li>Added Load ahead only on Wi-Fi under Reader on Android and iOS to limit page preloading on mobile data</li>
+          <li>Added a per-source Default category option, synced to your account and applied to both single and bulk adds</li>
+          <li>Added fullscreen mode on Windows and Linux with F11, an Enter fullscreen button in the reader and Toggle fullscreen under Keyboard shortcuts</li>
+          <li>Added zoom down to 20% in the continuous reader on desktop and web via Ctrl/⌘ plus scroll or trackpad pinch, listed as Zoom in/out under Keyboard shortcuts</li>
+          <li>Added Hide status bar in portrait under General on tablets and unfolded phones</li>
+          <li>Added Navigation side under Appearance on Android and iOS to place the navigation rail or sidebar on the left or right</li>
+          <li>Added a Categories filter to Updates</li>
+          <li>Added a synced new-chapters badge on the Updates tab that clears across devices when opened, with Show unread count on Updates icon under Library to toggle it</li>
+          <li>Updated the app icon across every platform</li>
+          <li>Updated to Flutter 3.50.2, which includes an upstream fix for random crashes on Windows PCs with NVIDIA graphics</li>
+          <li>Raised the default cover size on desktop and tablet layouts to 160 px for new installs while keeping 128 px on phones</li>
+          <li>Excluded chapters in Updates from groups hidden in a series' chapter list</li>
+          <li>Excluded chapters in Updates that a series already had when added to your library</li>
+          <li>Started queued downloads sooner after a batch finishes</li>
+          <li>Focused the existing window when launching Tsumiru a second time on Windows</li>
+          <li>Enabled source settings on every source, including Local source</li>
+          <li>Carried Notes over when migrating or copying a series</li>
+          <li>Laid out the Data to migrate options in an even two-column grid</li>
+          <li>Made collapsing the sidebar on web instant, with no covers flashing back to placeholders</li>
+          <li>Increased debug log retention to 4 MB while keeping Copy debug log capped at the newest 256 KB</li>
+          <li>Allowed offline library reads to run alongside background writes</li>
+          <li>Kept running downloads active during routine offline checks when nothing needs updating</li>
+          <li>Sped up returning to the app on large offline libraries</li>
+          <li>Sped up startup on large libraries by skipping cache checks for already-cached covers</li>
+          <li>Sped up library loading by sending the server request first and skipping unchanged offline writes</li>
+          <li>Sped up launch by batching repeated download queue updates into one</li>
+          <li>Sped up offline startup checks on large libraries by loading chapters in batches</li>
+          <li>Sped up launching on mobile data when your sign-in expired while the app was closed</li>
+          <li>Allowed double-tap in the reader to reset zoom after zooming out as well as in</li>
+          <li>Moved the reader's side seek bar into iPhone Duo's cover-screen status column when Ignore safe area is on</li>
+          <li>Moved compact navigation tabs into iPhone Duo's cover-screen side column</li>
+          <li>Fixed switching between your server's local and external address pausing downloads and new-chapter checks</li>
+          <li>Fixed sign-in failing when switching between your server's local and external address mid-request</li>
+          <li>Fixed the web app losing its sign-in after a page reload over plain HTTP</li>
+          <li>Fixed first-time visitors who skip onboarding seeing a session-expired error instead of This server needs a login</li>
+          <li>Fixed reversing a swipe from the edge of a zoomed page turning the page instead of panning</li>
+          <li>Fixed new-chapter notifications firing for groups hidden in a series' chapter list</li>
+          <li>Fixed missing extensions with no name appearing as blank rows before a backup restore</li>
+          <li>Fixed enabling server sign-in when authentication was set to None</li>
+          <li>Fixed a newly selected web interface not installing immediately after saving</li>
+          <li>Fixed server update checks offering versions that are not newer than the current one</li>
+          <li>Fixed the live-update server connection dropping roughly every minute</li>
+          <li>Fixed the app retrying endlessly when the server cannot be reached</li>
+          <li>Fixed opening the app pausing active downloads or downloading chapters twice</li>
+          <li>Fixed background notification checks repeatedly saving the same sign-in tokens</li>
+          <li>Fixed warnings and errors not being written to the debug log in release builds</li>
+          <li>Fixed library unread counts and reading progress going stale after returning to the app or leaving a series</li>
+          <li>Fixed the built-in uncategorised option in Default category showing a long description instead of Default</li>
+          <li>Fixed swiping back from the left edge in iPhone Safari playing the back animation twice</li>
+          <li>Fixed filtering by the Default category in Library and Updates matching no series</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.7.0</url>
+    </release>
     <release version="1.6.6" date="2026-12-02">
       <description>
         <ul>
