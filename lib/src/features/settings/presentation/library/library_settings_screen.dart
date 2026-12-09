@@ -39,6 +39,7 @@ import '../../widgets/webui_switch_tile.dart';
 import 'data/library_settings_repository.dart';
 import 'widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
 import 'widgets/show_update_progress_banner/show_update_progress_banner.dart';
+import 'widgets/show_updates_badge/show_updates_badge.dart';
 import 'widgets/skip_updating_entries_popup.dart';
 import 'widgets/update_categories_dialog.dart';
 
@@ -331,6 +332,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                             ),
                           ),
                           const ShowUpdateProgressBannerTile(),
+                          const ShowUpdatesBadgeTile(),
                         ],
                       ),
                       SettingsGroupHeading(

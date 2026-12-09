@@ -22,8 +22,12 @@ import '../../features/about/presentation/about/controllers/about_controller.dar
 import '../../features/about/presentation/about/widget/app_update_dialog.dart';
 import '../../features/about/presentation/about/widget/update_alert_checker.dart';
 import '../../features/account/data/account_providers.dart';
+import '../../features/auth/data/auth_state.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
+import '../../features/library/presentation/library/controller/library_controller.dart';
+import '../../features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
+import '../../features/offline/data/server_reachability.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
 import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
@@ -177,6 +181,48 @@ class NavigationShellScreen extends HookConsumerWidget {
       });
       return null;
     }, const []);
+
+    final backgroundedAt = useRef<DateTime?>(null);
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.paused ||
+          current == AppLifecycleState.hidden) {
+        backgroundedAt.value ??= DateTime.now();
+        return;
+      }
+      if (current != AppLifecycleState.resumed) return;
+      final since = backgroundedAt.value;
+      backgroundedAt.value = null;
+      if (shouldRefreshLibraryOnResume(
+        backgroundedAt: since,
+        now: DateTime.now(),
+        offline:
+            ref.read(viewOfflineNowProvider) ||
+            ref.read(serverUnreachableProvider),
+        needsReauth: ref.read(needsReauthProvider),
+      )) {
+        ref.invalidate(updatesNewChapterCountProvider);
+      }
+    });
+    final updatesBranch = StartScreen.updates.branchIndex;
+    final previousBranch = useRef<int?>(null);
+    useEffect(() {
+      final wasUpdates = previousBranch.value == updatesBranch;
+      final isUpdates = child.currentIndex == updatesBranch;
+      previousBranch.value = child.currentIndex;
+      if (wasUpdates == isUpdates) return null;
+      ref.read(updatesTabSelectedProvider.notifier).set(isUpdates);
+      if (ref.read(viewOfflineNowProvider) ||
+          ref.read(serverUnreachableProvider) ||
+          ref.read(needsReauthProvider)) {
+        return null;
+      }
+      ref
+          .read(newChapterBadgeRepositoryProvider)
+          .markSeen()
+          .then((_) => ref.invalidate(updatesNewChapterCountProvider))
+          .catchError((_) {});
+      return null;
+    }, [child.currentIndex]);
 
     // goBranch builds no back stack; Back from a non-home root must select the start screen.
     final homeBranch =

@@ -19,6 +19,7 @@ import 'package:tsumiru/src/features/library/presentation/library/controller/lib
 import 'package:tsumiru/src/features/library/presentation/library/widgets/desktop_library_toolbar.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/manga_book/widgets/update_status_popup_menu.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/features/quick_open/presentation/unified_search/desktop_search_field.dart';
@@ -57,6 +58,7 @@ List<dynamic> _overrides(SharedPreferences prefs) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
   downloadsPausedBadgeProvider.overrideWith((ref) => false),
   extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+  updatesNewChapterCountProvider.overrideWith((ref) async => 0),
 ];
 
 Widget _app(Widget body) => MaterialApp(

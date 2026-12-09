@@ -278,7 +278,8 @@ enum DBKeys {
   einkDevice(''),
   einkSnapshot(null),
   einkDetectionDone(false),
-  einkOffer(false);
+  einkOffer(false),
+  showUpdatesBadge(true);
 
   const DBKeys(this.initial);
 

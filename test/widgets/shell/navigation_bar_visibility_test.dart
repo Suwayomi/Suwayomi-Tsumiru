@@ -15,6 +15,7 @@ import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/widgets/manga_rating_bar.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/widgets/series_header.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/show_series_rating/show_series_rating_tile.dart';
@@ -55,6 +56,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsPausedBadgeProvider.overrideWith((ref) => false),
             extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+            updatesNewChapterCountProvider.overrideWith((ref) async => 0),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -105,6 +107,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsPausedBadgeProvider.overrideWith((ref) => false),
             extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+            updatesNewChapterCountProvider.overrideWith((ref) async => 0),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -211,6 +214,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsPausedBadgeProvider.overrideWith((ref) => false),
             extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+            updatesNewChapterCountProvider.overrideWith((ref) async => 0),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,

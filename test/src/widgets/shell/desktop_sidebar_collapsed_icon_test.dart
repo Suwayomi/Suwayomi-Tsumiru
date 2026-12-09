@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/navigation_bar_data.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -34,6 +35,7 @@ Future<void> _pumpCollapsed(
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWith((ref) => false),
         extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+        updatesNewChapterCountProvider.overrideWith((ref) async => 0),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

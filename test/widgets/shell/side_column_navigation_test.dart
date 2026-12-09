@@ -23,6 +23,7 @@ import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -68,6 +69,7 @@ Future<void> _pumpRail(
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWithValue(false),
         extensionUpdateBadgeCountProvider.overrideWithValue(const AsyncData(0)),
+        updatesNewChapterCountProvider.overrideWithValue(const AsyncData(0)),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -157,6 +159,7 @@ Future<GoRouter> _pumpShell(
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWithValue(false),
         extensionUpdateBadgeCountProvider.overrideWithValue(const AsyncData(0)),
+        updatesNewChapterCountProvider.overrideWithValue(const AsyncData(0)),
         settledAccountAccessProvider.overrideWithValue(
           AccountAccess(capability: AccountCapability.unknown),
         ),

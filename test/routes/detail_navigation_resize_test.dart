@@ -35,6 +35,7 @@ import 'package:tsumiru/src/features/library/presentation/library/controller/lib
 import 'package:tsumiru/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/migration/domain/migration_models.dart';
 import 'package:tsumiru/src/features/migration/presentation/screens/migration_bulk_run_screen.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
@@ -178,6 +179,7 @@ Future<GoRouter> _pumpRouter(
         offlineEnabledProvider.overrideWithValue(false),
         downloadsPausedBadgeProvider.overrideWith((ref) => false),
         extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+        updatesNewChapterCountProvider.overrideWith((ref) async => 0),
         categoryControllerProvider.overrideWith(
           () => _CategoryList([_cat(1, 'A'), _cat(2, 'B')]),
         ),
