@@ -19,10 +19,12 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/platform/web_auth_mode.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/tsumiru_logo.dart';
+import '../../../../widgets/web_get_apps.dart';
 import '../../../settings/presentation/settings/settings_pane_scope.dart';
 import '../../../settings/search/settings_search_registry.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -254,6 +256,11 @@ class AboutScreen extends HookConsumerWidget {
                                 .read(checkForUpdatesOnLaunchProvider.notifier)
                                 .update,
                           ),
+                        ),
+                      if (ref.watch(isWebProvider))
+                        ListTile(
+                          title: Text(context.l10n.getApps),
+                          onTap: () => showWebGetAppsSheet(context),
                         ),
                       ListTile(
                         title: Text(context.l10n.privacyPolicy),

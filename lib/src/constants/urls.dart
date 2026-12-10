@@ -9,6 +9,9 @@ enum AppUrls {
   latestReleaseUrl(
     url: "https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest",
   ),
+  downloadPage(url: "https://tsumiru.app/download/"),
+  flathub(url: "https://flathub.org/apps/app.tsumiru.Tsumiru"),
+  iosInstallGuide(url: "https://tsumiru.app/docs/guides/install-ios"),
   privacyPolicy(url: "https://tsumiru.app/privacy/"),
   tachideskHelp(url: "https://tsumiru.app/docs/guides/getting-started"),
   whatsNew(url: "https://github.com/Suwayomi/Suwayomi-Tsumiru/releases"),

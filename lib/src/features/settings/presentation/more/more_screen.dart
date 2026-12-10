@@ -16,9 +16,11 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/platform/web_auth_mode.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/tsumiru_logo.dart';
+import '../../../../widgets/web_get_apps.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/sign_out_action.dart';
@@ -57,6 +59,11 @@ class MoreScreen extends ConsumerWidget {
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
     final topBar = showsMergedTopBar(context);
+    final isWeb = ref.watch(isWebProvider);
+    final showMediumWebAppsCard =
+        isWeb &&
+        context.usesDesktopShell &&
+        context.windowSizeClass < WindowSizeClass.expanded;
     final search = DesktopSearchField(
       query: ref.watch(unifiedSearchQueryProvider),
       onChanged: (value) =>
@@ -155,6 +162,22 @@ class MoreScreen extends ConsumerWidget {
               children: [
                 if (!context.usesDesktopShell) ...[
                   TsumiruLogo(size: context.height * .2),
+                  if (isWeb) const WebGetAppsMorePill(),
+                ],
+                if (showMediumWebAppsCard) ...[
+                  const SizedBox(height: 8),
+                  SettingsGroupCard(
+                    children: [
+                      SettingsGroupRow(
+                        icon: FluentIcons.phone_laptop_20_regular,
+                        title: context.l10n.getTsumiruApps,
+                        trailing: const Icon(
+                          FluentIcons.chevron_right_24_regular,
+                        ),
+                        onTap: () => showWebGetAppsSheet(context),
+                      ),
+                    ],
+                  ),
                 ],
                 accountSection(),
                 SettingsGroupHeading(label: context.l10n.library),

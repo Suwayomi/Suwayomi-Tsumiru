@@ -264,6 +264,27 @@ double updatesTopBarSlotMinWidth() {
       kTopBarSearchMinWidth;
 }
 
+double updatesTopBarSlotPreferredWidth(
+  BuildContext context, {
+  required String updateLabel,
+  required String upcomingLabel,
+  required String filterLabel,
+}) {
+  double textWidth(String value) => measureToolbarLabelWidth(context, value);
+
+  const labelledChrome = 12.0 + 12.0 + 20.0 + 8.0;
+  return 2 * kDesktopToolbarSlotHPadding +
+      5 * kDesktopTopBarGap +
+      (labelledChrome + textWidth(updateLabel) + kToolbarBoxBorderWidth) +
+      (labelledChrome + textWidth(upcomingLabel) + kToolbarBoxBorderWidth) +
+      (kToolbarFilterFullChrome +
+          textWidth(filterLabel) +
+          kToolbarBoxBorderWidth) +
+      (kToolbarDisplayBoxWidth + kToolbarBoxBorderWidth) +
+      2 * kDesktopToolbarIconButtonExtent +
+      kTopBarSearchPreferredWidth;
+}
+
 // Compact controls first so the search retains its preferred width.
 bool updatesToolbarIsCompact(
   BuildContext context,
@@ -273,20 +294,30 @@ bool updatesToolbarIsCompact(
   required String filterLabel,
 }) {
   if (!constraints.hasBoundedWidth) return false;
-  double textWidth(String value) => measureToolbarLabelWidth(context, value);
+  return constraints.maxWidth <
+      updatesTopBarSlotPreferredWidth(
+        context,
+        updateLabel: updateLabel,
+        upcomingLabel: upcomingLabel,
+        filterLabel: filterLabel,
+      );
+}
 
-  const labelledChrome = 12.0 + 12.0 + 20.0 + 8.0;
-  final neededBesidesSearch =
-      2 * kDesktopToolbarSlotHPadding +
-      5 * kDesktopTopBarGap +
-      (labelledChrome + textWidth(updateLabel) + kToolbarBoxBorderWidth) +
-      (labelledChrome + textWidth(upcomingLabel) + kToolbarBoxBorderWidth) +
-      (kToolbarFilterFullChrome +
-              textWidth(filterLabel) +
-              kToolbarBoxBorderWidth) +
-      (kToolbarDisplayBoxWidth + kToolbarBoxBorderWidth) +
-      2 * kDesktopToolbarIconButtonExtent;
-  return constraints.maxWidth - neededBesidesSearch <
+double libraryTopBarSlotPreferredWidth(
+  BuildContext context,
+  int trailingCount,
+) {
+  final labelWidth = measureToolbarLabelWidth(context, context.l10n.filter);
+  final gaps = (3 + (trailingCount > 0 ? 1 : 0)) * kDesktopTopBarGap;
+  return 2 * kDesktopToolbarSlotHPadding +
+      gaps +
+      _sortFullWidth +
+      kToolbarFilterFullChrome +
+      labelWidth +
+      kToolbarBoxBorderWidth +
+      kToolbarDisplayBoxWidth +
+      kToolbarBoxBorderWidth +
+      trailingCount * kDesktopToolbarIconButtonExtent +
       kTopBarSearchPreferredWidth;
 }
 
@@ -296,20 +327,8 @@ bool _toolbarIsCompact(
   required int trailingCount,
 }) {
   if (!constraints.hasBoundedWidth) return false;
-  final labelWidth = measureToolbarLabelWidth(context, context.l10n.filter);
-  final gaps = (3 + (trailingCount > 0 ? 1 : 0)) * kDesktopTopBarGap;
-  final neededBesidesSearch =
-      2 * kDesktopToolbarSlotHPadding +
-      gaps +
-      _sortFullWidth +
-      kToolbarFilterFullChrome +
-      labelWidth +
-      kToolbarBoxBorderWidth +
-      kToolbarDisplayBoxWidth +
-      kToolbarBoxBorderWidth +
-      trailingCount * kDesktopToolbarIconButtonExtent;
-  return constraints.maxWidth - neededBesidesSearch <
-      kTopBarSearchPreferredWidth;
+  return constraints.maxWidth <
+      libraryTopBarSlotPreferredWidth(context, trailingCount);
 }
 
 // Random re-rolls on selection and ignores direction; compact mode must preserve those controls.
