@@ -2,7 +2,7 @@
     "@@locale": "pt",
     "@@x_translationNotice": "This file includes translations adapted from upstream PO and Android XML. See assets/licenses/translation-notices.txt for attribution and licenses, and scripts/translations/provenance.json for per-string sources.",
     "about": "Sobre",
-    "addCategory": "Adicionar Categoria",
+    "addCategory": "Adicionar categoria",
     "addToLibrary": "Adicionar à biblioteca",
     "appLanguage": "Idioma do aplicativo",
     "appTheme": "Tema do aplicativo",
@@ -1309,5 +1309,10 @@
     "offlineRecoveryPagePosition": "posição na página",
     "offlineRecoveryReadStatus": "estado de leitura",
     "offlineRecoveryBookmark": "marcador",
-    "offlineRecoveryManualRead": "Estado de leitura alterado manualmente"
+    "offlineRecoveryManualRead": "Estado de leitura alterado manualmente",
+    "perCategorySortAndFilters": "Definições de ordenação e filtros por categoria",
+    "settingsSearchHint": "Definições de pesquisa",
+    "includeUserSettings": "Definições do utilizador",
+    "settingsGroupApp": "Aplicação",
+    "includeServerSettings": "Definições do servidor"
 }
