@@ -27,6 +27,7 @@ import 'package:tsumiru/src/features/tracking/data/tracker_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
+import 'package:tsumiru/src/utils/platform/web_auth_mode.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_brand.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_title_bar.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
@@ -897,4 +898,110 @@ void main() {
     expect(banner.left, greaterThanOrEqualTo(rail.right));
     expect(banner.left, lessThan(1400));
   });
+
+  testWidgets(
+    'web Get apps button shows only on web, opens popover, and hides below expanded',
+    (tester) async {
+      debugDesktopPlatformOverride = false;
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues(const {});
+      final prefs = await SharedPreferences.getInstance();
+
+      Widget shellBody() => TopBarSlot(
+        content: const SizedBox.shrink(),
+        minWidth: 300,
+        child: _frame(),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._overrides(prefs),
+            isWebProvider.overrideWithValue(false),
+          ],
+          child: _app(shellBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Get apps'), findsNothing);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._overrides(prefs),
+            isWebProvider.overrideWithValue(true),
+          ],
+          child: _app(shellBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Get apps'), findsOneWidget);
+
+      await tester.tap(find.text('Get apps'));
+      await tester.pumpAndSettle();
+      expect(find.text('Get Tsumiru apps'), findsOneWidget);
+      expect(find.text('Linux'), findsOneWidget);
+      expect(find.text('Windows'), findsOneWidget);
+      expect(find.text('macOS'), findsOneWidget);
+      expect(find.text('Android'), findsOneWidget);
+      expect(find.text('iOS'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Get Tsumiru apps'), findsNothing);
+
+      tester.view.physicalSize = const Size(760, 760);
+      await tester.pumpAndSettle();
+      expect(find.text('Get apps'), findsNothing);
+      expect(find.byIcon(FluentIcons.phone_laptop_20_regular), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'web Get apps collapses to icon box then hides when slot minWidth is tight',
+    (tester) async {
+      debugDesktopPlatformOverride = false;
+      tester.view.physicalSize = const Size(900, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues(const {});
+      final prefs = await SharedPreferences.getInstance();
+
+      Widget buildWithSlot({required double minWidth, double? preferredWidth}) =>
+          ProviderScope(
+            overrides: [
+              ..._overrides(prefs),
+              isWebProvider.overrideWithValue(true),
+            ],
+            child: _app(
+              Column(
+                children: [
+                  const DesktopTopBar(),
+                  Expanded(
+                    child: TopBarSlot(
+                      content: const SizedBox.shrink(),
+                      minWidth: minWidth,
+                      preferredWidth: preferredWidth,
+                      child: const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildWithSlot(minWidth: 500, preferredWidth: 760));
+      await tester.pumpAndSettle();
+      expect(find.text('Get apps'), findsNothing);
+      expect(find.byIcon(FluentIcons.phone_laptop_20_regular), findsOneWidget);
+
+      await tester.pumpWidget(buildWithSlot(minWidth: 810));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(FluentIcons.phone_laptop_20_regular), findsNothing);
+    },
+  );
 }
