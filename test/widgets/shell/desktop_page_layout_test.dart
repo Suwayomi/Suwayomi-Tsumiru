@@ -7,6 +7,7 @@
 import 'dart:math';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -429,5 +430,48 @@ void main() {
       find.text('App'),
       centredWidth: kDesktopSettingsMaxWidth,
     );
+  });
+
+  testWidgets('staggered cover grid lays out inside the desktop bleed', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: DesktopPageFrame(
+              child: DesktopPageLayoutScope(
+                layout: DesktopPageLayout.standard,
+                child: CustomScrollView(
+                  slivers: [
+                    DesktopSliverBleed.coverGrid(
+                      sliver: SliverMasonryGrid.count(
+                        crossAxisCount: 4,
+                        mainAxisSpacing: 2,
+                        crossAxisSpacing: 2,
+                        childCount: 10,
+                        itemBuilder: (context, index) => SizedBox(
+                          height: 100 + (index % 3) * 40.0,
+                          child: Text('tile $index'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('tile 0'), findsOneWidget);
   });
 }
