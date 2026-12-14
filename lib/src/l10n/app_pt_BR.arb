@@ -742,5 +742,19 @@
     "offlineRecoveryPagePosition": "posição na página",
     "offlineRecoveryReadStatus": "status de leitura",
     "offlineRecoveryBookmark": "favorito",
-    "offlineRecoveryManualRead": "Status de leitura alterado manualmente"
+    "offlineRecoveryManualRead": "Status de leitura alterado manualmente",
+    "settingsSearchHint": "Configurações de busca",
+    "perCategorySortAndFilters": "Configurações por categoria de ordenação e filtros",
+    "addCategory": "Adicionar categoria",
+    "@addCategory": {
+        "description": "Popup title and Button text to add new category in Edit Category Screen"
+    },
+    "addToLibrary": "Adicionar à biblioteca",
+    "@addToLibrary": {
+        "description": "Button text to add Manga to Library in Manga Details Screen"
+    },
+    "advanced": "Avançado",
+    "@advanced": {
+        "description": "Section title Text for Advanced Section"
+    }
 }
