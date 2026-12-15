@@ -4,17 +4,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:io';
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:network_info_plus/network_info_plus.dart';
 
 import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../widgets/async_buttons/async_text_button.dart';
+import '../../../../../../auth/data/custom_headers_store.dart';
+import '../../../../../../onboarding/data/server_discovery.dart';
 import '../server_port_tile/server_port_tile.dart';
 import 'server_url_tile.dart';
 
@@ -26,44 +26,30 @@ class ServerSearchButton extends ConsumerWidget {
     // Preserve the old single-URL setup when discovery is the first address a
     // user enters. They can add a remote address later without losing this LAN
     // connection as the fallback.
+    // Read before the await, like the headers in [getServerAddress].
+    final lan = ref.read(serverLanUrlProvider.notifier);
     if (ref.read(serverExternalUrlProvider) == DBKeys.serverUrl.initial) {
       await ref.read(serverExternalUrlProvider.notifier).update(tempUrl);
     }
-    ref.read(serverLanUrlProvider.notifier).update(tempUrl);
+    lan.update(tempUrl);
   }
 
-  Future<String?> getServerAddress(int? port) async {
-    final ip = await NetworkInfo().getWifiIP();
-    if (ip.isBlank) return null;
-
-    port ??= 4567;
-    String serverIp = ip!;
-
-    if (await pingIp(serverIp, port)) return DBKeys.serverUrl.initial;
-
-    final String subnet = ip.substring(0, ip.lastIndexOf('.'));
-
-    for (var i = 0; i < 254; i++) {
-      serverIp = '$subnet.$i';
-      if (await pingIp(serverIp, port)) return "http://$serverIp";
-    }
-    return null;
-  }
-
-  Future<bool> pingIp(String ip, int port) async {
-    bool isValidIp = false;
-    await Socket.connect(
-      ip,
-      port,
-      timeout: const Duration(milliseconds: 50),
-    ).then((socket) async {
-      await InternetAddress(socket.address.address).reverse().then(
-        (value) => isValidIp = true,
-        onError: (_) => isValidIp = true,
-      );
-      socket.destroy();
-    }, onError: (_) => null);
-    return isValidIp;
+  /// Searches the configured port for the first server, this device's own
+  /// first, which keeps the loopback default.
+  Future<String?> getServerAddress(WidgetRef ref, int port) async {
+    // Read before the first await: the button can be gone by the time it ends.
+    final headers = ref.read(customHttpHeadersProvider).value;
+    final ip = await localLanIp();
+    if (ip == null || ip.isEmpty) return null;
+    final found = await findFirstServerOnLan(
+      ip: ip,
+      port: port,
+      confirm: (url) =>
+          confirmLanServer(url, client: http.Client(), extraHeaders: headers),
+    );
+    if (found == null) return null;
+    if (found.host == ip) return DBKeys.serverUrl.initial;
+    return 'http://${found.host}';
   }
 
   @override
@@ -75,15 +61,12 @@ class ServerSearchButton extends ConsumerWidget {
       icon: const Icon(FluentIcons.search_24_regular),
       onPressed: port != null
           ? () async {
-              final value = await getServerAddress(port);
+              final value = await getServerAddress(ref, port);
+              if (!context.mounted) return;
               if (value != null) {
                 await _update(value, ref);
               } else {
-                if (context.mounted) {
-                  ref
-                      .read(toastProvider)
-                      ?.showError(context.l10n.noServerFound);
-                }
+                ref.read(toastProvider)?.showError(context.l10n.noServerFound);
               }
             }
           : null,

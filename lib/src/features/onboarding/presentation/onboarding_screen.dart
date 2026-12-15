@@ -545,32 +545,6 @@ final onboardingHttpClientProvider = Provider<http.Client Function()>(
   (Ref ref) => http.Client.new,
 );
 
-/// Accepts confirmed Suwayomi or Basic-gated hosts; closes [client].
-@visibleForTesting
-Future<DiscoveredServer?> confirmLanServer(
-  String url, {
-  required http.Client client,
-  Map<String, String>? extraHeaders,
-}) async {
-  try {
-    final result = await probeServer(
-      url,
-      client: client,
-      extraHeaders: extraHeaders,
-    );
-    if (!result.confirmed && !result.basicGated) return null;
-    return DiscoveredServer(
-      url: url,
-      name: result.serverName,
-      version: result.serverVersion,
-    );
-  } catch (_) {
-    return null;
-  } finally {
-    client.close();
-  }
-}
-
 final lanServerScanProvider =
     Provider<Future<List<DiscoveredServer>> Function()>(
       (ref) =>
