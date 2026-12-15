@@ -4653,5 +4653,91 @@
     "@showAllCategoryTab": {
         "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
     },
-    "verboseLogging": "Registre detallat"
+    "verboseLogging": "Registre detallat",
+    "loadAheadOnlyOverWifi": "Precarrega només amb Wi-Fi",
+    "@loadAheadOnlyOverWifi": {
+        "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+    },
+    "loadAheadOnlyOverWifiSubtitle": "Estalvia dades mòbils carregant només les pàgines properes a la que esteu llegint",
+    "@loadAheadOnlyOverWifiSubtitle": {
+        "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+    },
+    "defaultCategoryOption": "Predeterminada",
+    "@defaultCategoryOption": {
+        "description": "Option representing the built-in uncategorised Default category"
+    },
+    "useGlobalDefault": "Utilitza el valor predeterminat global",
+    "@useGlobalDefault": {
+        "description": "Option in per-source default category picker to inherit the global library setting"
+    },
+    "useGlobalDefaultWithValue": "Utilitza el valor predeterminat global ({value})",
+    "@useGlobalDefaultWithValue": {
+        "description": "Subtitle showing that a source inherits the global default category",
+        "placeholders": {
+            "value": {
+                "type": "String"
+            }
+        }
+    },
+    "categoryAssignFailed": "S'ha afegit a la biblioteca, però no s'ha pogut assignar la categoria",
+    "@categoryAssignFailed": {
+        "description": "Error toast when bulk-adding succeeds but applying categories fails"
+    },
+    "enterFullscreen": "Entra a la pantalla completa",
+    "@enterFullscreen": {
+        "description": "Tooltip for entering desktop fullscreen mode"
+    },
+    "exitFullscreen": "Surt de la pantalla completa",
+    "@exitFullscreen": {
+        "description": "Tooltip for exiting desktop fullscreen mode"
+    },
+    "hotkeyToggleFullscreen": "Commuta la pantalla completa",
+    "@hotkeyToggleFullscreen": {
+        "description": "Hotkey action"
+    },
+    "hideStatusBarLargePortrait": "Amaga la barra d'estat en vertical",
+    "@hideStatusBarLargePortrait": {
+        "description": "General setting: hide the system status bar (clock, battery) on large screens held upright"
+    },
+    "hideStatusBarLargePortraitSubtitle": "A les tauletes i als telèfons desplegats en posició vertical, utilitza tota l'alçada",
+    "@hideStatusBarLargePortraitSubtitle": {
+        "description": "Subtitle for hideStatusBarLargePortrait"
+    },
+    "navigationSide": "Costat de la navegació",
+    "@navigationSide": {
+        "description": "Setting title for the side of the screen that holds navigation on tablets and unfolded phones"
+    },
+    "navigationSideDefault": "Predeterminat",
+    "@navigationSideDefault": {
+        "description": "Navigation side option that follows the app language direction"
+    },
+    "navigationSideLeft": "Esquerra",
+    "@navigationSideLeft": {
+        "description": "Navigation side option that places navigation on the left edge"
+    },
+    "navigationSideRight": "Dreta",
+    "@navigationSideRight": {
+        "description": "Navigation side option that places navigation on the right edge"
+    },
+    "showHistoryInNav": "Mostra «Historial» a la barra de navegació",
+    "@showHistoryInNav": {
+        "description": "Appearance setting toggling the History tab in the navigation bar"
+    },
+    "navBarMaxTabsHint": "Desactiveu una altra pestanya per afegir-hi aquesta",
+    "@navBarMaxTabsHint": {
+        "description": "Hint shown on a disabled optional navigation bar toggle when the 5-tab phone limit is reached"
+    },
+    "startScreen": "Pantalla d'inici",
+    "@startScreen": {
+        "description": "General setting for the initial tab shown when opening the app"
+    },
+    "hotkeyReaderZoom": "Amplia/redueix",
+    "@hotkeyReaderZoom": {
+        "description": "Reader hotkey action shown as a modifier plus scroll"
+    },
+    "showUpdatesBadge": "Mostra el nombre de no llegits a la icona d'«Actualitzacions»",
+    "checkForUpdatesOnLaunch": "Comprova si hi ha actualitzacions en iniciar",
+    "@checkForUpdatesOnLaunch": {
+        "description": "About setting toggle to check GitHub for new app releases when the app starts"
+    }
 }

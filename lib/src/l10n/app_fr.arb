@@ -4010,5 +4010,91 @@
                 "type": "String"
             }
         }
+    },
+    "loadAheadOnlyOverWifi": "Pré-charger uniquement via Wi-Fi",
+    "@loadAheadOnlyOverWifi": {
+        "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+    },
+    "loadAheadOnlyOverWifiSubtitle": "Économise les données mobiles en chargeant uniquement les pages proches de celle actuellement lue",
+    "@loadAheadOnlyOverWifiSubtitle": {
+        "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+    },
+    "enterFullscreen": "Activer le plein-écran",
+    "@enterFullscreen": {
+        "description": "Tooltip for entering desktop fullscreen mode"
+    },
+    "exitFullscreen": "Quitter le plein-écran",
+    "@exitFullscreen": {
+        "description": "Tooltip for exiting desktop fullscreen mode"
+    },
+    "checkForUpdatesOnLaunch": "Vérifier les mises à jour au démarrage",
+    "@checkForUpdatesOnLaunch": {
+        "description": "About setting toggle to check GitHub for new app releases when the app starts"
+    },
+    "defaultCategoryOption": "Par défaut",
+    "@defaultCategoryOption": {
+        "description": "Option representing the built-in uncategorised Default category"
+    },
+    "useGlobalDefault": "Utiliser catégorie par défaut globale",
+    "@useGlobalDefault": {
+        "description": "Option in per-source default category picker to inherit the global library setting"
+    },
+    "useGlobalDefaultWithValue": "Utiliser catégorie par défaut globale ({value})",
+    "@useGlobalDefaultWithValue": {
+        "description": "Subtitle showing that a source inherits the global default category",
+        "placeholders": {
+            "value": {
+                "type": "String"
+            }
+        }
+    },
+    "categoryAssignFailed": "Ajouté à la bibliothèque, mais impossible d'attribuer la catégorie",
+    "@categoryAssignFailed": {
+        "description": "Error toast when bulk-adding succeeds but applying categories fails"
+    },
+    "showUpdatesBadge": "Afficher nombre de non lus sur l'icône \"Mises à jour\"",
+    "showHistoryInNav": "Afficher \"Historique\" dans la barre de navigation",
+    "@showHistoryInNav": {
+        "description": "Appearance setting toggling the History tab in the navigation bar"
+    },
+    "navBarMaxTabsHint": "Désactivez un autre onglet pour ajouter celui-ci",
+    "@navBarMaxTabsHint": {
+        "description": "Hint shown on a disabled optional navigation bar toggle when the 5-tab phone limit is reached"
+    },
+    "hotkeyToggleFullscreen": "Activer/Désactiver le plein-écran",
+    "@hotkeyToggleFullscreen": {
+        "description": "Hotkey action"
+    },
+    "hotkeyReaderZoom": "Zoomer/Dézoomer",
+    "@hotkeyReaderZoom": {
+        "description": "Reader hotkey action shown as a modifier plus scroll"
+    },
+    "startScreen": "Écran de démarrage",
+    "@startScreen": {
+        "description": "General setting for the initial tab shown when opening the app"
+    },
+    "hideStatusBarLargePortrait": "Masquer la barre d'état en mode portrait",
+    "@hideStatusBarLargePortrait": {
+        "description": "General setting: hide the system status bar (clock, battery) on large screens held upright"
+    },
+    "hideStatusBarLargePortraitSubtitle": "Sur tablette ou téléphone déplié, en mode portrait, utiliser la totalité de la hauteur",
+    "@hideStatusBarLargePortraitSubtitle": {
+        "description": "Subtitle for hideStatusBarLargePortrait"
+    },
+    "navigationSide": "Côté de navigation",
+    "@navigationSide": {
+        "description": "Setting title for the side of the screen that holds navigation on tablets and unfolded phones"
+    },
+    "navigationSideDefault": "Par défaut",
+    "@navigationSideDefault": {
+        "description": "Navigation side option that follows the app language direction"
+    },
+    "navigationSideLeft": "À gauche",
+    "@navigationSideLeft": {
+        "description": "Navigation side option that places navigation on the left edge"
+    },
+    "navigationSideRight": "À droite",
+    "@navigationSideRight": {
+        "description": "Navigation side option that places navigation on the right edge"
     }
 }
