@@ -392,6 +392,10 @@ Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
               trailing: trailing,
             ),
             minWidth: libraryTopBarSlotMinWidth(trailing.length),
+            preferredWidth: libraryTopBarSlotPreferredWidth(
+              context,
+              trailing.length,
+            ),
             child: child,
           ),
         ),
@@ -618,6 +622,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       trailing: trailing,
                     ),
                     minWidth: libraryTopBarSlotMinWidth(trailing.length),
+                    preferredWidth: libraryTopBarSlotPreferredWidth(
+                      bodyContext,
+                      trailing.length,
+                    ),
                     child: _libraryBody(
                     ref,
                     header: topBar
@@ -816,6 +824,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     trailing: trailing,
                   ),
                   minWidth: libraryTopBarSlotMinWidth(trailing.length),
+                  preferredWidth: libraryTopBarSlotPreferredWidth(
+                    bodyContext,
+                    trailing.length,
+                  ),
                   child: NestedScrollView(
                     controller: scrollController,
                     physics: einkMode
@@ -1158,6 +1170,10 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     trailing: trailing,
                   ),
                   minWidth: libraryTopBarSlotMinWidth(trailing.length),
+                  preferredWidth: libraryTopBarSlotPreferredWidth(
+                    bodyContext,
+                    trailing.length,
+                  ),
                   child: _libraryBody(
                     ref,
                     grouped: true,
@@ -1325,6 +1341,10 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                     trailing: trailing,
                   ),
                   minWidth: libraryTopBarSlotMinWidth(trailing.length),
+                  preferredWidth: libraryTopBarSlotPreferredWidth(
+                    bodyContext,
+                    trailing.length,
+                  ),
                   child: NestedScrollView(
                     controller: scrollController,
                     physics: einkMode

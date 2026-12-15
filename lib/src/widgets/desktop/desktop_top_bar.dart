@@ -17,8 +17,10 @@ import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import '../../utils/platform/platform_runtime.dart';
+import '../../utils/platform/web_auth_mode.dart';
 import '../shell/desktop_sidebar.dart';
 import '../shell/sidebar_expanded.dart';
+import '../web_get_apps.dart';
 import 'desktop_brand.dart';
 import 'desktop_page_frame.dart';
 import 'desktop_title_bar.dart';
@@ -321,12 +323,15 @@ class TopBarSlotEntry {
   const TopBarSlotEntry({
     required this.content,
     required this.minWidth,
+    this.preferredWidth,
     this.slotKey = 'default',
   });
 
   final Widget content;
 
   final double minWidth;
+
+  final double? preferredWidth;
 
   /// Distinguishes normal and selection toolbars on the same route.
   final Object slotKey;
@@ -411,12 +416,14 @@ class TopBarSlot extends ConsumerStatefulWidget {
     super.key,
     required this.content,
     required this.minWidth,
+    this.preferredWidth,
     this.slotKey = 'default',
     required this.child,
   });
 
   final Widget content;
   final double minWidth;
+  final double? preferredWidth;
   final Object slotKey;
   final Widget child;
 
@@ -558,6 +565,7 @@ class _TopBarSlotState extends ConsumerState<TopBarSlot> {
     _entry = TopBarSlotEntry(
       content: widget.content,
       minWidth: widget.minWidth,
+      preferredWidth: widget.preferredWidth,
       slotKey: widget.slotKey,
     );
     if (_scheduled) return;
@@ -693,6 +701,10 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
 
   Widget _buildBar(BuildContext context, WidgetRef ref, String location) {
     final native = isDesktopPlatform;
+    final showWebApps =
+        ref.watch(isWebProvider) &&
+        !native &&
+        context.windowSizeClass >= WindowSizeClass.expanded;
     final isMacOS = native && isMacOSRuntime;
     final preference = ref.watch(sidebarExpandedProvider).ifNull(true);
     final expanded = sidebarIsExpanded(context, preference);
@@ -746,11 +758,34 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   ),
                   const SizedBox(width: kDesktopTopBarGap),
                   Expanded(
-                    child: _slotContent(
-                      context,
-                      entry,
-                      location,
-                      visible: visible,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final slot = _slotContent(
+                          context,
+                          entry,
+                          location,
+                          visible: visible,
+                        );
+                        final mode = showWebApps && visible && entry != null
+                            ? webGetAppsTopBarMode(
+                                availableWidth: constraints.maxWidth,
+                                slotMinWidth: entry.minWidth,
+                                slotPreferredWidth: entry.preferredWidth,
+                                fullTrailingWidth:
+                                    measureWebGetAppsFullTrailingWidth(context),
+                              )
+                            : WebGetAppsTopBarMode.hidden;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: slot),
+                            if (mode != WebGetAppsTopBarMode.hidden)
+                              WebGetAppsTopBarTrailing(
+                                compact: mode == WebGetAppsTopBarMode.iconOnly,
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   if (!isMacOS &&

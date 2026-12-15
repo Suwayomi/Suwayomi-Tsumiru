@@ -4753,5 +4753,17 @@
         "type": "String"
       }
     }
-  }
+  },
+  "getApps": "Get apps",
+  "getTsumiruApps": "Get Tsumiru apps",
+  "getAppsSubtitle": "Offline reading and native controls on all your devices.",
+  "getAppsAllDownloads": "All downloads and install guides",
+  "getAppsLinuxMeta": "Flathub · AppImage",
+  "getAppsWindowsMeta": "ZIP (x64)",
+  "getAppsMacOsMeta": "Universal ZIP",
+  "getAppsAndroidMeta": "APK · Obtainium",
+  "getAppsIosMeta": "Sideload (IPA)",
+  "getAppsAction": "Get",
+  "getAppsFlathubAction": "Flathub",
+  "getAppsInstallGuideAction": "Install guide"
 }

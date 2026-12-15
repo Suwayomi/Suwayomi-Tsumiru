@@ -1485,6 +1485,12 @@ class UpdatesScreen extends HookConsumerWidget {
         },
       ),
       minWidth: updatesTopBarSlotMinWidth(),
+      preferredWidth: updatesTopBarSlotPreferredWidth(
+        context,
+        updateLabel: updateState.label,
+        upcomingLabel: context.l10n.upcoming,
+        filterLabel: context.l10n.filter,
+      ),
       child: content,
     );
   }
