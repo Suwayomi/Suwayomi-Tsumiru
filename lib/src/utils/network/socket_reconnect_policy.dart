@@ -83,6 +83,7 @@ class OpenAwareSocketClientConfig extends SocketClientConfig {
     super.headers,
     super.inactivityTimeout,
     super.onConnectionLost,
+    super.toggleConnection,
   });
 
   final void Function() onOpened;

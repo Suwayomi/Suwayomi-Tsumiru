@@ -39,6 +39,17 @@ import 'offline_types.dart';
 const _maxCatchUpPages = 3;
 
 bool _running = false;
+
+/// A catch-up waiting, running or with chapters to pull once the server
+/// downloads them: it needs the subscription socket's events.
+bool get catchUpNeedsSocket =>
+    _passWaiting ||
+    _pullWaiting ||
+    _running ||
+    awaitingServerDownloads.isNotEmpty;
+
+void _changed() => offlineCatchUpActivity.changed();
+
 final _subscriptions = <ProviderSubscription<Object?>>[];
 
 void detachChapterCatchUp() {
@@ -52,6 +63,7 @@ void resetChapterCatchUp() {
   if (_running) throw StateError('Chapter catch-up is still running');
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
+  _changed();
 }
 
 // Replay drains received mid-pass so newly server-downloaded chapters are pulled promptly.
@@ -64,6 +76,7 @@ void resetChapterCatchUpStateForTest() {
   _pullWaiting = false;
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
+  _changed();
 }
 
 @visibleForTesting
@@ -71,6 +84,7 @@ void seedAwaitingServerDownloadsForTest(Iterable<int> mangaIds) {
   awaitingServerDownloads
     ..clear()
     ..addAll(mangaIds);
+  _changed();
 }
 
 @visibleForTesting
@@ -99,6 +113,7 @@ void initChapterCatchUp(ProviderContainer container) {
             .whereType<int>() ??
         const [],
   );
+  _changed();
   unawaited(adoptWorkerObligations(container.read));
   final updateSubscription = container.listen(updateRunningSocketProvider, (
     previous,
@@ -327,11 +342,13 @@ Future<void Function()> _holdWhenServiceIdle(
 Future<void> runKeepRuleCatchUp(ProviderContainer container) async {
   if (_passWaiting) return;
   _passWaiting = true;
+  _changed();
   final void Function() release;
   try {
     release = await _holdWhenServiceIdle(container, 'catch-up');
   } finally {
     _passWaiting = false;
+    _changed();
   }
   try {
     await container
@@ -350,6 +367,7 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
   if (_running) return;
   if (!container.read(offlineServerAccessProvider)) return;
   _running = true;
+  _changed();
   try {
     final keepRuleManga = {
       for (final m
@@ -421,6 +439,7 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
     logger.w('Offline: chapter catch-up pass failed: $e');
   } finally {
     _running = false;
+    _changed();
   }
 }
 
@@ -429,11 +448,13 @@ Future<void> pullAfterServerDownloads(ProviderContainer container) async {
   // A waiting pass pulls at its end.
   if (_pullWaiting || _passWaiting) return;
   _pullWaiting = true;
+  _changed();
   final void Function() release;
   try {
     release = await _holdWhenServiceIdle(container, 'server-pull');
   } finally {
     _pullWaiting = false;
+    _changed();
   }
   try {
     await container
@@ -451,6 +472,7 @@ Future<void> _runPullAfterServerDownloads(ProviderContainer container) async {
   if (!current() || !downloadPermissionAllowed(container.read)) return;
   if (_running) return;
   _running = true;
+  _changed();
   try {
     await _pullAwaiting(container, current);
     if (current() && _drainMissedDuringPass) {
@@ -459,6 +481,7 @@ Future<void> _runPullAfterServerDownloads(ProviderContainer container) async {
     }
   } finally {
     _running = false;
+    _changed();
   }
 }
 
