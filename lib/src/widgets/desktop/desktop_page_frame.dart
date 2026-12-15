@@ -532,11 +532,12 @@ class _RenderDesktopSliverBleed extends RenderSliver
     final bleed = _active;
     child.layout(
       constraints.copyWith(
-        scrollOffset: constraints.scrollOffset + bleed.top,
         precedingScrollExtent: math.max(
           0,
           constraints.precedingScrollExtent - bleed.top,
         ),
+        remainingPaintExtent: constraints.remainingPaintExtent + bleed.top,
+        remainingCacheExtent: constraints.remainingCacheExtent + bleed.top,
         crossAxisExtent: constraints.crossAxisExtent + bleed.horizontal,
       ),
       parentUsesSize: true,
@@ -548,22 +549,36 @@ class _RenderDesktopSliverBleed extends RenderSliver
       );
       return;
     }
+    final paintExtent = math.min(
+      math.max(0.0, childGeometry.paintExtent - bleed.top),
+      constraints.remainingPaintExtent,
+    );
+    final layoutExtent = math.min(
+      math.max(0.0, childGeometry.layoutExtent - bleed.top),
+      paintExtent,
+    );
     geometry = SliverGeometry(
       scrollExtent: math.max(0, childGeometry.scrollExtent - bleed.top),
-      paintExtent: childGeometry.paintExtent,
+      paintExtent: paintExtent,
       paintOrigin: childGeometry.paintOrigin,
-      layoutExtent: childGeometry.layoutExtent,
+      layoutExtent: layoutExtent,
       maxPaintExtent: math.max(0, childGeometry.maxPaintExtent - bleed.top),
       maxScrollObstructionExtent: childGeometry.maxScrollObstructionExtent,
-      hitTestExtent: childGeometry.hitTestExtent,
-      visible: childGeometry.visible,
+      hitTestExtent: math.min(
+        math.max(0.0, childGeometry.hitTestExtent - bleed.top),
+        paintExtent,
+      ),
+      visible: paintExtent > 0,
       hasVisualOverflow:
           childGeometry.hasVisualOverflow || bleed != EdgeInsets.zero,
-      cacheExtent: childGeometry.cacheExtent,
+      cacheExtent: math.min(
+        math.max(childGeometry.cacheExtent - bleed.top, layoutExtent),
+        constraints.remainingCacheExtent,
+      ),
     );
     (child.parentData! as SliverPhysicalParentData).paintOffset = Offset(
       -bleed.left,
-      0,
+      -bleed.top,
     );
   }
 
@@ -578,7 +593,7 @@ class _RenderDesktopSliverBleed extends RenderSliver
     return result.addWithAxisOffset(
       mainAxisPosition: mainAxisPosition,
       crossAxisPosition: crossAxisPosition,
-      mainAxisOffset: 0,
+      mainAxisOffset: -_active.top,
       crossAxisOffset: childCrossAxisPosition(child),
       paintOffset: (child.parentData! as SliverPhysicalParentData).paintOffset,
       hitTest: child.hitTest,
@@ -586,7 +601,7 @@ class _RenderDesktopSliverBleed extends RenderSliver
   }
 
   @override
-  double childMainAxisPosition(RenderSliver child) => 0;
+  double childMainAxisPosition(RenderSliver child) => -_active.top;
 
   @override
   double childCrossAxisPosition(RenderSliver child) => -_active.left;
