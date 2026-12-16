@@ -14,4 +14,6 @@ keywords:
   - comic
   - reader
   - suwayomi
+supported_mime_type:
+  - x-scheme-handler/tsumiru
 metainfo: flatpak/io.github.aaronbamblett.tsumiru.metainfo.xml
