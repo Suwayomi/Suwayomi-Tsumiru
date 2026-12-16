@@ -647,18 +647,25 @@ void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
     return;
   }
 
+  String? lastLink;
+  void handleLink(Uri uri) {
+    if (uri.toString() == lastLink) return;
+    lastLink = uri.toString();
+    unawaited(handleUri(uri));
+  }
+
   final appLinks = AppLinks();
   appLinks
       .getInitialLink()
       .then((uri) {
-        if (uri != null) unawaited(handleUri(uri));
+        if (uri != null) handleLink(uri);
       })
       .catchError((e) {
         debugPrint('AppLinks initial link could not be read');
       });
 
   appLinks.uriLinkStream.listen(
-    (uri) => unawaited(handleUri(uri)),
+    handleLink,
     onError: (_) => debugPrint('AppLinks link stream failed'),
   );
 }

@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <cstring>
+
 #include "flutter_window.h"
 #include "update_finisher.h"
 #include "utils.h"
@@ -46,14 +48,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (MaybeRunUpdateFinisher(&finisher_exit)) {
     return finisher_exit;
   }
-  // AcquireInstanceOrExit only focuses the old window, so forward first.
-  if (SendAppLinkToInstance()) {
+  // AcquireInstanceOrExit only focuses the old window, so forward links first.
+  bool has_tsumiru_link = false;
+  for (const std::string& argument : GetCommandLineArguments()) {
+    if (_strnicmp(argument.c_str(), "tsumiru:", 8) == 0) {
+      has_tsumiru_link = true;
+      break;
+    }
+  }
+  if (has_tsumiru_link && SendAppLinkToInstance()) {
     return EXIT_SUCCESS;
   }
   if (!AcquireInstanceOrExit()) {
     return 1;
   }
-  RegisterTsumiruScheme();
   switch (MaybeRecoverInterruptedUpdate()) {
     case RecoveryResult::kNone:
       break;
@@ -62,6 +70,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     case RecoveryResult::kFailed:
       return 3;
   }
+  RegisterTsumiruScheme();
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
