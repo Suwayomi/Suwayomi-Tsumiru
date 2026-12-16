@@ -171,15 +171,18 @@ class TrackerOAuth {
   }
 
   Future<TrackerOAuthOutcome> handleCallback(Uri uri) async {
-    if (uri.userInfo.isNotEmpty ||
-        uri.hasFragment ||
-        uri.replace(query: '') != Uri.parse(redirect).replace(query: '')) {
+    final link = uri.path == '/' && Uri.parse(redirect).path.isEmpty
+        ? uri.replace(path: '')
+        : uri;
+    if (link.userInfo.isNotEmpty ||
+        link.hasFragment ||
+        link.replace(query: '') != Uri.parse(redirect).replace(query: '')) {
       return TrackerOAuthOutcome.ignored;
     }
     final current = captureSession();
     if (!current()) return TrackerOAuthOutcome.rejected;
     try {
-      final states = uri.queryParametersAll['state'];
+      final states = link.queryParametersAll['state'];
       if (states == null || states.length != 1) {
         return TrackerOAuthOutcome.rejected;
       }
@@ -204,7 +207,7 @@ class TrackerOAuth {
       }
       final saved = await pending.claim(encoded!);
       if (!saved || !current()) return TrackerOAuthOutcome.rejected;
-      await loginOAuth(request.trackerId, uri.toString());
+      await loginOAuth(request.trackerId, link.toString());
       if (!current()) return TrackerOAuthOutcome.rejected;
       onSuccess();
       return TrackerOAuthOutcome.succeeded;

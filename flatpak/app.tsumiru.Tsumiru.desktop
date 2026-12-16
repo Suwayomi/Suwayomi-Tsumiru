@@ -1,8 +1,9 @@
 [Desktop Entry]
 Name=Tsumiru
 Comment=A manga and webtoon reader for your Suwayomi server
-Exec=tsumiru
+Exec=tsumiru %u
 Icon=app.tsumiru.Tsumiru
+MimeType=x-scheme-handler/tsumiru;
 Terminal=false
 Type=Application
 Categories=Graphics;Viewer;

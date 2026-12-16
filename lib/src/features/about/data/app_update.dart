@@ -594,7 +594,7 @@ Future<void> launchLinuxAppImageAfterExit(
     '/bin/sh',
     [
       '-c',
-      r'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1 2>/dev/null || sleep 1; i=$((i+1)); done; exec "$2"',
+      r'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 600 ]; do sleep 0.1 2>/dev/null || sleep 1; i=$((i+1)); done; exec "$2"',
       '_',
       '${waitPid ?? pid}',
       target.path,

@@ -57,5 +57,16 @@
 		<string>ta</string>
 		<string>zh-Hant</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tsumiru</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

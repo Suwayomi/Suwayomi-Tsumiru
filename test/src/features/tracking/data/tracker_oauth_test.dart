@@ -173,6 +173,15 @@ void main() {
       expect(repository.calls, [1]);
     },
   );
+  test('callback with the trailing slash Windows adds is accepted', () async {
+    final handler = guard(await container(), actualOrigin: true);
+    expect(await begin(handler), TrackerOAuthBeginOutcome.started);
+    expect(
+      await handler.handleCallback(callback().replace(path: '/')),
+      TrackerOAuthOutcome.succeeded,
+    );
+    expect(repository.calls, [1]);
+  });
   test('web callback keeps the hosted subpath', () async {
     const redirect = 'https://host/sub/tracker-oauth';
     final handler = guard(await container(), redirect: redirect);
