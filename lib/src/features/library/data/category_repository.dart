@@ -150,6 +150,7 @@ class CategoryRepository {
 
   /// Returns null on partial or failed pagination: offline pruning requires the complete library.
   /// [withFirstUnread] adds a costly per-series chapter ranking for the continue-reading button.
+  /// hasDuplicateChapters is left out: [getLibraryDuplicateChapterIds] fetches it for the filter.
   Future<List<MangaDto>?> getAllLibraryMangas({bool withFirstUnread = true}) =>
       collectAllPages<MangaDto>(
         (after) => ferryClient
@@ -162,6 +163,7 @@ class CategoryRepository {
                   first: 500,
                   after: after,
                   withFirstUnread: withFirstUnread,
+                  withLibraryFields: false,
                 ),
               ),
             )
@@ -174,6 +176,34 @@ class CategoryRepository {
               ),
             ),
       );
+
+  /// Ids of the library series with duplicate chapters; null on partial or failed pagination.
+  Future<Set<int>?> getLibraryDuplicateChapterIds() async {
+    final nodes =
+        await collectAllPages<Query$LibraryDuplicateChapters$mangas$nodes>(
+          (after) => ferryClient
+              .query$LibraryDuplicateChapters(
+                Options$Query$LibraryDuplicateChapters(
+                  variables: Variables$Query$LibraryDuplicateChapters(
+                    first: 500,
+                    after: after,
+                  ),
+                ),
+              )
+              .getData(
+                (data) => (
+                  nodes: data.mangas.nodes,
+                  hasNextPage: data.mangas.pageInfo.hasNextPage,
+                  endCursor: data.mangas.pageInfo.endCursor,
+                  totalCount: data.mangas.totalCount,
+                ),
+              ),
+        );
+    return nodes
+        ?.where((node) => node.hasDuplicateChapters)
+        .map((node) => node.id)
+        .toSet();
+  }
 
   Future<List<MangaDto>?> getMangasFromCategory({
     required int categoryId,

@@ -156,6 +156,41 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   return list;
 }
 
+/// Ids of the library series with duplicate chapters; only the duplicate-chapters filter reads them.
+///
+/// The library list leaves the field out because it is its costliest on H2.
+/// Only watched while that filter is set, this complementary request follows
+/// each library refetch. Null offline or on failure: the filter then counts no
+/// series as having duplicates, as with a catalog-served list.
+@riverpod
+Future<Set<int>?> libraryDuplicateChapterIds(Ref ref) async {
+  final sessionCurrent = watchAuthSession(ref);
+  final categoryRepository = ref.watch(categoryRepositoryProvider);
+  final offline =
+      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  final list = await ref.watch(libraryMangaListProvider.future);
+  if (offline || list == null || !ref.mounted || !sessionCurrent()) {
+    return null;
+  }
+  final watch = Stopwatch()..start();
+  try {
+    final ids = await categoryRepository.getLibraryDuplicateChapterIds();
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] library-duplicates: '
+      'ids=${ids?.length} ms=${watch.elapsedMilliseconds}\n',
+    );
+    return ids;
+  } catch (e) {
+    recordDiagnostic(
+      redactTokens(
+        '[${DateTime.now().toIso8601String()}] library-duplicates: failed '
+        'ms=${watch.elapsedMilliseconds} error=${e.runtimeType}: $e\n',
+      ),
+    );
+    return null;
+  }
+}
+
 /// Mirrors fresh libraries into the offline catalog once the list has painted.
 ///
 /// Starting every series' transaction in the same burst as the first content

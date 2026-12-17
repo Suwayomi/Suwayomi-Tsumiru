@@ -67,6 +67,8 @@ List<MangaDto> applyLibraryFilterSort(
   required MangaSort sortedBy,
   required bool sortedDirection,
   bool? duplicateChapters,
+  // From the complementary request; null falls back to the series' own field.
+  Set<int>? duplicateChapterIds,
   Map<String, bool?> statusFilters = const {},
   Map<String, bool?> sourceFilters = const {},
   int seed = 0,
@@ -101,7 +103,10 @@ List<MangaDto> applyLibraryFilterSort(
     }
 
     if (duplicateChapters != null &&
-        (manga.hasDuplicateChapters ?? false) != duplicateChapters) {
+        (duplicateChapterIds?.contains(manga.id) ??
+                manga.hasDuplicateChapters ??
+                false) !=
+            duplicateChapters) {
       return false;
     }
     if (!matches(statusFilters, manga.status.name) ||
@@ -273,6 +278,18 @@ List<MangaDto> applyLibraryFilterSort(
   return input.where(filter).toList()..sort(sort);
 }
 
+/// Watches the duplicate-chapter ids only while the duplicate filter [filter]
+/// is set, so their request runs for that filter alone. isLoading until their
+/// first answer: the filtered list waits rather than show unfiltered series.
+({bool isLoading, Set<int>? value}) watchDuplicateChapterIds(
+  Ref ref,
+  bool? filter,
+) {
+  if (filter == null) return (isLoading: false, value: null);
+  final ids = ref.watch(libraryDuplicateChapterIdsProvider);
+  return (isLoading: !ids.hasValue && !ids.hasError, value: ids.value);
+}
+
 /// Compares entries ignoring server-derived age/chaptersAge; null on either side counts as changed.
 bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
   if (listed == null || fresh == null) return true;
@@ -415,6 +432,10 @@ class CategoryMangaListWithQueryAndFilter
     final seed =
         ref.watch(librarySortRandomSeedProvider) ??
         DBKeys.librarySortRandomSeed.initial as int;
+    final duplicateIds = watchDuplicateChapterIds(ref, options.duplicate);
+    if (mangaList.hasValue && duplicateIds.isLoading) {
+      return const AsyncLoading();
+    }
 
     return mangaList.copyWithData(
       (list) => list == null
@@ -425,6 +446,7 @@ class CategoryMangaListWithQueryAndFilter
               ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
               fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
               duplicateChapters: options.duplicate,
+              duplicateChapterIds: duplicateIds.value,
               statusFilters: options.status!,
               sourceFilters: options.source!,
               mangaFilterUnread: mangaFilterUnread,
@@ -866,6 +888,11 @@ class GroupedMangaListWithQueryAndFilter
     final seed =
         ref.watch(librarySortRandomSeedProvider) ??
         DBKeys.librarySortRandomSeed.initial as int;
+    final duplicateChapters = ref.watch(libraryDuplicateChaptersProvider);
+    final duplicateIds = watchDuplicateChapterIds(ref, duplicateChapters);
+    if (allAsync.hasValue && duplicateIds.isLoading) {
+      return const AsyncLoading();
+    }
 
     return allAsync.copyWithData(
       (list) => list == null
@@ -876,7 +903,8 @@ class GroupedMangaListWithQueryAndFilter
               query: query,
               ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),
               fuzzySearch: ref.watch(webUiBoolProvider('fuzzySearch')),
-              duplicateChapters: ref.watch(libraryDuplicateChaptersProvider),
+              duplicateChapters: duplicateChapters,
+              duplicateChapterIds: duplicateIds.value,
               statusFilters: ref.watch(libraryEntryFiltersProvider('status')),
               sourceFilters: ref.watch(libraryEntryFiltersProvider('source')),
               mangaFilterUnread: mangaFilterUnread,
