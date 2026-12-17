@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
@@ -25,12 +26,14 @@ class MigrationSourceShortSearch extends ConsumerWidget {
     required this.mangaList,
     this.query,
     this.onSelected,
+    this.onPreview,
   });
 
   final SourceDto source;
   final AsyncValue<List<MangaDto>> mangaList;
   final String? query;
   final ValueChanged<MangaDto>? onSelected;
+  final ValueChanged<MangaDto>? onPreview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,12 +64,44 @@ class MigrationSourceShortSearch extends ConsumerWidget {
                 return SizedBox(
                   width: kShortSearchCoverWidth,
                   height: mangaCoverBoxHeight(kShortSearchCoverWidth),
-                  child: MangaCoverGridTile(
-                    manga: manga,
-                    showDarkOverlay: manga.user.inLibrary.ifNull(),
-                    onPressed: () => onSelected != null
-                        ? onSelected!(manga)
-                        : _onMangaSelected(context, manga),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MangaCoverGridTile(
+                        manga: manga,
+                        showDarkOverlay: manga.user.inLibrary.ifNull(),
+                        onPressed: () => onSelected != null
+                            ? onSelected!(manga)
+                            : _onMangaSelected(context, manga),
+                        onLongPress: onPreview == null
+                            ? null
+                            : () => onPreview!(manga),
+                      ),
+                      if (onPreview != null)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Tooltip(
+                            message: context.l10n.migrationViewDetails,
+                            child: Material(
+                              color: OnImage.scrim,
+                              shape: const CircleBorder(),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => onPreview!(manga),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(5),
+                                  child: Icon(
+                                    FluentIcons.open_24_regular,
+                                    size: 16,
+                                    color: OnImage.text,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 );
               },

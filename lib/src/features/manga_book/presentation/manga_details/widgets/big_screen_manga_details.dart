@@ -57,14 +57,14 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     required this.onListRefresh,
     required this.onRefresh,
     required this.onDescriptionRefresh,
-    required this.onMigrate,
+    this.onMigrate,
   });
   final SeriesInfoExpansion expansion;
   final MangaDto manga;
   final int mangaId;
   final AsyncValueSetter<bool> onListRefresh;
   final AsyncValueSetter<bool> onDescriptionRefresh;
-  final AsyncCallback onMigrate;
+  final AsyncCallback? onMigrate;
   final AsyncValueSetter<bool> onRefresh;
   final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
   final AsyncValue<List<MangaChapterListEntry>?> chapterList;
@@ -202,8 +202,12 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                             ProviderScope.containerOf(context, listen: false),
                             mangaId,
                           )),
-                      addMangaToLibrary: (() =>
-                          addMangaToLibraryWithCategory(ref, context, manga)),
+                      addMangaToLibrary: (() => addMangaToLibraryWithCategory(
+                        ref,
+                        context,
+                        manga,
+                        allowMigration: onMigrate != null,
+                      )),
                       refresh: () => onDescriptionRefresh(false),
                     ),
                     if (manga.title.isNotBlank)

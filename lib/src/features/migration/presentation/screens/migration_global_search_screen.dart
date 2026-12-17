@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
+import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
@@ -23,12 +24,16 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
   const MigrationGlobalSearchScreen({
     super.key,
     required this.sourceManga,
+    this.targetSourceIds,
     this.onSelected,
+    this.onPreview,
     this.onClose,
   });
 
   final MangaDto sourceManga;
+  final List<String>? targetSourceIds;
   final ValueChanged<MangaDto>? onSelected;
+  final ValueChanged<MangaDto>? onPreview;
   final VoidCallback? onClose;
 
   @override
@@ -38,6 +43,7 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
       migrationGlobalSearchResultsProvider(
         query: query.value,
         excludeSourceId: sourceManga.sourceId,
+        targetSourceIds: targetSourceIds,
       ),
     );
 
@@ -49,21 +55,25 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
       return null;
     }, []);
 
+    void openPreview(MangaDto manga) {
+      if (onPreview != null) {
+        onPreview!(manga);
+      } else {
+        MigrationMangaPreviewRoute(mangaId: manga.id).push<void>(context);
+      }
+    }
+
     final topBar = onClose == null && showsMergedTopBar(context);
-    final title = Text(context.l10n.searchAllSources);
-    final searchBox = Align(
-      alignment: Alignment.centerRight,
-      child: SizedBox(
-        width: context.windowSizeClass >= WindowSizeClass.expanded
-            ? context.widthScale(scale: .5)
-            : null,
-        child: Padding(
-          padding: KEdgeInsets.h16v4.size,
-          child: SearchField(
-            initialText: query.value,
-            onSubmitted: (value) => query.value = value,
-          ),
-        ),
+    final title = Text(
+      targetSourceIds != null
+          ? context.l10n.migrationChooseMatch
+          : context.l10n.searchAllSources,
+    );
+    final searchBox = Padding(
+      padding: KEdgeInsets.h16v4.size,
+      child: SearchField(
+        initialText: query.value,
+        onSubmitted: (value) => query.value = value,
       ),
     );
     final results = migrationSearchResult.showUiWhenData(
@@ -81,6 +91,7 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
                 return MigrationSourceShortSearch(
                   source: data[index].source,
                   onSelected: onSelected,
+                  onPreview: openPreview,
                   mangaList: data[index].mangaList,
                   query: query.value,
                 );

@@ -45,3 +45,19 @@ String? migrationFailureText(AppLocalizations l10n, BulkMigrationEntry e) {
       return l10n.migrationFailureRemovalFailed;
   }
 }
+
+String formatMigrationChapter(double? n) {
+  if (n == null) return '?';
+  return n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+}
+
+String migrationSeriesSubtitle(
+  AppLocalizations l10n, {
+  required String? sourceName,
+  required double? latestChapter,
+  bool includeUnknownLatest = true,
+}) {
+  final source = sourceName ?? l10n.unknownSource;
+  if (latestChapter == null && !includeUnknownLatest) return source;
+  return '$source · ${l10n.migrationLatestChapter(formatMigrationChapter(latestChapter))}';
+}

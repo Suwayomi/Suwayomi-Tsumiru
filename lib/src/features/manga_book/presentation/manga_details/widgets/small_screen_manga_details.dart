@@ -34,7 +34,7 @@ class SmallScreenMangaDetails extends ConsumerWidget {
     required this.mangaId,
     required this.onRefresh,
     required this.onDescriptionRefresh,
-    required this.onMigrate,
+    this.onMigrate,
     required this.onListRefresh,
     required this.showResumeFab,
   });
@@ -46,7 +46,7 @@ class SmallScreenMangaDetails extends ConsumerWidget {
   final AsyncValue<List<MangaChapterListEntry>?> chapterList;
   final AsyncValueSetter<bool> onListRefresh;
   final AsyncValueSetter<bool> onDescriptionRefresh;
-  final AsyncCallback onMigrate;
+  final AsyncCallback? onMigrate;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chapterEntries = chapterList.value;
@@ -69,8 +69,12 @@ class SmallScreenMangaDetails extends ConsumerWidget {
                     ProviderScope.containerOf(context, listen: false),
                     mangaId,
                   ),
-                  addMangaToLibrary: () =>
-                      addMangaToLibraryWithCategory(ref, context, manga),
+                  addMangaToLibrary: () => addMangaToLibraryWithCategory(
+                    ref,
+                    context,
+                    manga,
+                    allowMigration: onMigrate != null,
+                  ),
                 ),
               ),
             ),

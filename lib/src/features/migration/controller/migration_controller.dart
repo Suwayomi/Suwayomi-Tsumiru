@@ -57,12 +57,20 @@ AsyncValue<List<MigrationQuickSearchResults>> migrationGlobalSearchResults(
   Ref ref, {
   String? query,
   String? excludeSourceId,
+  List<String>? targetSourceIds,
 }) {
   final sourcesData = ref.watch(searchableSourcesProvider);
   final sourceList = sourcesData.value ?? const <SourceDto>[];
+  final ordered = targetSourceIds == null
+      ? sourceList
+      : [
+          for (final id in targetSourceIds)
+            for (final s in sourceList)
+              if (s.id == id) s,
+        ];
 
   final List<MigrationQuickSearchResults> sourceMangaListPairList = [];
-  for (SourceDto source in sourceList) {
+  for (SourceDto source in ordered) {
     if (source.id.isNotBlank && source.id != excludeSourceId) {
       final mangaList = ref.watch(
         migrationSourceQuickSearchMangaListProvider(source.id, query: query),

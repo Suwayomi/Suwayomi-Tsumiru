@@ -184,10 +184,12 @@ class BulkMigrationRunner extends ChangeNotifier {
   Future<void> _preflightOne(BulkMigrationEntry e) async {
     final toId = e.toMangaId;
     if (toId == null) return;
+    final gen = e.inspectionGeneration;
     try {
       _checkActive();
       final result = await repo.preflightMerge(e.fromMangaId, toId);
       _checkActive();
+      if (e.toMangaId != toId || e.inspectionGeneration != gen) return;
       e.targetInLibrary = result.targetInLibrary;
       e.collidingTrackerIds = result.collidingTrackerIds;
       notifyListeners();
@@ -211,6 +213,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final gen = e.inspectionGeneration;
     List<ChapterState>? target;
     try {
       target = await loadTarget(toId);
@@ -218,7 +221,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       return;
     } catch (err) {
       if (_token.isCancelled || isSessionCurrent?.call() == false) return;
-      if (e.toMangaId != toId) return;
+      if (e.toMangaId != toId || e.inspectionGeneration != gen) return;
       final failure = _displayError(err);
       e.toChaptersError = failure;
       e.targetEmpty = failure.contains('No chapters found');
@@ -227,7 +230,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       return;
     }
     if (_token.isCancelled || isSessionCurrent?.call() == false) return;
-    if (e.toMangaId != toId) return;
+    if (e.toMangaId != toId || e.inspectionGeneration != gen) return;
     e.toChapterCount = target?.length ?? 0;
     e.toLatestChapter =
         latestChapterNumber(target?.map((c) => c.chapterNumber));
@@ -240,14 +243,14 @@ class BulkMigrationRunner extends ChangeNotifier {
       return;
     } catch (err) {
       if (_token.isCancelled || isSessionCurrent?.call() == false) return;
-      if (e.toMangaId != toId) return;
+      if (e.toMangaId != toId || e.inspectionGeneration != gen) return;
       e.fromChaptersError = _displayError(err);
       e.targetInspected = true;
       notifyListeners();
       return;
     }
     if (_token.isCancelled || isSessionCurrent?.call() == false) return;
-    if (e.toMangaId != toId) return;
+    if (e.toMangaId != toId || e.inspectionGeneration != gen) return;
     if (source == null) {
       e.fromChaptersError = 'chapters unavailable';
       e.targetInspected = true;
@@ -646,6 +649,9 @@ class BulkMigrationRunner extends ChangeNotifier {
     e.targetEmpty = false;
     e.fromChaptersError = null;
     e.toUnmatchedState = 0;
+    e.targetInLibrary = false;
+    e.collidingTrackerIds = const {};
+    e.overwriteTracking = false;
   }
 
   /// Requeues retryable entries for search/commit and resets cancellation.

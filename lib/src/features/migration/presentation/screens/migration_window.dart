@@ -4,70 +4,128 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
+import '../../../hotkeys/data/hotkey_binding.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../controller/bulk_migration_providers.dart';
 import '../../domain/migration_models.dart';
+import '../widgets/migration_candidate_inspector.dart';
+import '../widgets/migration_candidate_search_pane.dart';
 import '../widgets/migration_config_sheet.dart';
 import 'migration_bulk_config_screen.dart';
 import 'migration_bulk_run_screen.dart';
+import 'migration_single_search_body.dart';
 
-Future<void> showMigrationWindow(
+final migrationWindowOpenProvider = StateProvider<bool>((Ref ref) => false);
+final migrationWindowBusyProvider = StateProvider<bool>((Ref ref) => false);
+
+Future<int?> showMigrationWindow(
   BuildContext context, {
   required List<int> mangaIds,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  await showGeneralDialog<void>(
-    context: context,
-    barrierColor: Colors.transparent,
-    pageBuilder: (context, _, _) => DesktopWindow(
-      onClose: () => Navigator.of(context).pop(),
-      child: _MigrationWindow(mangaIds: mangaIds),
-    ),
-  );
+  final Object? result;
+  if (GoRouter.maybeOf(context) != null) {
+    result = await MigrationWindowRoute(
+      ids: mangaIds.join(','),
+      $extra: MigrationBulkConfigData(mangaIds: mangaIds),
+    ).push<Object?>(context);
+  } else {
+    result = await showGeneralDialog<Object?>(
+      context: context,
+      barrierColor: Colors.transparent,
+      pageBuilder: (context, _, _) => MigrationWindowBody(
+        mangaIds: mangaIds,
+        onClose: ([int? migratedToId]) =>
+            Navigator.of(context).pop(migratedToId),
+      ),
+    );
+  }
   container.invalidate(libraryMangaListProvider);
   container.invalidate(librarySourceGroupsProvider);
+  return result is int ? result : null;
 }
 
-Future<void> startMigration(
+Future<int?> startMigration(
   BuildContext context, {
   required List<int> mangaIds,
 }) async {
-  if (mangaIds.isEmpty) return;
+  if (mangaIds.isEmpty) return null;
   if (context.usesDesktopShell) {
-    await showMigrationWindow(context, mangaIds: mangaIds);
-    return;
+    return showMigrationWindow(context, mangaIds: mangaIds);
   }
   final container = ProviderScope.containerOf(context, listen: false);
-  await MigrationBulkConfigRoute(
+  final result = await MigrationBulkConfigRoute(
     $extra: MigrationBulkConfigData(mangaIds: mangaIds),
-  ).push(context);
+  ).push<Object?>(context);
   container.invalidate(libraryMangaListProvider);
   container.invalidate(librarySourceGroupsProvider);
+  return result is int ? result : null;
 }
 
-class _MigrationWindow extends HookConsumerWidget {
-  const _MigrationWindow({required this.mangaIds});
+class MigrationWindowBody extends HookConsumerWidget {
+  const MigrationWindowBody({
+    super.key,
+    required this.mangaIds,
+    required this.onClose,
+  });
 
   final List<int> mangaIds;
+  final void Function([int? migratedToId]) onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final isSingle = mangaIds.length == 1;
     final saved = ref.watch(migrationTargetSourcesPrefProvider) ?? const [];
     final selected = useState<List<String>>([...saved]);
     final config = useState(MigrationRunConfig.defaults);
     final extraSearch = useTextEditingController();
     final run = useState<MigrationBulkRunData?>(null);
+    final runSourceManga = useState<MangaDto?>(null);
+    final busy = useState(false);
+    final preview = useState<MigrationPreviewTarget?>(null);
+    final manualSearch = useState<
+      ({MangaDto source, String? originSubtitle, Completer<MangaDto?> result})?
+    >(null);
+    final container = ProviderScope.containerOf(context, listen: false);
+
+    useEffect(() {
+      var disposed = false;
+      Future<void>.microtask(() {
+        if (!disposed) {
+          container.read(migrationWindowOpenProvider.notifier).state = true;
+        }
+      });
+      return () {
+        disposed = true;
+        Future<void>.microtask(() {
+          container.read(migrationWindowOpenProvider.notifier).state = false;
+          container.read(migrationWindowBusyProvider.notifier).state = false;
+        });
+      };
+    }, const []);
+
+    void setBusy(bool value) {
+      if (context.mounted) busy.value = value;
+      Future<void>.microtask(() {
+        container.read(migrationWindowBusyProvider.notifier).state = value;
+      });
+    }
     final allSources = ref.watch(searchableSourcesProvider).value ?? const [];
     final library = ref.watch(libraryMangaListProvider).value ?? const [];
     final originIds = migrationOriginSourceIds(library, mangaIds);
@@ -76,6 +134,17 @@ class _MigrationWindow extends HookConsumerWidget {
         if (!library.any((m) => m.id == id))
           id: ref.watch(mangaWithIdProvider(mangaId: id)).value,
     };
+    MangaDto? singleSourceManga;
+    if (isSingle) {
+      final id = mangaIds.single;
+      for (final m in library) {
+        if (m.id == id) {
+          singleSourceManga = m;
+          break;
+        }
+      }
+      singleSourceManga ??= lookups[id];
+    }
     final sourceNames = migrationOriginSourceNames(
       library,
       mangaIds,
@@ -91,9 +160,58 @@ class _MigrationWindow extends HookConsumerWidget {
       for (final id in targetIds)
         if (!originIds.contains(id)) id,
     ];
-    void close() => Navigator.of(context).pop();
 
-    return Column(
+    void closeManualSearch([MangaDto? picked]) {
+      final active = manualSearch.value;
+      if (active != null && !active.result.isCompleted) {
+        active.result.complete(picked);
+      }
+      manualSearch.value = null;
+    }
+
+    useEffect(() {
+      return () {
+        final active = manualSearch.value;
+        if (active != null && !active.result.isCompleted) {
+          active.result.complete(null);
+        }
+      };
+    }, const []);
+
+    Future<MangaDto?> openManualSearch(
+      MangaDto source, [
+      String? originSubtitle,
+    ]) {
+      final previous = manualSearch.value;
+      if (previous != null && !previous.result.isCompleted) {
+        previous.result.complete(null);
+      }
+      final completer = Completer<MangaDto?>();
+      manualSearch.value = (
+        source: source,
+        originSubtitle: originSubtitle,
+        result: completer,
+      );
+      return completer.future;
+    }
+
+    void openPreview(MigrationPreviewTarget target) {
+      preview.value = target;
+    }
+
+    void closePreview() {
+      preview.value = null;
+    }
+
+    final singleTitle = isSingle
+        ? (runSourceManga.value ?? singleSourceManga)?.title.trim()
+        : null;
+    final windowTitle = singleTitle != null && singleTitle.isNotEmpty
+        ? l10n.migrateSeriesNamed(singleTitle)
+        : l10n.migrateSeriesCount(mangaIds.length);
+    final activeSearch = manualSearch.value;
+    final activePreview = preview.value;
+    final mainContent = Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -101,10 +219,13 @@ class _MigrationWindow extends HookConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  l10n.migrateSeriesCount(mangaIds.length),
+                  windowTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: context.textTheme.titleLarge,
                 ),
               ),
+              const SizedBox(width: 16),
               _Step(
                 number: 1,
                 label: l10n.migrationSourcesAndOptions,
@@ -113,13 +234,15 @@ class _MigrationWindow extends HookConsumerWidget {
               const SizedBox(width: 24),
               _Step(
                 number: 2,
-                label: l10n.migrationReviewMatches,
+                label: isSingle
+                    ? l10n.migrationChooseMatch
+                    : l10n.migrationReviewMatches,
                 active: run.value != null,
               ),
               const SizedBox(width: 24),
               IconButton(
                 tooltip: l10n.close,
-                onPressed: close,
+                onPressed: busy.value ? null : () => onClose(),
                 icon: const Icon(FluentIcons.dismiss_24_regular),
               ),
             ],
@@ -128,12 +251,29 @@ class _MigrationWindow extends HookConsumerWidget {
         const Divider(height: 1),
         Expanded(
           child: run.value != null
-              ? MigrationBulkRunBody(
-                  data: run.value!,
-                  onBack: () => run.value = null,
-                  onFinished: close,
-                  windowed: true,
-                )
+              ? (isSingle && runSourceManga.value != null
+                    ? MigrationSingleSearchBody(
+                        data: run.value!,
+                        sourceManga: runSourceManga.value!,
+                        onBack: () {
+                          run.value = null;
+                          runSourceManga.value = null;
+                        },
+                        onFinished: (migratedToId) => onClose(migratedToId),
+                        onBusyChanged: setBusy,
+                      )
+                    : MigrationBulkRunBody(
+                        data: run.value!,
+                        onBack: () {
+                          run.value = null;
+                          runSourceManga.value = null;
+                        },
+                        onFinished: (migratedToId) => onClose(migratedToId),
+                        onSearchManually: openManualSearch,
+                        onPreviewManga: openPreview,
+                        onBusyChanged: setBusy,
+                        windowed: true,
+                      ))
               : Column(
                   children: [
                     Expanded(
@@ -157,6 +297,7 @@ class _MigrationWindow extends HookConsumerWidget {
                                 config: config.value,
                                 onChanged: (value) => config.value = value,
                                 extraSearch: extraSearch,
+                                showBulkOptions: !isSingle,
                               ),
                             ),
                           ),
@@ -165,7 +306,10 @@ class _MigrationWindow extends HookConsumerWidget {
                     ),
                     const Divider(height: 1),
                     Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 14,
+                      ),
                       child: Row(
                         children: [
                           Expanded(
@@ -180,11 +324,13 @@ class _MigrationWindow extends HookConsumerWidget {
                                     ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.bodySmall,
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: context.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                           TextButton(
-                            onPressed: close,
+                            onPressed: () => onClose(),
                             child: Text(
                               MaterialLocalizations.of(
                                 context,
@@ -204,6 +350,7 @@ class _MigrationWindow extends HookConsumerWidget {
                                         .update(targetIds);
                                     final options = config.value;
                                     final query = extraSearch.text.trim();
+                                    runSourceManga.value = singleSourceManga;
                                     run.value = MigrationBulkRunData(
                                       mangaIds: mangaIds,
                                       targetSourceIds: effectiveTargetIds,
@@ -228,6 +375,90 @@ class _MigrationWindow extends HookConsumerWidget {
                 ),
         ),
       ],
+    );
+
+    void handleDismiss() {
+      if (busy.value) return;
+      if (activePreview != null) {
+        closePreview();
+      } else if (activeSearch != null) {
+        closeManualSearch();
+      } else {
+        onClose();
+      }
+    }
+
+    return PopScope(
+      canPop: !busy.value && activePreview == null && activeSearch == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (busy.value) return;
+        if (activePreview != null) {
+          closePreview();
+        } else if (activeSearch != null) {
+          closeManualSearch();
+        }
+      },
+      child: Actions(
+        actions: {
+          EscapeIntent: CallbackAction<EscapeIntent>(
+            onInvoke: (_) {
+              handleDismiss();
+              return null;
+            },
+          ),
+          GoBackIntent: CallbackAction<GoBackIntent>(
+            onInvoke: (_) {
+              handleDismiss();
+              return null;
+            },
+          ),
+          OpenSearchIntent: CallbackAction<OpenSearchIntent>(
+            onInvoke: (_) => null,
+          ),
+          OpenLibraryIntent: CallbackAction<OpenLibraryIntent>(
+            onInvoke: (_) => null,
+          ),
+          OpenDownloadsIntent: CallbackAction<OpenDownloadsIntent>(
+            onInvoke: (_) => null,
+          ),
+        },
+        child: DesktopWindow(
+          onClose: handleDismiss,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: activeSearch != null || activePreview != null,
+                child: Offstage(
+                  offstage: activeSearch != null || activePreview != null,
+                  child: mainContent,
+                ),
+              ),
+              if (activeSearch != null)
+                MigrationManualSearchBody(
+                  sourceManga: activeSearch.source,
+                  originSubtitle:
+                      activeSearch.originSubtitle ??
+                      activeSearch.source.source?.displayName ??
+                      allSources
+                          .where((s) => s.id == activeSearch.source.sourceId)
+                          .map((s) => s.displayName)
+                          .firstOrNull,
+                  onSelected: closeManualSearch,
+                  onClose: closeManualSearch,
+                  onCloseWindow: () => onClose(),
+                ),
+              if (activePreview != null)
+                MigrationInlinePreview(
+                  target: activePreview,
+                  onBack: closePreview,
+                  onCloseWindow: () => onClose(),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

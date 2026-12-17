@@ -13,19 +13,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
-import '../../../../constants/enum.dart';
-import '../../../../global_providers/global_providers.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
-import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../../auth/data/auth_credentials_store.dart';
 import '../../../browse_center/domain/source/source_model.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
@@ -33,15 +29,14 @@ import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../offline/data/offline_download_providers.dart';
-import '../../../offline/data/offline_server_identity_repository.dart';
 import '../../controller/bulk_migration_providers.dart';
 import '../../data/bulk_migration_runner.dart';
 import '../../domain/bulk_migration_types.dart';
-import '../../domain/chapter_matcher.dart';
 import '../../domain/migration_models.dart';
 import '../migration_block_reason_text.dart';
+import '../use_migration_runner.dart';
+import '../widgets/migration_candidate_inspector.dart';
 import '../widgets/migration_config_sheet.dart';
-import 'migration_global_search_screen.dart';
 
 class MigrationBulkRunScreen extends StatelessWidget {
   const MigrationBulkRunScreen({super.key, required this.data});
@@ -58,12 +53,19 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     required this.data,
     this.onBack,
     this.onFinished,
+    this.onSearchManually,
+    this.onPreviewManga,
+    this.onBusyChanged,
     this.windowed = false,
   });
 
   final MigrationBulkRunData data;
   final VoidCallback? onBack;
-  final VoidCallback? onFinished;
+  final ValueChanged<int?>? onFinished;
+  final Future<MangaDto?> Function(MangaDto source, [String? originSubtitle])?
+  onSearchManually;
+  final ValueChanged<MigrationPreviewTarget>? onPreviewManga;
+  final ValueChanged<bool>? onBusyChanged;
 
   final bool windowed;
 
@@ -72,135 +74,110 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final l10n = context.l10n;
     final library = ref.watch(libraryMangaListProvider);
     final sources = ref.watch(searchableSourcesProvider);
-    final runner = useState<BulkMigrationRunner?>(null);
-    final unavailable = useState(false);
-    final startupError = useState<String?>(null);
-    final retry = useState(0);
-    final authState = ref.watch(authCredentialsStoreProvider);
-    final authType = ref.watch(authTypeKeyProvider);
-    final serverIdentity = authType == AuthType.uiLogin
-        ? null
-        : ref.watch(serverInstanceIdProvider);
-    final identityUnavailable =
-        serverIdentity?.hasError == true ||
-        (serverIdentity?.asData?.value.isEmpty ?? false);
-    final identityReady =
-        serverIdentity == null ||
-        (!serverIdentity.isLoading &&
-            !serverIdentity.hasError &&
-            (serverIdentity.asData?.value.isNotEmpty ?? false));
-    final origin = useMemoized(() {
-      final store = ref.read(authCredentialsStoreProvider.notifier);
-      return (store: store, epoch: store.sessionEpoch);
-    }, const []);
-    final sameSession =
-        !origin.store.sessionChanging &&
-        origin.store.sessionEpoch == origin.epoch;
     final hideUnmatched = useState(data.hideUnmatched);
     final hideWithoutUpdates = useState(data.hideWithoutUpdates);
-
     final sourceById = {for (final m in library.value ?? const []) m.id: m};
-    // Resolve outside useEffect; hook initialization cannot look up inherited widgets.
-    final container = ProviderScope.containerOf(context, listen: false);
 
-    useEffect(() {
-      return () {
-        runner.value?.cancel();
-      };
-    }, const []);
-
-    final startupKeys = [
-      library,
-      sources,
-      retry.value,
-      sameSession,
-      authState.value?.sessionEpoch,
-      identityReady,
-      identityUnavailable,
-    ];
-    useEffect(() {
-      if (!sameSession) {
-        runner.value?.cancel();
-        unavailable.value = true;
-        return null;
-      }
-      if (runner.value != null) return null;
-      if (identityUnavailable) {
-        unavailable.value = true;
-        return null;
-      }
-      if (!identityReady) {
-        unavailable.value = false;
-        return null;
-      }
-      final mangas = library.value;
-      if (mangas == null) return null;
-      if (sources.isLoading) return null;
-      final byId = {for (final m in mangas) m.id: m};
-      final entries = [
-        for (final id in data.mangaIds)
-          if (byId[id] != null)
-            BulkMigrationEntry(
-              fromMangaId: id,
-              fromTitle: byId[id]!.title,
-              fromSourceId: byId[id]!.sourceId,
-              fromThumbnailUrl: byId[id]!.thumbnailUrl,
-              fromSourceName: byId[id]!.source?.displayName,
-              fromChapterCount: byId[id]!.chapters.totalCount,
-            ),
-      ];
-      BulkMigrationRunner r;
-      try {
-        r = buildBulkMigrationRunner(
+    final runnerState = useMigrationRunner(
+      context,
+      ref,
+      readyKeys: [library, sources],
+      isReady: () => library.value != null && !sources.isLoading,
+      onRetryIdentity: () => ref.invalidate(libraryMangaListProvider),
+      createRunner: (container) {
+        final byId = {for (final m in library.value!) m.id: m};
+        final sourceList = sources.value ?? const <SourceDto>[];
+        final sourceNames = {for (final s in sourceList) s.id: s.displayName};
+        final entries = [
+          for (final id in data.mangaIds)
+            if (byId[id] != null)
+              BulkMigrationEntry(
+                fromMangaId: id,
+                fromTitle: byId[id]!.title,
+                fromSourceId: byId[id]!.sourceId,
+                fromThumbnailUrl: byId[id]!.thumbnailUrl,
+                fromSourceName: byId[id]!.source?.displayName,
+                fromChapterCount: byId[id]!.chapters.totalCount,
+              ),
+        ];
+        final r = buildBulkMigrationRunner(
           container: container,
           entries: entries,
           targetSourceIds: data.targetSourceIds,
           options: data.options,
-          sources: sources.value ?? const [],
+          sources: sourceList,
           extraSearchQuery: data.extraSearchQuery,
           deepSearch: data.deepSearch,
           onSourceRemoved: (id) => reconcileMangaContainer(container, id),
         );
-      } catch (_) {
-        unavailable.value = true;
-        return null;
-      }
-      unavailable.value = false;
-      startupError.value = null;
-      runner.value = r;
-      Future<void>(() async {
-        try {
-          if (r.isCancelled) return;
-          final repo = ref.read(mangaBookRepositoryProvider);
-          for (final e in entries) {
-            if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
-            final latest = await _latestChapter(repo, e.fromMangaId);
-            if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
-            e.fromLatestChapter = latest;
-          }
-          if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
-          r.notify();
-          await r.search();
-          await r.preflight();
-          for (final e in r.entries) {
-            if (e.toMangaId == null) continue;
-            if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
-            await r.inspectTarget(e.fromMangaId);
-          }
-          if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
-          r.notify();
-        } catch (error) {
-          if (!r.isCancelled) {
-            startupError.value = '$error';
-          }
+        final initialTarget = data.initialTarget;
+        if (initialTarget != null && entries.length == 1) {
+          final cover = initialTarget.displayCoverUrl;
+          r.overrideTarget(
+            entries.first.fromMangaId,
+            initialTarget.id,
+            initialTarget.title,
+            toThumbnailUrl: cover.isEmpty
+                ? initialTarget.thumbnailUrl
+                : cover,
+            toSourceName:
+                initialTarget.source?.displayName ??
+                sourceNames[initialTarget.sourceId],
+            toSourceId: initialTarget.sourceId,
+          );
         }
-      });
-      return null;
-    }, startupKeys);
+        return r;
+      },
+      start: (r) async {
+        final repo = ref.read(mangaBookRepositoryProvider);
+        for (final e in r.entries) {
+          if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
+          final latest = await latestStoredChapter(repo, e.fromMangaId);
+          if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
+          e.fromLatestChapter = latest;
+        }
+        if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
+        r.notify();
+        await r.search();
+        await r.preflight();
+        for (final e in r.entries) {
+          if (e.toMangaId == null) continue;
+          if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
+          await r.inspectTarget(e.fromMangaId);
+        }
+        if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
+        r.notify();
+      },
+    );
 
-    final r = sameSession && !unavailable.value && startupError.value == null
-        ? runner.value
-        : null;
+    final r = runnerState.runner;
+    final lastBusy = useRef(false);
+    useEffect(() {
+      if (r == null || onBusyChanged == null) return null;
+      void sync() {
+        final nowBusy = r.entries.any(
+          (e) =>
+              r.isBusy(e.fromMangaId) ||
+              e.phase == BulkEntryPhase.copying ||
+              e.phase == BulkEntryPhase.removing,
+        );
+        if (nowBusy != lastBusy.value) {
+          lastBusy.value = nowBusy;
+          onBusyChanged!(nowBusy);
+        }
+      }
+
+      r.addListener(sync);
+      sync();
+      return () {
+        r.removeListener(sync);
+        if (lastBusy.value) {
+          lastBusy.value = false;
+          onBusyChanged!(false);
+        }
+      };
+    }, [r]);
+
     final topBar = showsMergedTopBar(context);
     final title = Text(
       r == null || r.entries.isEmpty
@@ -253,32 +230,19 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               },
             ),
           ];
-    final content = unavailable.value || !sameSession
+    final content = runnerState.unavailable
           ? Emoticons(
               title: l10n.migrationIdentityUnavailable,
               button: TextButton(
-                onPressed: () async {
-                  ref.invalidate(serverInstanceIdProvider);
-                  try {
-                    await container.read(serverInstanceIdProvider.future);
-                  } catch (_) {}
-                  if (!context.mounted) return;
-                  ref.invalidate(libraryMangaListProvider);
-                  retry.value++;
-                },
+                onPressed: runnerState.retryIdentity,
                 child: Text(l10n.retry),
               ),
             )
-          : startupError.value != null
+          : runnerState.startupError != null
           ? Emoticons(
-              title: startupError.value,
+              title: runnerState.startupError,
               button: TextButton(
-                onPressed: () {
-                  runner.value?.cancel();
-                  runner.value = null;
-                  startupError.value = null;
-                  retry.value++;
-                },
+                onPressed: runnerState.retryStartup,
                 child: Text(l10n.retry),
               ),
             )
@@ -301,11 +265,13 @@ class MigrationBulkRunBody extends HookConsumerWidget {
                     entry: visible[i],
                     desktop: windowed,
                     runner: r,
+                    onPreviewManga: (target) => _previewManga(context, target),
                     onSearchManually: () => _searchManually(
                       context,
                       r,
                       visible[i].fromMangaId,
                       sourceById[visible[i].fromMangaId],
+                      originSubtitle: _originSubtitle(context, visible[i]),
                     ),
                     onCommitRow: (deleteSource) => _commitRow(
                       context,
@@ -331,12 +297,13 @@ class MigrationBulkRunBody extends HookConsumerWidget {
             );
     if (windowed) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (r != null)
             AnimatedBuilder(
               animation: r,
               builder: (context, _) => Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -344,6 +311,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
                       l10n.migrationListTitleProgress(
                         _finished(r),
                         r.entries.length,
+                      ),
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: context.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     if (!_complete(r)) ...[
@@ -362,7 +332,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           const Divider(height: 1),
           if (r == null)
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               child: Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(onPressed: onBack, child: Text(l10n.back)),
@@ -374,6 +344,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               onBack: onBack,
               onCommit: (deleteSource) =>
                   _confirm(context, r, deleteSource: deleteSource),
+              windowed: true,
             ),
         ],
       );
@@ -422,27 +393,25 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     return to <= from;
   }
 
+  void _previewManga(BuildContext context, MigrationPreviewTarget target) {
+    if (onPreviewManga != null) {
+      onPreviewManga!(target);
+      return;
+    }
+    MigrationMangaPreviewRoute(mangaId: target.mangaId).push<void>(context);
+  }
+
   Future<void> _searchManually(
     BuildContext context,
     BulkMigrationRunner r,
     int fromMangaId,
-    MangaDto? source,
-  ) async {
+    MangaDto? source, {
+    String? originSubtitle,
+  }) async {
     if (source == null) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    final picked = windowed
-        ? await showGeneralDialog<MangaDto>(
-            context: context,
-            barrierColor: Colors.transparent,
-            pageBuilder: (context, _, _) => DesktopWindow(
-              onClose: () => Navigator.of(context).pop(),
-              child: MigrationGlobalSearchScreen(
-                sourceManga: source,
-                onSelected: (manga) => Navigator.of(context).pop(manga),
-                onClose: () => Navigator.of(context).pop(),
-              ),
-            ),
-          )
+    final picked = onSearchManually != null
+        ? await onSearchManually!(source, originSubtitle)
         : await MigrationGlobalSearchRoute(
             $extra: MigrationRouteData(sourceManga: source),
           ).push<Object?>(context);
@@ -559,15 +528,19 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
     var dialogOpen = true;
+    BuildContext? dialogContext;
     unawaited(
       showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _MigrationProgressDialog(
-          runner: r,
-          committing: committing,
-          onCancel: r.cancel,
-        ),
+        builder: (ctx) {
+          dialogContext = ctx;
+          return _MigrationProgressDialog(
+            runner: r,
+            committing: committing,
+            onCancel: r.cancel,
+          );
+        },
         animationStyle: context.motionStyle,
       ).then((_) {
         dialogOpen = false;
@@ -575,7 +548,11 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     );
     await r.commit(deleteSource: deleteSource);
     if (dialogOpen && context.mounted) {
-      Navigator.of(context).pop(); // dismiss progress dialog
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      } else {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
     }
     if (r.isCancelled) return; // cancelled: stay on the list (Komikku parity)
 
@@ -598,7 +575,15 @@ class MigrationBulkRunBody extends HookConsumerWidget {
         snackBarAnimationStyle: snackBarMotionStyle,
       );
     }
-    if (context.mounted) _finish(context);
+    int? migratedToId;
+    if (deleteSource &&
+        data.mangaIds.length == 1 &&
+        failed == 0 &&
+        r.entries.length == 1 &&
+        r.entries.first.phase == BulkEntryPhase.done) {
+      migratedToId = r.entries.first.toMangaId;
+    }
+    if (context.mounted) _finish(context, migratedToId: migratedToId);
   }
 
   Future<void> _commitRow(
@@ -643,6 +628,15 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     await r.commitOne(fromMangaId, deleteSource: deleteSource);
     if (r.isCancelled) return;
+    int? migratedToId;
+    if (deleteSource && data.mangaIds.length == 1) {
+      for (final e in r.entries) {
+        if (e.fromMangaId == fromMangaId && e.phase == BulkEntryPhase.done) {
+          migratedToId = e.toMangaId;
+          break;
+        }
+      }
+    }
     final ok = _committed(r, fromMangaId);
     if (ok) {
       r.remove(fromMangaId);
@@ -662,7 +656,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
         snackBarAnimationStyle: snackBarMotionStyle,
       );
     }
-    if (r.entries.isEmpty && context.mounted) _finish(context);
+    if (r.entries.isEmpty && context.mounted) {
+      _finish(context, migratedToId: migratedToId);
+    }
   }
 
   Future<void> _retryRow(
@@ -683,11 +679,11 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     }
   }
 
-  void _finish(BuildContext context) {
+  void _finish(BuildContext context, {int? migratedToId}) {
     if (onFinished != null) {
-      onFinished!();
+      onFinished!(migratedToId);
     } else {
-      context.pop();
+      context.pop(migratedToId);
     }
   }
 
@@ -696,16 +692,6 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       if (e.fromMangaId == fromMangaId) return e.phase == BulkEntryPhase.done;
     }
     return true;
-  }
-}
-
-Future<double?> _latestChapter(MangaBookRepository repo, int mangaId) async {
-  try {
-    return latestChapterNumber(
-      (await repo.getStoredChapterList(mangaId))?.map((c) => c.chapterNumber),
-    );
-  } catch (_) {
-    return null;
   }
 }
 
@@ -760,16 +746,20 @@ String? _failureDetail(BulkMigrationEntry e) {
 String? _blockedReason(BuildContext context, BulkMigrationEntry e) =>
     migrationBlockReasonText(context.l10n, e);
 
-String _targetSubtitle(BuildContext context, BulkMigrationEntry e) {
-  final blocked = _blockedReason(context, e);
-  if (blocked != null) return blocked;
-  final l10n = context.l10n;
-  final source = e.toSourceName ?? l10n.unknownSource;
-  final latest = l10n.migrationLatestChapter(
-    e.toLatestChapter?.toString() ?? '?',
-  );
-  return '$source · $latest';
-}
+String _originSubtitle(BuildContext context, BulkMigrationEntry e) =>
+    migrationSeriesSubtitle(
+      context.l10n,
+      sourceName: e.fromSourceName,
+      latestChapter: e.fromLatestChapter,
+      includeUnknownLatest: false,
+    );
+
+String _targetSubtitle(BuildContext context, BulkMigrationEntry e) =>
+    migrationSeriesSubtitle(
+      context.l10n,
+      sourceName: e.toSourceName,
+      latestChapter: e.toLatestChapter,
+    );
 
 class _CommitFooter extends StatelessWidget {
   const _CommitFooter({
@@ -777,6 +767,7 @@ class _CommitFooter extends StatelessWidget {
     required this.onCommit,
     this.onBack,
     this.compact = false,
+    this.windowed = false,
   });
 
   final BulkMigrationRunner runner;
@@ -785,6 +776,7 @@ class _CommitFooter extends StatelessWidget {
 
   /// Short labels so the bar fits narrow phones alongside the failed count.
   final bool compact;
+  final bool windowed;
 
   @override
   Widget build(BuildContext context) {
@@ -807,7 +799,9 @@ class _CommitFooter extends StatelessWidget {
                 child: Text(l10n.migrateSeriesCount(migrateCount)),
               );
         return Padding(
-          padding: const EdgeInsets.all(16),
+          padding: windowed
+              ? const EdgeInsets.symmetric(horizontal: 24, vertical: 14)
+              : const EdgeInsets.all(16),
           child: Row(
             children: [
               if (failed > 0)
@@ -844,6 +838,7 @@ class _Row extends StatelessWidget {
   const _Row({
     required this.entry,
     required this.runner,
+    required this.onPreviewManga,
     required this.onSearchManually,
     required this.onCommitRow,
     required this.onRetry,
@@ -853,6 +848,7 @@ class _Row extends StatelessWidget {
   final bool desktop;
   final BulkMigrationEntry entry;
   final BulkMigrationRunner runner;
+  final ValueChanged<MigrationPreviewTarget> onPreviewManga;
   final VoidCallback onSearchManually;
   final void Function(bool deleteSource) onCommitRow;
   final void Function(int fromMangaId) onRetry;
@@ -861,6 +857,9 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     if (desktop) {
       final l10n = context.l10n;
+      final cs = context.colorScheme;
+      final targetId = entry.toMangaId;
+      final blocked = _blockedReason(context, entry);
       final failure = _failureMessage(context, entry);
       final searching =
           entry.phase == BulkEntryPhase.queued ||
@@ -870,97 +869,174 @@ class _Row extends StatelessWidget {
           entry.phase == BulkEntryPhase.removing ||
           entry.phase == BulkEntryPhase.done ||
           runner.isBusy(entry.fromMangaId);
+      final showReady =
+          !searching &&
+          targetId != null &&
+          entry.phase == BulkEntryPhase.ready &&
+          blocked == null &&
+          !_isFailed(entry) &&
+          entry.targetInspected;
+      void openPreview() {
+        if (targetId == null) return;
+        final statusMessage =
+            blocked ??
+            (_isFailed(entry) ? failure : null) ??
+            (showReady ? l10n.migrationReadyToMigrate : null);
+        onPreviewManga(
+          MigrationPreviewTarget(
+            mangaId: targetId,
+            title: entry.toTitle ?? '',
+            thumbnailUrl: entry.toThumbnailUrl,
+            sourceName: entry.toSourceName,
+            statusMessage: statusMessage,
+            statusError:
+                blocked != null || (_isFailed(entry) && failure != null),
+            originSubtitle: _originSubtitle(context, entry),
+          ),
+        );
+      }
       return Card(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Expanded(
-                child: _ReviewSeries(
-                  title: entry.fromTitle,
-                  thumbnailUrl: entry.fromThumbnailUrl,
-                  subtitle: entry.fromSourceName ?? '',
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Icon(FluentIcons.arrow_right_24_regular, size: 20),
-              ),
-              Expanded(
-                child: searching
-                    ? const Center(child: BusyCircularProgressIndicator())
-                    : entry.toMangaId == null
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(l10n.migrationListNoMatch),
-                          if (_isFailed(entry) && failure != null) ...[
-                            const SizedBox(height: 4),
-                            _FailureReason(
-                              message: failure,
-                              detail: _failureDetail(entry),
+        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _ReviewSeries(
+                      title: entry.fromTitle,
+                      thumbnailUrl: entry.fromThumbnailUrl,
+                      subtitle: _originSubtitle(context, entry),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Icon(FluentIcons.arrow_right_24_regular, size: 20),
+                  ),
+                  Expanded(
+                    child: searching
+                        ? const Center(child: BusyCircularProgressIndicator())
+                        : targetId == null
+                        ? Text(
+                            l10n.migrationListNoMatch,
+                            style: context.textTheme.bodyMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
                             ),
-                          ],
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _ReviewSeries(
+                          )
+                        : _ReviewSeries(
                             title: entry.toTitle ?? '',
                             thumbnailUrl: entry.toThumbnailUrl,
                             subtitle: _targetSubtitle(context, entry),
-                            subtitleColor: entry.blocksMigrate
-                                ? context.theme.colorScheme.error
-                                : null,
+                            onTap: openPreview,
                           ),
-                          if (entry.phase == BulkEntryPhase.needsReview) ...[
-                            const SizedBox(height: 4),
-                            const _NeedsReviewLabel(),
-                          ],
-                          if (_isFailed(entry) && failure != null) ...[
-                            const SizedBox(height: 4),
-                            _FailureReason(
-                              message: failure,
-                              detail: _failureDetail(entry),
-                            ),
-                          ],
-                        ],
-                      ),
-              ),
-              const SizedBox(width: 8),
-              if (!busy) ...[
-                if (_isFailed(entry))
-                  TextButton(
-                    onPressed: () => onRetry(entry.fromMangaId),
-                    child: Text(l10n.retry),
-                  ),
-                if (!searching)
-                  TextButton(
-                    onPressed: onSearchManually,
-                    child: Text(l10n.migrationSearchManually),
-                  ),
-                TextButton(
-                  onPressed: () => runner.skip(entry.fromMangaId),
-                  child: Text(l10n.migrationSkip),
-                ),
-                if (!searching && entry.toMangaId != null) ...[
-                  if (!entry.blocksMigrate)
-                    TextButton(
-                      onPressed: () => onCommitRow(true),
-                      child: Text(l10n.migrationMigrateNow),
-                    ),
-                  TextButton(
-                    onPressed: () => onCommitRow(false),
-                    child: Text(l10n.migrationCopyNow),
                   ),
                 ],
-              ],
-            ],
-          ),
+              ),
+            ),
+            const Divider(height: 1),
+            ColoredBox(
+              color: cs.surfaceContainerLowest.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final hasStatus =
+                        blocked != null ||
+                        (_isFailed(entry) && failure != null) ||
+                        showReady ||
+                        entry.phase == BulkEntryPhase.needsReview;
+                    final statusWidget = Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (blocked != null) _FailureReason(message: blocked),
+                        if (_isFailed(entry) && failure != null)
+                          _FailureReason(
+                            message: failure,
+                            detail: _failureDetail(entry),
+                          ),
+                        if (showReady)
+                          Text(
+                            l10n.migrationReadyToMigrate,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: cs.primary,
+                            ),
+                          ),
+                        if (entry.phase == BulkEntryPhase.needsReview)
+                          const _NeedsReviewLabel(),
+                      ],
+                    );
+                    final actionButtons = [
+                      if (!busy) ...[
+                        if (targetId != null && !searching)
+                          TextButton(
+                            onPressed: openPreview,
+                            child: Text(l10n.migrationViewDetails),
+                          ),
+                        if (_isFailed(entry))
+                          TextButton(
+                            onPressed: () => onRetry(entry.fromMangaId),
+                            child: Text(l10n.retry),
+                          ),
+                        if (!searching)
+                          TextButton(
+                            onPressed: onSearchManually,
+                            child: Text(l10n.migrationSearchManually),
+                          ),
+                        TextButton(
+                          onPressed: () => runner.skip(entry.fromMangaId),
+                          child: Text(l10n.migrationSkip),
+                        ),
+                        if (!searching && targetId != null) ...[
+                          if (!entry.blocksMigrate)
+                            TextButton(
+                              onPressed: () => onCommitRow(true),
+                              child: Text(l10n.migrationMigrateNow),
+                            ),
+                          TextButton(
+                            onPressed: () => onCommitRow(false),
+                            child: Text(l10n.migrationCopyNow),
+                          ),
+                        ],
+                      ],
+                    ];
+                    if (constraints.maxWidth >= 680) {
+                      return Row(
+                        children: [
+                          Expanded(child: statusWidget),
+                          if (actionButtons.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            ...actionButtons,
+                          ],
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (hasStatus) statusWidget,
+                        if (actionButtons.isNotEmpty)
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 2,
+                            alignment: WrapAlignment.end,
+                            children: actionButtons,
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -981,7 +1057,27 @@ class _Row extends StatelessWidget {
               ),
             ),
             const Expanded(flex: 1, child: Icon(FluentIcons.arrow_right_24_regular)),
-            Expanded(flex: 5, child: _ResultCard(entry: entry)),
+            Expanded(
+              flex: 5,
+              child: _ResultCard(
+                entry: entry,
+                onPreviewTarget: entry.toMangaId == null
+                    ? null
+                    : () {
+                        final id = entry.toMangaId;
+                        if (id != null) {
+                          onPreviewManga(
+                            MigrationPreviewTarget(
+                              mangaId: id,
+                              title: entry.toTitle ?? '',
+                              thumbnailUrl: entry.toThumbnailUrl,
+                              sourceName: entry.toSourceName,
+                            ),
+                          );
+                        }
+                      },
+              ),
+            ),
             SizedBox(
               width: 40,
               child: _ActionMenu(
@@ -1038,55 +1134,60 @@ class _ReviewSeries extends StatelessWidget {
     required this.title,
     required this.thumbnailUrl,
     required this.subtitle,
-    this.subtitleColor,
+    this.onTap,
   });
 
   final String title;
   final String? thumbnailUrl;
   final String subtitle;
-  final Color? subtitleColor;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      ClipRRect(
-        borderRadius: KBorderRadius.r8.radius,
-        child: ServerImage(
-          imageUrl: thumbnailUrl ?? '',
-          size: const Size(48, 68),
-          fit: BoxFit.cover,
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: KBorderRadius.r8.radius,
+    onTap: onTap,
+    child: Row(
+      children: [
+        ClipRRect(
+          borderRadius: KBorderRadius.r8.radius,
+          child: ServerImage(
+            imageUrl: thumbnailUrl ?? '',
+            size: const Size(48, 68),
+            fit: BoxFit.cover,
+          ),
         ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.bodySmall?.copyWith(
-                color: subtitleColor,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.titleSmall,
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.bodySmall?.copyWith(
+                  color: context.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
 class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.entry});
+  const _ResultCard({required this.entry, this.onPreviewTarget});
   final BulkMigrationEntry entry;
+  final VoidCallback? onPreviewTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -1139,6 +1240,7 @@ class _ResultCard extends StatelessWidget {
               chapterCount: entry.toChapterCount,
               latestChapter: entry.toLatestChapter,
               blockedMessage: _blockedReason(context, entry),
+              onTap: onPreviewTarget,
             ),
             if (entry.phase == BulkEntryPhase.needsReview)
               const _NeedsReviewLabel(),
@@ -1160,6 +1262,7 @@ class _MangaCard extends StatelessWidget {
     required this.chapterCount,
     required this.latestChapter,
     this.blockedMessage,
+    this.onTap,
   });
 
   final String title;
@@ -1168,13 +1271,17 @@ class _MangaCard extends StatelessWidget {
   final int chapterCount;
   final double? latestChapter;
   final String? blockedMessage;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return InkWell(
+      borderRadius: KBorderRadius.r8.radius,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         ClipRRect(
           borderRadius: KBorderRadius.r8.radius,
           child: Stack(
@@ -1249,30 +1356,27 @@ class _MangaCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall,
         ),
+        Text(
+          context.l10n.migrationLatestChapter(
+            formatMigrationChapter(latestChapter),
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium,
+        ),
         if (blockedMessage != null)
           Text(
             blockedMessage!,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
+            style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),
-          )
-        else
-          Text(
-            context.l10n.migrationLatestChapter(
-              latestChapter == null ? '?' : _fmt(latestChapter!),
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium,
           ),
-      ],
+        ],
+      ),
     );
   }
-
-  String _fmt(double n) =>
-      n == n.roundToDouble() ? n.toInt().toString() : n.toString();
 }
 
 class _ActionMenu extends StatelessWidget {
