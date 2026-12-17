@@ -362,6 +362,7 @@ class ChapterListTile extends HookConsumerWidget {
                     );
                 onRowTap?.call(shift);
               }),
+              onLongPress: () => toggleSelect(chapter),
               child: Container(
                 height: 46,
                 padding: EdgeInsetsDirectional.only(
