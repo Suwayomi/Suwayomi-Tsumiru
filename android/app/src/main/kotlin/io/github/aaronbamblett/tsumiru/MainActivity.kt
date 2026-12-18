@@ -30,6 +30,7 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     private val stripExecutor = Executors.newSingleThreadExecutor()
     private val stripDecoders = mutableMapOf<String, Pair<BitmapRegionDecoder, MutableSet<String>>>()
     private val backgroundExecutor = Executors.newFixedThreadPool(3)
+    private var pageStripDecoder: PageStripDecoder? = null
     private var statusBarRequestId = 0
     private var pendingStatusBarHidden: Boolean? = null
 
@@ -141,8 +142,16 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                     else -> result.notImplemented()
                 }
             }
+        pageStripDecoder = PageStripDecoder(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/page_strips")
             .setMethodCallHandler { call, result ->
+                if (call.method == "probe" ||
+                    call.method == "decodeStripFile" ||
+                    call.method == "clearMemoryCache" ||
+                    call.method == "isLowRam") {
+                    handleStripFileCall(call, result)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "decodeStrip" && call.method != "release") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -300,12 +309,66 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
             }
     }
 
+    private fun handleStripFileCall(
+        call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val decoder = pageStripDecoder
+        if (decoder == null) {
+            result.error(STRIP_ERROR_IO, "Decoder is gone", null)
+            return
+        }
+        when (call.method) {
+            "probe" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("INVALID_ARGS", "Path is required", null)
+                    return
+                }
+                decoder.probe(path) { probe ->
+                    probe.fold(
+                        { result.success(it) },
+                        { result.error((it as? PageStripError)?.code ?: "DECODE_FAILED", it.message, null) },
+                    )
+                }
+            }
+            "decodeStripFile" -> {
+                val path = call.argument<String>("path")
+                val outPath = call.argument<String>("outPath")
+                val top = call.argument<Int>("top")
+                val height = call.argument<Int>("height")
+                if (path == null || outPath == null || top == null || height == null) {
+                    result.error("INVALID_ARGS", "path, outPath, top and height are required", null)
+                    return
+                }
+                decoder.decodeStripFile(path, outPath, top, height) { strip ->
+                    strip.fold(
+                        { result.success(it) },
+                        { result.error((it as? PageStripError)?.code ?: "DECODE_FAILED", it.message, null) },
+                    )
+                }
+            }
+            "clearMemoryCache" -> {
+                decoder.clearMemoryCache { result.success(null) }
+            }
+            "isLowRam" -> result.success(decoder.isLowRam())
+            else -> result.notImplemented()
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        pageStripDecoder?.onTrimMemory(level)
+    }
+
     override fun onDestroy() {
         stripExecutor.execute {
             stripDecoders.values.forEach { it.first.recycle() }
             stripDecoders.clear()
         }
         stripExecutor.shutdown()
+        pageStripDecoder?.destroy()
+        pageStripDecoder = null
         super.onDestroy()
     }
 
