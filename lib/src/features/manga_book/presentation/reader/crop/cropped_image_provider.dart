@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -15,6 +14,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../../../../utils/avif/avif_codec.dart';
 import '../../../../../utils/texture_limit.dart';
 import '../../../../../widgets/cover_cache/server_page_cache_manager.dart';
+import '../utils/native_page_decoder.dart';
 import 'crop_isolate.dart';
 
 /// Shares ServerImage byte-cache identity and crops off-thread; uncropped images decode unchanged.
@@ -68,16 +68,33 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
 
   Future<ImageInfo> _load(ImageDecoderCallback decode) async {
     final bytes = await _fetchBytes();
-    final cropped = await cropImageBytes(
-      bytes,
-      threshold: threshold,
-      textureLimit: await deviceTextureLimit,
-      targetWidth: targetWidth,
-      targetHeight: targetHeight,
-    );
-    final ui.Image image = cropped != null
-        ? await _decodeRgba(cropped)
-        : await _decodeEncoded(bytes, decode);
+    final textureLimit = await deviceTextureLimit;
+    final outPath = await nextStripTempPath('crop');
+    final ui.Image image;
+    try {
+      final cropped = await cropImageBytes(
+        bytes,
+        outputPath: outPath,
+        threshold: threshold,
+        textureLimit: textureLimit,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+      );
+      final uploaded = cropped == null
+          ? null
+          : await uploadRawRgbaFile(
+              filePath: outPath,
+              width: cropped.width,
+              height: cropped.height,
+              rowBytes: cropped.width * 4,
+              textureLimit: textureLimit,
+            );
+      image = uploaded ?? await _decodeEncoded(bytes, decode);
+    } finally {
+      try {
+        await File(outPath).delete();
+      } catch (_) {}
+    }
     return ImageInfo(image: image, scale: scale);
   }
 
@@ -92,23 +109,6 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
       headers: headers ?? const <String, String>{},
     );
     return normalizeAvifBytes(await file.readAsBytes());
-  }
-
-  Future<ui.Image> _decodeRgba(CroppedImageData data) async {
-    final target = textureLimitedSize(
-      data.width, data.height, await deviceTextureLimit,
-    );
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-      data.rgba,
-      data.width,
-      data.height,
-      ui.PixelFormat.rgba8888,
-      completer.complete,
-      targetWidth: target?.width,
-      targetHeight: target?.height,
-    );
-    return completer.future;
   }
 
   /// Use the engine decode callback so size caps also apply when no border is cropped.
