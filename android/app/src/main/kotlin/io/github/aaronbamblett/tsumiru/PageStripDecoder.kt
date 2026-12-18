@@ -11,7 +11,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.os.Build
 import java.io.File
-import java.io.RandomAccessFile
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.LinkedHashMap
 import java.util.concurrent.ExecutorService
@@ -258,11 +258,8 @@ class PageStripDecoder(activity: Activity) {
             buffer.flip()
             try {
                 File(outPath).parentFile?.mkdirs()
-                RandomAccessFile(outPath, "rw").use { file ->
-                    file.channel.use { channel ->
-                        while (buffer.hasRemaining()) channel.write(buffer)
-                    }
-                    file.setLength((rowBytes * strip.height).toLong())
+                FileOutputStream(outPath).channel.use { channel ->
+                    while (buffer.hasRemaining()) channel.write(buffer)
                 }
             } catch (e: Exception) {
                 File(outPath).delete()
