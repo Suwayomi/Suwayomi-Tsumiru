@@ -665,16 +665,12 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     Future<void> decodeAndCacheHeight(String url, int gen) async {
       if (pageHeights.value.containsKey(url)) return;
       if (!kIsWeb) {
-        // Reserve from the header alone; a full decode never runs just to measure.
         final intrinsic = await tallPageIntrinsicSize(
           await serverPageFilePath(ref, url),
         );
         final size = intrinsic?.size;
-        if (context.mounted &&
-            prefetchGen.value == gen &&
-            size != null &&
-            size.width > 0 &&
-            size.height > 0) {
+        if (!context.mounted || prefetchGen.value != gen) return;
+        if (size != null && size.width > 0 && size.height > 0) {
           final layout = layoutParams.value;
           final cross = layout.naturalSize
               ? math.min(

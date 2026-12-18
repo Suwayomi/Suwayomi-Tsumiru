@@ -376,7 +376,9 @@ class TallPageImage extends HookWidget {
         resolved.size,
         height,
         limit,
-        () => failed.value = true,
+        () => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) failed.value = true;
+        }),
       );
     }, [data?.path, stripHeight, cut]);
     useEffect(() => source?.dispose, [source]);

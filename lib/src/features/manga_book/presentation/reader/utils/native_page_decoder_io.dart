@@ -12,14 +12,18 @@ bool get isSupported => Platform.isAndroid;
 
 int _stripCounter = 0;
 bool _stripDirCleaned = false;
+// Per-launch id so a second load starting during first-use cleanup keeps its own folder.
+final _launchId = DateTime.now().microsecondsSinceEpoch;
 
 Future<Directory> _stripDir() async {
   final cache = await getApplicationCacheDirectory();
-  final dir = Directory('${cache.path}/tsumiru_strips');
+  final dir = Directory('${cache.path}/tsumiru_strips/$_launchId');
   if (!await dir.exists()) await dir.create(recursive: true);
   if (!_stripDirCleaned) {
     _stripDirCleaned = true;
-    await for (final entity in dir.list()) {
+    await for (final entity in dir.parent.list()) {
+      if (entity.path == dir.path) continue;
+      if (entity is! Directory) continue;
       try {
         await entity.delete(recursive: true);
       } catch (_) {}
