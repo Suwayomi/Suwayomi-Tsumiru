@@ -121,6 +121,7 @@ Future<void> addMangaToLibraryWithCategory(
   WidgetRef ref,
   BuildContext context,
   MangaDto manga, {
+  bool allowMigration = true,
   @visibleForTesting
   Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
   @visibleForTesting
@@ -136,6 +137,7 @@ Future<void> addMangaToLibraryWithCategory(
     container,
     context,
     manga,
+    allowMigration: allowMigration,
     migrateDuplicate: migrateDuplicate,
     openEntry: openEntry,
   )) {
@@ -172,6 +174,7 @@ Future<bool> _passesDuplicateGate(
   ProviderContainer container,
   BuildContext context,
   MangaDto manga, {
+  bool allowMigration = true,
   Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
   void Function(BuildContext context, MangaDto manga)? openEntry,
 }) async {
@@ -204,14 +207,20 @@ Future<bool> _passesDuplicateGate(
   if (hitIds.isEmpty) return true;
 
   final trackerNames = container.read(libraryTrackerNamesProvider);
-  final migrate =
-      migrateDuplicate ??
-      (MangaDto from, MangaDto to) =>
-          migrateDuplicateIntoCandidate(ref, context, from: from, to: to);
+  final migrate = !allowMigration
+      ? null
+      : (migrateDuplicate ??
+            (MangaDto from, MangaDto to) => migrateDuplicateIntoCandidate(
+              ref,
+              context,
+              from: from,
+              to: to,
+            ));
   final open =
       openEntry ??
-      (BuildContext ctx, MangaDto target) =>
-          MangaRoute(mangaId: target.id).push(ctx);
+      (BuildContext ctx, MangaDto target) => allowMigration
+          ? MangaRoute(mangaId: target.id).push(ctx)
+          : MigrationMangaPreviewRoute(mangaId: target.id).push(ctx);
 
   MangaDto? toOpen;
   final result = await showDialog<DuplicateDialogResult>(
@@ -222,7 +231,7 @@ Future<bool> _passesDuplicateGate(
       duplicates: library.where((m) => hitIds.contains(m.id)).toList(),
       certainIds: trackerHits.map((e) => e.id).toSet(),
       trackerNameOf: (id) => trackerNames[id],
-      onMigrate: (dup) => migrate(dup, manga),
+      onMigrate: migrate == null ? null : (dup) => migrate(dup, manga),
       onOpenEntry: (m) => toOpen = m,
     ),
     animationStyle: context.motionStyle,

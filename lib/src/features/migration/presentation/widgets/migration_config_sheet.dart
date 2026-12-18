@@ -116,6 +116,7 @@ class MigrationConfigSheet extends HookWidget {
               onChanged: (value) => config.value = value,
               extraSearch: extraSearch,
               showSearchOptions: showSearchOptions,
+              showBulkOptions: !isSingleEntry,
             ),
           ),
           const Divider(height: 1),
@@ -181,12 +182,14 @@ class MigrationConfigOptions extends StatelessWidget {
     required this.onChanged,
     required this.extraSearch,
     this.showSearchOptions = true,
+    this.showBulkOptions = true,
   });
 
   final MigrationRunConfig config;
   final ValueChanged<MigrationRunConfig> onChanged;
   final TextEditingController extraSearch;
   final bool showSearchOptions;
+  final bool showBulkOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +213,9 @@ class MigrationConfigOptions extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final width = (constraints.maxWidth - 8) / 2;
+                final width = constraints.maxWidth < 260
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - 8) / 2;
                 return Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -280,24 +285,27 @@ class MigrationConfigOptions extends StatelessWidget {
               ),
             ),
           ),
-          CompactSwitchListTile(
-            title: Text(l10n.migrationHideUnmatched),
-            value: config.hideUnmatched,
-            onChanged: (v) => onChanged(config.copyWith(hideUnmatched: v)),
-          ),
-          CompactSwitchListTile(
-            title: Text(l10n.migrationHideWithoutUpdates),
-            subtitle: Text(l10n.migrationHideWithoutUpdatesSubtitle),
-            value: config.hideWithoutUpdates,
-            onChanged: (v) => onChanged(config.copyWith(hideWithoutUpdates: v)),
-          ),
-          if (showSearchOptions)
+          if (showBulkOptions) ...[
             CompactSwitchListTile(
-              title: Text(l10n.migrationDeepSearch),
-              subtitle: Text(l10n.migrationDeepSearchSubtitle),
-              value: config.deepSearch,
-              onChanged: (v) => onChanged(config.copyWith(deepSearch: v)),
+              title: Text(l10n.migrationHideUnmatched),
+              value: config.hideUnmatched,
+              onChanged: (v) => onChanged(config.copyWith(hideUnmatched: v)),
             ),
+            CompactSwitchListTile(
+              title: Text(l10n.migrationHideWithoutUpdates),
+              subtitle: Text(l10n.migrationHideWithoutUpdatesSubtitle),
+              value: config.hideWithoutUpdates,
+              onChanged: (v) =>
+                  onChanged(config.copyWith(hideWithoutUpdates: v)),
+            ),
+            if (showSearchOptions)
+              CompactSwitchListTile(
+                title: Text(l10n.migrationDeepSearch),
+                subtitle: Text(l10n.migrationDeepSearchSubtitle),
+                value: config.deepSearch,
+                onChanged: (v) => onChanged(config.copyWith(deepSearch: v)),
+              ),
+          ],
         ],
       ),
     );

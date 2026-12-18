@@ -10,7 +10,10 @@ class MigrationGlobalSearchRoute extends DetailShellRouteData
   Widget build(BuildContext context, GoRouterState state) {
     final extra = $extra;
     if (extra == null) return const _MigrationDataUnavailable();
-    return MigrationGlobalSearchScreen(sourceManga: extra.sourceManga);
+    return MigrationGlobalSearchScreen(
+      sourceManga: extra.sourceManga,
+      targetSourceIds: extra.targetSourceIds,
+    );
   }
 }
 
@@ -67,6 +70,74 @@ class MigrationBulkRunRoute extends DetailShellRouteData
     }
     return MigrationBulkRunScreen(data: extra);
   }
+}
+
+class MigrationWindowRoute extends GoRouteData with $MigrationWindowRoute {
+  const MigrationWindowRoute({this.ids, this.$extra});
+
+  final String? ids;
+  final MigrationBulkConfigData? $extra;
+
+  static final $parentNavigatorKey = _quickOpenNavigatorKey;
+
+  List<int> _resolvedIds() {
+    final fromExtra = $extra?.mangaIds;
+    if (fromExtra != null && fromExtra.isNotEmpty) return fromExtra;
+    final raw = ids;
+    if (raw == null || raw.isEmpty) return const [];
+    return [
+      for (final part in raw.split(',')) ?int.tryParse(part.trim()),
+    ];
+  }
+
+  @override
+  bool onExit(BuildContext context, GoRouterState state) =>
+      !ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(migrationWindowBusyProvider);
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) {
+    final mangaIds = _resolvedIds();
+    if (mangaIds.isEmpty) {
+      return MaterialPage<void>(
+        key: state.pageKey,
+        child: const _MigrationDataUnavailable(),
+      );
+    }
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      opaque: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+      child: MigrationWindowBody(
+        mangaIds: mangaIds,
+        onClose: ([int? migratedToId]) {
+          if (context.canPop()) context.pop(migratedToId);
+        },
+      ),
+    );
+  }
+}
+
+class MigrationMangaPreviewRoute extends GoRouteData
+    with $MigrationMangaPreviewRoute {
+  const MigrationMangaPreviewRoute({required this.mangaId});
+
+  final int mangaId;
+
+  static final $parentNavigatorKey = _quickOpenNavigatorKey;
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      detailNavigationPage(
+        context,
+        state,
+        MangaDetailsScreen(mangaId: mangaId, allowMigration: false),
+      );
 }
 
 /// URL restoration cannot serialize migration extras; show a fallback when they are missing.

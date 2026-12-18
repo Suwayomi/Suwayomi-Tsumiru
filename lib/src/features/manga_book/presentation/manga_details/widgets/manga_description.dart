@@ -112,13 +112,13 @@ class MangaDescription extends HookConsumerWidget {
     required this.removeMangaFromLibrary,
     required this.addMangaToLibrary,
     required this.refresh,
-    required this.onMigrate,
+    this.onMigrate,
     this.expansion,
   });
   final SeriesInfoExpansion? expansion;
   final MangaDto manga;
   final AsyncCallback refresh;
-  final AsyncCallback onMigrate;
+  final AsyncCallback? onMigrate;
   final AsyncCallback removeMangaFromLibrary;
   final AsyncCallback addMangaToLibrary;
 
@@ -499,7 +499,7 @@ class MangaDescription extends HookConsumerWidget {
                                     animationStyle: context.motionStyle,
                                   );
                                 case 'migrate':
-                                  await onMigrate();
+                                  await onMigrate?.call();
                                 case 'web':
                                   openServerWebView(
                                     context,
@@ -516,13 +516,14 @@ class MangaDescription extends HookConsumerWidget {
                                   label: context.l10n.categories,
                                 ),
                               ),
-                              PopupMenuItem(
-                                value: 'migrate',
-                                child: ChapterMenuRow(
-                                  icon: FluentIcons.arrow_swap_24_regular,
-                                  label: context.l10n.migrate,
+                              if (onMigrate != null)
+                                PopupMenuItem(
+                                  value: 'migrate',
+                                  child: ChapterMenuRow(
+                                    icon: FluentIcons.arrow_swap_24_regular,
+                                    label: context.l10n.migrate,
+                                  ),
                                 ),
-                              ),
                               if (manga.realUrl.isNotBlank)
                                 PopupMenuItem(
                                   value: 'web',

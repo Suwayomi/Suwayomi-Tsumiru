@@ -43,6 +43,7 @@ import '../features/migration/presentation/screens/migration_bulk_config_screen.
 import '../features/migration/presentation/screens/migration_bulk_run_screen.dart';
 import '../features/migration/presentation/screens/migration_global_search_screen.dart';
 import '../features/migration/presentation/screens/migration_source_picker_screen.dart';
+import '../features/migration/presentation/screens/migration_window.dart';
 import '../features/offline/presentation/offline_settings_screen.dart';
 import '../features/onboarding/data/onboarding_complete.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
@@ -170,6 +171,8 @@ abstract class Routes {
   static const migrationBulkRun = '/migration/bulk-run';
   static const migrationSourcePicker = '/migration/source-picker';
   static const migrationSourceManga = '/migration/source-manga';
+  static const migrationWindow = '/migration/window';
+  static const migrationMangaPreview = '/migration/preview/:mangaId';
 }
 
 /// Identity changes replace the container; keep the next initial location outside it.
@@ -467,6 +470,10 @@ GoRouter routerConfig(Ref ref) {
           path: Routes.migrationSourceManga,
         ),
       ],
+    ),
+    TypedGoRoute<MigrationWindowRoute>(path: Routes.migrationWindow),
+    TypedGoRoute<MigrationMangaPreviewRoute>(
+      path: Routes.migrationMangaPreview,
     ),
   ],
 )

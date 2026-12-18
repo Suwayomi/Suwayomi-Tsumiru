@@ -2661,6 +2661,13 @@
     }
   },
   "migrationSearchManually": "Search manually",
+  "migrationSelectMatch": "Select match",
+  "migrationViewDetails": "View details",
+  "migrationChooseMatch": "Choose a match",
+  "migrationCheckingChapters": "Checking chapters...",
+  "migrationReadyToMigrate": "Ready to migrate",
+  "migrationRecentChapters": "Recent chapters",
+  "migrationSelectCandidateHint": "Select a match on the left to inspect its chapters.",
   "migrationSkip": "Skip",
   "migrationMigrateNow": "Migrate now",
   "migrationCopyNow": "Copy now",
@@ -2719,6 +2726,14 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "migrateSeriesNamed": "Migrate {title}",
+  "@migrateSeriesNamed": {
+    "placeholders": {
+      "title": {
+        "type": "String"
       }
     }
   },

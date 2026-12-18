@@ -192,6 +192,28 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
       MigrationRunConfig config,
       String? extraSearchQuery,
       List<String> targetSourceIds) async {
+    MangaDto? pickedTarget;
+    if (mangaIds.length == 1) {
+      final library = ref.read(libraryMangaListProvider).value ?? const [];
+      MangaDto? source;
+      for (final m in library) {
+        if (m.id == mangaIds.single) {
+          source = m;
+          break;
+        }
+      }
+      if (source != null) {
+        final picked = await MigrationGlobalSearchRoute(
+          $extra: MigrationRouteData(
+            sourceManga: source,
+            targetSourceIds: targetSourceIds,
+          ),
+        ).push<Object?>(context);
+        if (!context.mounted) return;
+        if (picked is! MangaDto) return;
+        pickedTarget = picked;
+      }
+    }
     final result = await MigrationBulkRunRoute(
       $extra: MigrationBulkRunData(
         mangaIds: mangaIds,
@@ -201,6 +223,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
         hideWithoutUpdates: config.hideWithoutUpdates,
         deepSearch: config.deepSearch,
         extraSearchQuery: extraSearchQuery,
+        initialTarget: pickedTarget,
       ),
     ).push<Object?>(context);
     if (context.mounted) Navigator.of(context).pop(result);

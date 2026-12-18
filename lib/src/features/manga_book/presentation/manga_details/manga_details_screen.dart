@@ -49,9 +49,15 @@ import 'widgets/series_info_column.dart';
 import 'widgets/small_screen_manga_details.dart';
 
 class MangaDetailsScreen extends HookConsumerWidget {
-  const MangaDetailsScreen({super.key, required this.mangaId, this.categoryId});
+  const MangaDetailsScreen({
+    super.key,
+    required this.mangaId,
+    this.categoryId,
+    this.allowMigration = true,
+  });
   final int mangaId;
   final int? categoryId;
+  final bool allowMigration;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mangaProvider = mangaWithIdProvider(mangaId: mangaId);
@@ -168,9 +174,12 @@ class MangaDetailsScreen extends HookConsumerWidget {
       dynamic manga,
     ) async {
       if (manga == null) return;
-      await startMigration(context, mangaIds: [mangaId]);
+      final migratedToId = await startMigration(context, mangaIds: [mangaId]);
       providerContainer.invalidate(mangaWithIdProvider(mangaId: mangaId));
       providerContainer.invalidate(mangaChapterListProvider(mangaId: mangaId));
+      if (migratedToId != null && context.mounted) {
+        MangaRoute(mangaId: migratedToId).pushReplacement(context);
+      }
     }
 
     void openInBrowser(String url) =>
@@ -300,7 +309,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 icon: const Icon(FluentIcons.note_edit_24_regular),
                 onPressed: () => openMangaNotes(context, data),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && inLibrary && allowMigration)
               IconButton(
                 tooltip: context.l10n.migrate,
                 icon: const Icon(FluentIcons.arrow_swap_24_regular),
@@ -362,7 +371,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                         label: context.l10n.notes,
                       ),
                     ),
-                  if (inLibrary)
+                  if (inLibrary && allowMigration)
                     PopupMenuItem(
                       onTap: () => startSeriesMigration(context, mangaId, data),
                       child: ChapterMenuRow(
@@ -530,11 +539,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                         mangaId: mangaId,
                                         onRefresh: refresh,
                                         onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
+                                        onMigrate: allowMigration
+                                            ? () => startSeriesMigration(
+                                                context,
+                                                mangaId,
+                                                data,
+                                              )
+                                            : null,
                                         onListRefresh: chapterListRefresh,
                                         selectedChapters: selectedChapters,
                                       )
@@ -545,11 +556,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                         mangaId: mangaId,
                                         onRefresh: refresh,
                                         onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
+                                        onMigrate: allowMigration
+                                            ? () => startSeriesMigration(
+                                                context,
+                                                mangaId,
+                                                data,
+                                              )
+                                            : null,
                                         onListRefresh: chapterListRefresh,
                                         selectedChapters: selectedChapters,
                                       )

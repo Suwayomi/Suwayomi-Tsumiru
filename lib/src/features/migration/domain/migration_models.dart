@@ -105,6 +105,7 @@ abstract class MangaSearchResult with _$MangaSearchResult {
 abstract class MigrationRouteData with _$MigrationRouteData {
   const factory MigrationRouteData({
     required Fragment$MangaDto sourceManga,
+    List<String>? targetSourceIds,
   }) = _MigrationRouteData;
 }
 
@@ -125,6 +126,7 @@ abstract class MigrationBulkRunData with _$MigrationBulkRunData {
     @Default(false) bool hideWithoutUpdates,
     @Default(false) bool deepSearch,
     String? extraSearchQuery,
+    Fragment$MangaDto? initialTarget,
   }) = _MigrationBulkRunData;
 }
 
