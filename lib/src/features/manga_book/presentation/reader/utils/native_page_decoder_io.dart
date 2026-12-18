@@ -54,6 +54,7 @@ Future<ui.Image?> decodeStrip({
   required String path,
   required int top,
   required int height,
+  required int expectedWidth,
   required int? textureLimit,
 }) async {
   if (!isSupported) return null;
@@ -72,6 +73,9 @@ Future<ui.Image?> decodeStrip({
         e.code,
         permanent: e.code == 'IMAGE_TOO_LARGE' || e.code == 'DECODE_FAILED',
       );
+    }
+    if (reply['width'] as int != expectedWidth) {
+      throw const NativeStripException('DECODE_FAILED', permanent: true);
     }
     return await uploadRawRgbaFile(
       filePath: outPath,
@@ -96,6 +100,12 @@ Future<ui.Image?> uploadRawRgbaFile({
 }) async {
   final buffer = await ui.ImmutableBuffer.fromFilePath(filePath);
   try {
+    if (width <= 0 ||
+        height <= 0 ||
+        rowBytes < width * 4 ||
+        buffer.length != rowBytes * height) {
+      throw const NativeStripException('DECODE_FAILED', permanent: true);
+    }
     final descriptor = ui.ImageDescriptor.raw(
       buffer,
       width: width,

@@ -8,6 +8,7 @@ Future<ui.Image?> decodeStrip({
   required String path,
   required int top,
   required int height,
+  required int expectedWidth,
   required int? textureLimit,
 }) async => null;
 

@@ -23,8 +23,15 @@ abstract final class NativePageDecoder {
     required String path,
     required int top,
     required int height,
+    required int expectedWidth,
     required int? textureLimit,
-  }) => impl.decodeStrip(path: path, top: top, height: height, textureLimit: textureLimit);
+  }) => impl.decodeStrip(
+    path: path,
+    top: top,
+    height: height,
+    expectedWidth: expectedWidth,
+    textureLimit: textureLimit,
+  );
 
   static Future<void> clearMemoryCache() => impl.clearMemoryCache();
 

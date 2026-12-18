@@ -23,6 +23,9 @@ const val STRIP_ERROR_IO = "IO_ERROR"
 
 class PageStripError(val code: String, message: String?) : Exception(message)
 
+// Thrown inside OnHeaderDecodedListener to abort the decode once the size is known.
+private class HeaderAbort : RuntimeException()
+
 private data class PageKey(val path: String, val length: Long, val lastModified: Long)
 
 private sealed interface PageEntry {
@@ -49,6 +52,7 @@ private class RegionPage(val decoder: BitmapRegionDecoder) : PageEntry {
 class PageStripDecoder(activity: Activity) {
     private val appActivity = activity
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val probeExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val lowRamDevice =
         (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
     private val pages = LinkedHashMap<PageKey, PageEntry>(4, 0.75f, true)
@@ -57,7 +61,7 @@ class PageStripDecoder(activity: Activity) {
     fun isLowRam(): Boolean = lowRamDevice
 
     fun probe(path: String, callback: (Result<Map<String, Any>?>) -> Unit) {
-        executor.execute {
+        probeExecutor.execute {
             val result = try {
                 Result.success(probeLocked(path))
             } catch (e: PageStripError) {
@@ -107,6 +111,7 @@ class PageStripDecoder(activity: Activity) {
     fun destroy() {
         executor.execute { clearLocked() }
         executor.shutdown()
+        probeExecutor.shutdown()
     }
 
     private fun ceilingBytes(): Long {
@@ -125,8 +130,9 @@ class PageStripDecoder(activity: Activity) {
 
     private fun evictEldestLocked() {
         val eldest = pages.entries.iterator().next()
+        val bytes = eldest.value.bytes()
         eldest.value.recycle()
-        cachedBytes -= eldest.value.bytes()
+        cachedBytes -= bytes
         pages.remove(eldest.key)
     }
 
@@ -148,12 +154,16 @@ class PageStripDecoder(activity: Activity) {
         top: Int,
         height: Int,
     ): Map<String, Int>? {
-        if (top < 0 || height <= 0) throw PageStripError("INVALID_ARGS", "Bad strip bounds")
+        if (top < 0 || height <= 0) throw PageStripError(STRIP_ERROR_DECODE_FAILED, "Bad strip bounds")
         val file = File(path)
         if (!file.exists()) throw PageStripError(STRIP_ERROR_IO, "File does not exist")
         val key = PageKey(path, file.length(), file.lastModified())
         pages.keys.filter { it.path == path && it != key }.forEach {
-            cachedBytes -= (pages.remove(it)?.bytes() ?: 0L)
+            val stale = pages.remove(it)
+            if (stale != null) {
+                cachedBytes -= stale.bytes()
+                stale.recycle()
+            }
         }
         var entry = pages[key]
         if (entry == null) {
@@ -170,7 +180,7 @@ class PageStripDecoder(activity: Activity) {
             cachedBytes += entry.bytes()
             while (pages.size > 1 && cachedBytes > ceilingBytes()) evictEldestLocked()
         }
-        if (top + height > entry.height) throw PageStripError("INVALID_ARGS", "Bad strip bounds")
+        if (top + height > entry.height) throw PageStripError(STRIP_ERROR_DECODE_FAILED, "Bad strip bounds")
         return writeStrip(entry, top, height, outPath)
     }
 
@@ -260,11 +270,12 @@ class PageStripDecoder(activity: Activity) {
             }
             return mapOf("width" to strip.width, "height" to strip.height, "rowBytes" to rowBytes)
         } finally {
-            strip.recycle()
+            if (strip !== (entry as? FullPage)?.bitmap) strip.recycle()
         }
     }
 
     private fun decodeBounds(path: String): Pair<Int, Int>? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return decodeBoundsHeader(path)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, options)
         return if (options.outWidth > 0 && options.outHeight > 0) {
@@ -272,6 +283,22 @@ class PageStripDecoder(activity: Activity) {
         } else {
             null
         }
+    }
+
+    private fun decodeBoundsHeader(path: String): Pair<Int, Int>? {
+        var size: Pair<Int, Int>? = null
+        try {
+            val source = ImageDecoder.createSource(File(path))
+            ImageDecoder.decodeBitmap(source) { _, info, _ ->
+                size = Pair(info.size.width, info.size.height)
+                throw HeaderAbort()
+            }
+        } catch (e: HeaderAbort) {
+            // Header read; full decode aborted.
+        } catch (e: Exception) {
+            return null
+        }
+        return size?.takeIf { it.first > 0 && it.second > 0 }
     }
 
     private fun isAnimatedHeader(path: String): Boolean {
