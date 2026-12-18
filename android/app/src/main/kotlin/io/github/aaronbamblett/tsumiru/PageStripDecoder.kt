@@ -291,7 +291,6 @@ class PageStripDecoder(activity: Activity) {
                 throw HeaderAbort()
             }
         } catch (e: HeaderAbort) {
-            // Header read; full decode aborted.
         } catch (e: Exception) {
             return null
         }

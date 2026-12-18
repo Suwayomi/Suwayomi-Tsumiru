@@ -667,7 +667,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       if (!kIsWeb) {
         final intrinsic = await tallPageIntrinsicSize(
           await serverPageFilePath(ref, url),
-        );
+        ).catchError((_) => null);
         final size = intrinsic?.size;
         if (!context.mounted || prefetchGen.value != gen) return;
         if (size != null && size.width > 0 && size.height > 0) {

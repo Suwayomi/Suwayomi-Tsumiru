@@ -57,9 +57,9 @@ Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
 /// page (source about as wide as the screen in device pixels) two screens are
 /// 4000-6000 source rows and this cap never applies. It only bites on sources
 /// much wider than the screen, e.g. a 4000 px wide page drawn 400 dp wide,
-/// where two screens would be 16000 rows (~256 MB RGBA per strip, more while
-/// Android copies it to Dart). Strips are never downscaled, so the cap is what
-/// keeps such pages within the memory budget the setting promises.
+/// where two screens would be 16000 rows (~256 MB RGBA per strip). Strips are
+/// never downscaled, so the cap is what keeps such pages within the memory
+/// budget the setting promises.
 const tallPageMaxStripHeight = 8192;
 
 /// Floor for two-screen strips, so a tiny viewport cannot produce slivers.
@@ -131,9 +131,7 @@ int? tallPageStripHeight({
 
 const _autoCropWholePageBudget = 64 * 1024 * 1024;
 
-/// Whether a page is cut into strips. Animated pages stay whole so they keep
-/// playing; Auto-crop pages under 64 MiB stay whole so borders still crop,
-/// except on low-RAM Android where they are cut uncropped.
+/// Animated pages stay whole; small Auto-crop pages do too unless low on RAM.
 bool tallPageShouldCut({
   required ui.Size size,
   required bool isAnimated,
@@ -315,7 +313,6 @@ class TallPageImage extends HookWidget {
   /// Split tall images setting: also cut pages taller than two screens.
   final bool cutToScreens;
 
-  /// Auto-crop borders setting: small pages stay whole so borders still crop.
   final bool cropBorders;
   final double crossAxisExtent;
   final bool horizontal;

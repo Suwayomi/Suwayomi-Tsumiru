@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../../utils/texture_limit.dart';
 import 'native_page_decoder.dart';
 
 const _channel = MethodChannel('tsumiru/page_strips');
@@ -118,15 +119,10 @@ Future<ui.Image?> uploadRawRgbaFile({
       pixelFormat: ui.PixelFormat.rgba8888,
     );
     try {
-      var targetWidth = width;
-      var targetHeight = height;
-      if (textureLimit != null && width > textureLimit) {
-        targetWidth = textureLimit;
-        targetHeight = (height * textureLimit / width).round().clamp(1, height);
-      }
+      final target = textureLimitedSize(width, height, textureLimit);
       final codec = await descriptor.instantiateCodec(
-        targetWidth: targetWidth,
-        targetHeight: targetHeight,
+        targetWidth: target?.width,
+        targetHeight: target?.height,
       );
       try {
         return (await codec.getNextFrame()).image;

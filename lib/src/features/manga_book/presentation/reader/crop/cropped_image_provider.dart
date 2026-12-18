@@ -69,9 +69,10 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
   Future<ImageInfo> _load(ImageDecoderCallback decode) async {
     final bytes = await _fetchBytes();
     final textureLimit = await deviceTextureLimit;
-    final outPath = await nextStripTempPath('crop');
-    final ui.Image image;
+    ui.Image? uploaded;
+    String? outPath;
     try {
+      outPath = await nextStripTempPath('crop');
       final cropped = await cropImageBytes(
         bytes,
         outputPath: outPath,
@@ -80,7 +81,7 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
         targetWidth: targetWidth,
         targetHeight: targetHeight,
       );
-      final uploaded = cropped == null
+      uploaded = cropped == null
           ? null
           : await uploadRawRgbaFile(
               filePath: outPath,
@@ -89,12 +90,16 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
               rowBytes: cropped.width * 4,
               textureLimit: textureLimit,
             );
-      image = uploaded ?? await _decodeEncoded(bytes, decode);
+    } catch (_) {
+      uploaded = null;
     } finally {
-      try {
-        await File(outPath).delete();
-      } catch (_) {}
+      if (outPath != null) {
+        try {
+          await File(outPath).delete();
+        } catch (_) {}
+      }
     }
+    final image = uploaded ?? await _decodeEncoded(bytes, decode);
     return ImageInfo(image: image, scale: scale);
   }
 
