@@ -5,25 +5,43 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../utils/native_page_decoder.dart';
 import 'measure_size.dart';
 
-const _stripChannel = MethodChannel('tsumiru/page_strips');
-int _nextStripOwner = 0;
-
-Future<ui.Size> tallPageIntrinsicSize(String path) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(
-    await normalizeAvifBytes(await File(path).readAsBytes()),
-  );
+Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
+  String path,
+) async {
+  final probed = await NativePageDecoder.probe(path);
+  if (probed != null) {
+    return (
+      size: ui.Size(probed.width.toDouble(), probed.height.toDouble()),
+      isAnimated: probed.isAnimated,
+    );
+  }
+  final ui.ImmutableBuffer buffer;
+  if (!kIsWeb && Platform.isLinux) {
+    buffer = await ui.ImmutableBuffer.fromUint8List(
+      await normalizeAvifBytes(await File(path).readAsBytes()),
+    );
+  } else {
+    buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  }
   try {
     final descriptor = await ui.ImageDescriptor.encoded(buffer);
     try {
-      return ui.Size(descriptor.width.toDouble(), descriptor.height.toDouble());
+      final codec = await descriptor.instantiateCodec();
+      final animated = codec.frameCount > 1;
+      final size = ui.Size(
+        descriptor.width.toDouble(),
+        descriptor.height.toDouble(),
+      );
+      codec.dispose();
+      return (size: size, isAnimated: animated);
     } finally {
       descriptor.dispose();
     }
@@ -111,6 +129,26 @@ int? tallPageStripHeight({
   return (source.height / stripCount).ceil();
 }
 
+const _autoCropWholePageBudget = 64 * 1024 * 1024;
+
+/// Whether a page is cut into strips. Animated pages stay whole so they keep
+/// playing; Auto-crop pages under 64 MiB stay whole so borders still crop,
+/// except on low-RAM Android where they are cut uncropped.
+bool tallPageShouldCut({
+  required ui.Size size,
+  required bool isAnimated,
+  required bool cropBorders,
+  required bool lowRam,
+}) {
+  if (isAnimated) return false;
+  if (cropBorders &&
+      !lowRam &&
+      size.width * size.height * 4 <= _autoCropWholePageBudget) {
+    return false;
+  }
+  return true;
+}
+
 class _StripPixels {
   const _StripPixels(this.rgba, this.width, this.height);
 
@@ -145,49 +183,46 @@ List<_StripPixels> _cutStrips((String, int) request) {
 }
 
 class _TallPageSource {
-  _TallPageSource(this.path, this.cacheKey, this.size, this.stripHeight);
+  _TallPageSource(
+    this.path,
+    this.cacheKey,
+    this.size,
+    this.stripHeight,
+    this.textureLimit,
+    this.onPermanentFailure,
+  );
 
   final String path;
   final String cacheKey;
   final ui.Size size;
   final int stripHeight;
-  final String owner = '${_nextStripOwner++}';
+  final int? textureLimit;
+  final VoidCallback onPermanentFailure;
   Future<List<_StripPixels>>? _fallback;
-  final _decodedStrips = <int>{};
-  bool _nativeFailed = false;
+  bool _nativeFailedPermanently = false;
   bool _disposed = false;
 
   int get count => (size.height / stripHeight).ceil();
   int heightAt(int index) =>
       math.min(stripHeight, size.height.toInt() - index * stripHeight);
 
-  Future<_StripPixels> pixels(int index) async {
+  Future<ui.Image> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
-    if (defaultTargetPlatform == TargetPlatform.android && !_nativeFailed) {
+    if (NativePageDecoder.isSupported && !_nativeFailedPermanently) {
       try {
-        final result = await _stripChannel
-            .invokeMapMethod<String, dynamic>('decodeStrip', {
-              'path': path,
-              'owner': owner,
-              'top': index * stripHeight,
-              'height': heightAt(index),
-            });
-        final pixels = _StripPixels(
-          result!['rgba'] as Uint8List,
-          result['width'] as int,
-          result['height'] as int,
+        final image = await NativePageDecoder.decodeStrip(
+          path: path,
+          top: index * stripHeight,
+          height: heightAt(index),
+          expectedWidth: size.width.toInt(),
+          textureLimit: textureLimit,
         );
-        if (pixels.width != size.width ||
-            pixels.height != heightAt(index) ||
-            pixels.rgba.length != pixels.width * pixels.height * 4) {
-          throw StateError('Invalid strip dimensions');
-        }
-        _decodedStrips.add(index);
-        if (_decodedStrips.length == count) _releaseNative();
-        return pixels;
-      } catch (_) {
-        _nativeFailed = true;
-        _releaseNative();
+        if (image != null) return image;
+      } on NativeStripException catch (e) {
+        if (!e.permanent) rethrow;
+        _nativeFailedPermanently = true;
+        onPermanentFailure();
+        throw StateError('Native strip decode failed');
       }
     }
     if (_disposed) throw StateError('Page has been released');
@@ -195,22 +230,32 @@ class _TallPageSource {
       path,
       stripHeight,
     )));
-    return strips[index];
+    return _uploadStrip(strips[index]);
   }
 
-  void _releaseNative() {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
-    unawaited(
-      _stripChannel
-          .invokeMethod<void>('release', {'path': path, 'owner': owner})
-          .catchError((Object _) {}),
-    );
+  Future<ui.Image> _uploadStrip(_StripPixels strip) async {
+    final tmp = await nextStripTempPath('dart_strip');
+    try {
+      await File(tmp).writeAsBytes(strip.rgba, flush: true);
+      final image = await uploadRawRgbaFile(
+        filePath: tmp,
+        width: strip.width,
+        height: strip.height,
+        rowBytes: strip.width * 4,
+        textureLimit: textureLimit,
+      );
+      if (image == null) throw StateError('Cannot upload strip');
+      return image;
+    } finally {
+      try {
+        await File(tmp).delete();
+      } catch (_) {}
+    }
   }
 
   void dispose() {
     _disposed = true;
     _fallback = null;
-    _releaseNative();
   }
 }
 
@@ -231,18 +276,8 @@ class _StripImageProvider extends ImageProvider<_StripImageProvider> {
     ImageDecoderCallback decode,
   ) => OneFrameImageStreamCompleter(key._load());
 
-  Future<ImageInfo> _load() async {
-    final pixels = await source.pixels(index);
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-      pixels.rgba,
-      pixels.width,
-      pixels.height,
-      ui.PixelFormat.rgba8888,
-      completer.complete,
-    );
-    return ImageInfo(image: await completer.future);
-  }
+  Future<ImageInfo> _load() async =>
+      ImageInfo(image: await source.pixels(index));
 
   @override
   bool operator ==(Object other) =>
@@ -262,6 +297,7 @@ class TallPageImage extends HookWidget {
     required this.filePath,
     required this.limit,
     required this.cutToScreens,
+    required this.cropBorders,
     required this.crossAxisExtent,
     required this.horizontal,
     required this.naturalSize,
@@ -278,6 +314,9 @@ class TallPageImage extends HookWidget {
 
   /// Split tall images setting: also cut pages taller than two screens.
   final bool cutToScreens;
+
+  /// Auto-crop borders setting: small pages stay whole so borders still crop.
+  final bool cropBorders;
   final double crossAxisExtent;
   final bool horizontal;
   final bool naturalSize;
@@ -289,41 +328,66 @@ class TallPageImage extends HookWidget {
   Widget build(BuildContext context) {
     final future = useMemoized(() async {
       final path = await filePath();
-      return (path: path, size: await tallPageIntrinsicSize(path));
+      final intrinsic = await tallPageIntrinsicSize(path);
+      final lowRam =
+          intrinsic == null ? false : await NativePageDecoder.isLowRam();
+      return (path: path, intrinsic: intrinsic, lowRam: lowRam);
     }, [cacheKey]);
     final snapshot = useFuture(future);
     final data = snapshot.data;
-    final width = data == null
+    final intrinsic = data?.intrinsic;
+    final width = intrinsic == null
         ? 0.0
         : tallPageDisplayWidth(
-            source: data.size,
+            source: intrinsic.size,
             crossAxisExtent: crossAxisExtent,
             horizontal: horizontal,
             naturalSize: naturalSize,
           );
-    final stripHeight = data == null
+    final stripHeight = intrinsic == null
         ? null
         : tallPageStripHeight(
-            source: data.size,
+            source: intrinsic.size,
             displayWidth: width,
             viewportHeight: MediaQuery.sizeOf(context).height,
             textureLimit: limit,
             cutToScreens: cutToScreens,
           );
-    final source = useMemoized(
-      () => data == null || stripHeight == null
-          ? null
-          : _TallPageSource(data.path, cacheKey, data.size, stripHeight),
-      [data?.path, stripHeight],
-    );
+    final cut =
+        intrinsic != null &&
+        stripHeight != null &&
+        tallPageShouldCut(
+          size: intrinsic.size,
+          isAnimated: intrinsic.isAnimated,
+          cropBorders: cropBorders,
+          lowRam: data?.lowRam ?? false,
+        );
+    final failed = useState(false);
+    final source = useMemoized(() {
+      final path = data?.path;
+      final resolved = intrinsic;
+      final height = stripHeight;
+      if (!cut || path == null || resolved == null || height == null) {
+        return null;
+      }
+      return _TallPageSource(
+        path,
+        cacheKey,
+        resolved.size,
+        height,
+        limit,
+        () => failed.value = true,
+      );
+    }, [data?.path, stripHeight, cut]);
     useEffect(() => source?.dispose, [source]);
     final ready = useState(false);
     useEffect(() {
       ready.value = false;
+      failed.value = false;
       return null;
     }, [source]);
     if (snapshot.connectionState != ConnectionState.done) return placeholder;
-    if (source == null) return fallback;
+    if (!cut || failed.value || source == null) return fallback;
     final column = SizedBox(
       width: width,
       child: Column(
@@ -349,9 +413,7 @@ class TallPageImage extends HookWidget {
         if (!ready.value) Positioned.fill(child: placeholder),
       ],
     );
-    return Center(
-      child: ready.value ? MeasureSize(onChange: onSize, child: child) : child,
-    );
+    return Center(child: MeasureSize(onChange: onSize, child: child));
   }
 }
 

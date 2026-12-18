@@ -53,6 +53,7 @@ import '../../../controller/reader_load_ahead.dart';
 import '../../../controller/reader_settings_model.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/flush_progress_on_lifecycle.dart';
+import '../../../utils/native_page_decoder.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_page_offset.dart';
 import '../../../utils/reader_progress_queue.dart';
@@ -582,9 +583,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // GPU takes any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
-    final cutToScreens = ref
-        .watch(splitTallImagesProvider)
-        .ifNull(splitTallImagesDefault);
+    final cutToScreens = isAndroidRuntime
+        ? true
+        : ref.watch(splitTallImagesProvider).ifNull(splitTallImagesDefault);
     final splitTallImages =
         !kIsWeb &&
         textureLimitState.hasValue &&
@@ -663,37 +664,27 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // Cache decoded aspect-derived extents before display so pages cannot resize on arrival.
     Future<void> decodeAndCacheHeight(String url, int gen) async {
       if (pageHeights.value.containsKey(url)) return;
-      final limit = kIsWeb ? null : await ref.read(textureLimitProvider.future);
-      final cutToScreens =
-          !kIsWeb &&
-          ref.read(splitTallImagesProvider).ifNull(splitTallImagesDefault);
-      if (cutToScreens || limit != null) {
-        final size = await tallPageIntrinsicSize(
+      if (!kIsWeb) {
+        // Reserve from the header alone; a full decode never runs just to measure.
+        final intrinsic = await tallPageIntrinsicSize(
           await serverPageFilePath(ref, url),
         );
-        if (!context.mounted) return;
-        final layout = layoutParams.value;
-        final cross = layout.naturalSize
-            ? math.min(
-                isHorizontal ? size.height : size.width,
-                isHorizontal ? context.height : context.width,
-              )
-            : layout.columnWidth;
-        // Same decision as TallPageImage, so strip pages reserve their extent
-        // from the header alone instead of a full decode.
-        final stripHeight = tallPageStripHeight(
-          source: size,
-          displayWidth: isHorizontal ? cross * size.width / size.height : cross,
-          viewportHeight: MediaQuery.sizeOf(context).height,
-          textureLimit: limit,
-          cutToScreens: cutToScreens,
-        );
-        if (stripHeight != null) {
-          if (prefetchGen.value == gen) {
-            pageHeights.value[url] = isHorizontal
-                ? cross * size.width / size.height
-                : cross * size.height / size.width;
-          }
+        final size = intrinsic?.size;
+        if (context.mounted &&
+            prefetchGen.value == gen &&
+            size != null &&
+            size.width > 0 &&
+            size.height > 0) {
+          final layout = layoutParams.value;
+          final cross = layout.naturalSize
+              ? math.min(
+                  isHorizontal ? size.height : size.width,
+                  isHorizontal ? context.height : context.width,
+                )
+              : layout.columnWidth;
+          pageHeights.value[url] = isHorizontal
+              ? cross * size.width / size.height
+              : cross * size.height / size.width;
           return;
         }
       }
@@ -781,7 +772,10 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) prefetchPagesFrom(currentChapterPageIndex.value);
       });
-      return () => adjustIdleTimer.value?.cancel();
+      return () {
+        adjustIdleTimer.value?.cancel();
+        unawaited(NativePageDecoder.clearMemoryCache());
+      };
     }, const []);
 
     final lastCanLoadAhead = useRef<bool?>(null);
@@ -1584,6 +1578,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           filePath: () => serverPageFilePath(ref, loc.imageUrl),
           limit: textureLimit,
           cutToScreens: cutToScreens,
+          cropBorders: cropBorders,
           crossAxisExtent: crossAxisExtent,
           horizontal: isHorizontal,
           naturalSize: pagesAtNaturalSize,

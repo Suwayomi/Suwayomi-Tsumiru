@@ -103,6 +103,51 @@ void main() {
     });
   });
 
+  group('tallPageShouldCut', () {
+    test('keeps animated pages whole', () {
+      expect(
+        tallPageShouldCut(
+          size: const Size(800, 16000),
+          isAnimated: true,
+          cropBorders: false,
+          lowRam: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('keeps small Auto-crop pages whole except on low-RAM Android', () {
+      // 800x16000 RGBA is ~51 MB, under the 64 MiB budget.
+      expect(
+        tallPageShouldCut(
+          size: const Size(800, 16000),
+          isAnimated: false,
+          cropBorders: true,
+          lowRam: false,
+        ),
+        isFalse,
+      );
+      expect(
+        tallPageShouldCut(
+          size: const Size(800, 16000),
+          isAnimated: false,
+          cropBorders: true,
+          lowRam: true,
+        ),
+        isTrue,
+      );
+      expect(
+        tallPageShouldCut(
+          size: const Size(2000, 16000),
+          isAnimated: false,
+          cropBorders: true,
+          lowRam: false,
+        ),
+        isTrue,
+      );
+    });
+  });
+
   test('tallPageDisplayWidth follows the scale mode', () {
     const source = Size(1000, 30000);
     expect(

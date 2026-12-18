@@ -621,7 +621,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                             .update(v.clamp(200, 2000)),
                       ),
                     ),
-                    if (!kIsWeb)
+                    if (!kIsWeb && !isAndroidRuntime)
                       _BoolTile(
                         title: context.l10n.splitTallImages,
                         value: ref
