@@ -4739,5 +4739,32 @@
     "checkForUpdatesOnLaunch": "Comprova si hi ha actualitzacions en iniciar",
     "@checkForUpdatesOnLaunch": {
         "description": "About setting toggle to check GitHub for new app releases when the app starts"
+    },
+    "getApps": "Obtén les aplicacions",
+    "getTsumiruApps": "Obtén les aplicacions de Tsumiru",
+    "getAppsSubtitle": "Lectura sense connexió i controls natius a tots els vostres dispositius.",
+    "getAppsAllDownloads": "Totes les baixades i guies d'instal·lació",
+    "getAppsLinuxMeta": "Flathub · AppImage",
+    "getAppsWindowsMeta": "ZIP (x64)",
+    "getAppsMacOsMeta": "ZIP universal",
+    "getAppsAndroidMeta": "APK · Obtainium",
+    "getAppsIosMeta": "Instal·lació manual (IPA)",
+    "getAppsAction": "Obtén",
+    "getAppsFlathubAction": "Flathub",
+    "getAppsInstallGuideAction": "Guia d'instal·lació",
+    "migrationSelectMatch": "Selecciona la coincidència",
+    "migrationViewDetails": "Mostra els detalls",
+    "migrationChooseMatch": "Trieu una coincidència",
+    "migrationCheckingChapters": "S'estan comprovant els capítols...",
+    "migrationReadyToMigrate": "A punt per migrar",
+    "migrationRecentChapters": "Capítols recents",
+    "migrationSelectCandidateHint": "Seleccioneu una coincidència a l'esquerra per examinar-ne els capítols.",
+    "migrateSeriesNamed": "Migra {title}",
+    "@migrateSeriesNamed": {
+        "placeholders": {
+            "title": {
+                "type": "String"
+            }
+        }
     }
 }
