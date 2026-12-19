@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -11,15 +12,10 @@ import 'package:image/image.dart' as img;
 
 import 'border_crop.dart';
 
-/// Tightly packed RGBA8888 with no row padding, ready for ui.decodeImageFromPixels.
+/// Dimensions of the premultiplied RGBA8888 file written by [cropImageBytes], tightly packed.
 class CroppedImageData {
-  const CroppedImageData({
-    required this.rgba,
-    required this.width,
-    required this.height,
-  });
+  const CroppedImageData({required this.width, required this.height});
 
-  final Uint8List rgba;
   final int width;
   final int height;
 }
@@ -27,21 +23,24 @@ class CroppedImageData {
 class _CropRequest {
   const _CropRequest(
     this.encodedBytes,
+    this.outputPath,
     this.threshold,
     this.targetWidth,
     this.targetHeight,
     this.textureLimit,
   );
   final Uint8List encodedBytes;
+  final String outputPath;
   final int threshold;
   final int? targetWidth;
   final int? targetHeight;
   final int? textureLimit;
 }
 
-/// Returns null if decoding/cropping fails; downscales raw cropped pixels because decode-time caps cannot.
+/// Writes premultiplied RGBA8888 to [outputPath]; null if decoding fails. Downscales raw pixels since decode-time caps cannot.
 Future<CroppedImageData?> cropImageBytes(
   Uint8List encodedBytes, {
+  required String outputPath,
   int threshold = 20,
   int? targetWidth,
   int? targetHeight,
@@ -49,7 +48,14 @@ Future<CroppedImageData?> cropImageBytes(
 }) {
   return compute(
     _cropEntry,
-    _CropRequest(encodedBytes, threshold, targetWidth, targetHeight, textureLimit),
+    _CropRequest(
+      encodedBytes,
+      outputPath,
+      threshold,
+      targetWidth,
+      targetHeight,
+      textureLimit,
+    ),
   );
 }
 
@@ -93,7 +99,7 @@ CroppedImageData? _cropEntry(_CropRequest req) {
       (targetWidth != null && targetWidth < rect.width) ||
       (targetHeight != null && targetHeight < rect.height);
   if (!needsResize) {
-    return CroppedImageData(rgba: out, width: rect.width, height: rect.height);
+    return _writePremultiplied(req.outputPath, out, rect.width, rect.height);
   }
 
   final resized = img.copyResize(
@@ -107,9 +113,27 @@ CroppedImageData? _cropEntry(_CropRequest req) {
     width: targetWidth,
     height: targetHeight,
   );
-  return CroppedImageData(
-    rgba: resized.getBytes(order: img.ChannelOrder.rgba),
-    width: resized.width,
-    height: resized.height,
+  return _writePremultiplied(
+    req.outputPath,
+    resized.getBytes(order: img.ChannelOrder.rgba),
+    resized.width,
+    resized.height,
   );
+}
+
+CroppedImageData _writePremultiplied(
+  String path,
+  Uint8List rgba,
+  int width,
+  int height,
+) {
+  for (var i = 0; i < rgba.length; i += 4) {
+    final a = rgba[i + 3];
+    if (a == 255) continue;
+    rgba[i] = (rgba[i] * a + 127) ~/ 255;
+    rgba[i + 1] = (rgba[i + 1] * a + 127) ~/ 255;
+    rgba[i + 2] = (rgba[i + 2] * a + 127) ~/ 255;
+  }
+  File(path).writeAsBytesSync(rgba);
+  return CroppedImageData(width: width, height: height);
 }
