@@ -31,7 +31,7 @@ jobs:
           sudo apt-get $opts install -y --no-install-recommends \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev libx11-dev libblkid-dev liblzma-dev \
-            libsecret-1-dev libjsoncpp-dev libavif-dev \
+            libsecret-1-dev libjsoncpp-dev libavif-dev libturbojpeg0-dev libwebp-dev \
             plocate zsync
           sudo updatedb || true
 
@@ -62,8 +62,10 @@ jobs:
           sqlite="$(find build/linux -iname 'libsqlite3*.so' | head -1)"
           avif_shim="$(find build/linux -name 'libtsumiru_avif.so' | head -1)"
           avif_lib="$(find build/linux -name 'libavif.so.*' | head -1)"
-          if [ -z "$sqlite" ] || [ -z "$avif_shim" ] || [ -z "$avif_lib" ]; then
-            echo "::error::Missing bundled native library (sqlite=$sqlite avif_shim=$avif_shim avif_lib=$avif_lib)"
+          turbojpeg_lib="$(find build/linux -name 'libturbojpeg.so.*' | head -1)"
+          webp_lib="$(find build/linux -name 'libwebp.so.*' | head -1)"
+          if [ -z "$sqlite" ] || [ -z "$avif_shim" ] || [ -z "$avif_lib" ] || [ -z "$turbojpeg_lib" ] || [ -z "$webp_lib" ]; then
+            echo "::error::Missing bundled native library (sqlite=$sqlite avif_shim=$avif_shim avif_lib=$avif_lib turbojpeg=$turbojpeg_lib webp=$webp_lib)"
             exit 1
           fi
 
