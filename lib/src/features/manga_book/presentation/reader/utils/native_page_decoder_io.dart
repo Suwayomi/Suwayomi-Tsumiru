@@ -7,6 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../../utils/avif/avif_native_io.dart';
 import '../../../../../utils/texture_limit.dart';
 import 'native_page_decoder.dart';
 import 'native_page_ffi.dart';
@@ -25,6 +26,15 @@ bool get isSupported =>
     Platform.isLinux;
 
 bool _ffiUnavailable = false;
+
+bool _nativeLibraryLoaded = false;
+
+// Loads by absolute path from the bundle, so the bare-name lookup in the FFI resolves on Linux.
+void _loadNativeLibrary() {
+  if (_nativeLibraryLoaded) return;
+  _nativeLibraryLoaded = true;
+  AvifNative.instance;
+}
 
 int _stripCounter = 0;
 bool _stripDirCleaned = false;
@@ -59,6 +69,7 @@ Future<({int width, int height, bool isAnimated})?> _ffiProbe(
   if (_ffiUnavailable) return null;
   try {
     return await Isolate.run(() {
+      _loadNativeLibrary();
       final cPath = path.toNativeUtf8();
       final width = calloc<Int32>();
       final height = calloc<Int32>();
@@ -142,6 +153,7 @@ Future<_StripSize?> _ffiWriteStrip(
   final ({int code, _StripSize size}) reply;
   try {
     reply = await Isolate.run(() {
+      _loadNativeLibrary();
       final cPath = path.toNativeUtf8();
       final cOutPath = outPath.toNativeUtf8();
       final outWidth = calloc<Int32>();
@@ -268,10 +280,13 @@ Future<void> clearMemoryCache() async {
   if (!Platform.isAndroid) {
     if (_ffiUnavailable) return;
     try {
-      pagesClear();
+      await Isolate.run(() {
+        _loadNativeLibrary();
+        pagesClear();
+      });
     } on ArgumentError {
       _ffiUnavailable = true;
-    }
+    } catch (_) {}
     return;
   }
   try {

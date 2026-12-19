@@ -84,6 +84,9 @@ tsumiru::DecodeStatus LoadPage(const char* path, const tsumiru::DecodedPage*& pa
     g_cache.erase(it);
     break;
   }
+  while (g_cache.size() >= kCacheEntries) {
+    g_cache.pop_back();
+  }
   CacheEntry entry;
   entry.path = path;
   entry.size = st.st_size;
@@ -93,9 +96,6 @@ tsumiru::DecodeStatus LoadPage(const char* path, const tsumiru::DecodedPage*& pa
     return status;
   }
   g_cache.push_front(std::move(entry));
-  if (g_cache.size() > kCacheEntries) {
-    g_cache.pop_back();
-  }
   page = &g_cache.front().page;
   return tsumiru::DecodeStatus::ok;
 }
@@ -124,7 +124,6 @@ extern "C" TSUMIRU_PAGES_EXPORT int32_t tsumiru_pages_probe(const char* path, in
     return TSUMIRU_PAGES_DECODE_FAILED;
   }
   try {
-    std::lock_guard<std::mutex> lock(g_mutex);
     int32_t page_width = 0;
     int32_t page_height = 0;
     bool page_animated = false;

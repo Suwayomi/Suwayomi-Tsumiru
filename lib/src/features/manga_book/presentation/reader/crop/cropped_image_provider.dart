@@ -15,7 +15,7 @@ import '../../../../../utils/avif/avif_codec.dart';
 import '../../../../../utils/texture_limit.dart';
 import '../../../../../widgets/cover_cache/server_page_cache_manager.dart';
 import '../utils/native_page_decoder.dart';
-import '../widgets/reader_mode/infinity_continuous/tall_page_image.dart';
+import '../utils/safe_one_frame_image_stream_completer.dart';
 import 'crop_isolate.dart';
 
 /// Shares ServerImage byte-cache identity and crops off-thread; uncropped images decode unchanged.

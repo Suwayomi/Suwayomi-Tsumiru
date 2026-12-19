@@ -113,7 +113,9 @@ Future<void> _startApp() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   registerBrandIconsLicense();
   registerInterLicense();
-  registerImageCodecLicenses();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+    registerImageCodecLicenses();
+  }
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();

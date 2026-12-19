@@ -209,7 +209,7 @@ DecodeStatus DecodeJpeg(const std::vector<uint8_t>& bytes, int64_t max_bytes, De
   out.height = height;
   out.rgba.resize(static_cast<size_t>(width) * height * 4);
   if (tjDecompress2(tj.handle, bytes.data(), static_cast<unsigned long>(bytes.size()), out.rgba.data(), width, 0,
-                    height, TJPF_RGBA, 0) != 0) {
+                    height, TJPF_RGBA, 0) != 0 && tjGetErrorCode(tj.handle) != TJERR_WARNING) {
     return DecodeStatus::decode_failed;
   }
   return DecodeStatus::ok;
@@ -269,6 +269,40 @@ struct PngImage {
   PngImage& operator=(const PngImage&) = delete;
 };
 
+// Walks the chunk list up to the first IDAT, where an APNG declares its acTL chunk.
+bool PngIsAnimated(const std::string& path) {
+  FILE* file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    return false;
+  }
+  bool animated = false;
+  uint8_t signature[8];
+  uint64_t offset = sizeof(signature);
+  if (std::fread(signature, 1, sizeof(signature), file) == sizeof(signature)) {
+    for (;;) {
+      uint8_t chunk[8];
+      if (std::fread(chunk, 1, sizeof(chunk), file) != sizeof(chunk)) {
+        break;
+      }
+      const uint64_t length = (static_cast<uint64_t>(chunk[0]) << 24) | (static_cast<uint64_t>(chunk[1]) << 16) |
+                              (static_cast<uint64_t>(chunk[2]) << 8) | static_cast<uint64_t>(chunk[3]);
+      if (std::memcmp(chunk + 4, "acTL", 4) == 0) {
+        animated = true;
+        break;
+      }
+      if (std::memcmp(chunk + 4, "IDAT", 4) == 0 || std::memcmp(chunk + 4, "IEND", 4) == 0) {
+        break;
+      }
+      offset += 12 + length;
+      if (std::fseek(file, static_cast<long>(offset), SEEK_SET) != 0) {
+        break;
+      }
+    }
+  }
+  std::fclose(file);
+  return animated;
+}
+
 DecodeStatus PngHeader(const std::string& path, PngImage& png) {
   if (png_image_begin_read_from_file(&png.image, path.c_str()) == 0) {
     return DecodeStatus::decode_failed;
@@ -277,6 +311,9 @@ DecodeStatus PngHeader(const std::string& path, PngImage& png) {
 }
 
 DecodeStatus DecodePng(const std::string& path, int64_t max_bytes, DecodedPage& out) {
+  if (PngIsAnimated(path)) {
+    return DecodeStatus::unsupported;
+  }
   PngImage png;
   const DecodeStatus header = PngHeader(path, png);
   if (header != DecodeStatus::ok) {
@@ -382,6 +419,7 @@ DecodeStatus probe_page(const std::string& path, int32_t& width, int32_t& height
     if (status == DecodeStatus::ok) {
       width = static_cast<int32_t>(png.image.width);
       height = static_cast<int32_t>(png.image.height);
+      animated = PngIsAnimated(path);
     }
     return status;
   }

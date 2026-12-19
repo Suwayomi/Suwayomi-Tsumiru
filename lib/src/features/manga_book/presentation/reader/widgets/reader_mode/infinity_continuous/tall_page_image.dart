@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/avif/avif_codec.dart';
 import '../../../utils/native_page_decoder.dart';
+import '../../../utils/safe_one_frame_image_stream_completer.dart';
 import 'measure_size.dart';
 
 Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
@@ -254,41 +255,6 @@ class _TallPageSource {
   void dispose() {
     _disposed = true;
     _fallback = null;
-  }
-}
-
-class SafeOneFrameImageStreamCompleter extends ImageStreamCompleter {
-  SafeOneFrameImageStreamCompleter(
-    Future<ImageInfo> image, {
-    InformationCollector? informationCollector,
-  }) {
-    image.then<void>(
-      (info) {
-        if (_disposed) {
-          info.dispose();
-        } else {
-          setImage(info);
-        }
-      },
-      onError: (Object error, StackTrace stack) {
-        if (_disposed) return;
-        reportError(
-          context: ErrorDescription('resolving a single-frame image stream'),
-          exception: error,
-          stack: stack,
-          informationCollector: informationCollector,
-          silent: true,
-        );
-      },
-    );
-  }
-
-  bool _disposed = false;
-
-  @override
-  void onDisposed() {
-    _disposed = true;
-    super.onDisposed();
   }
 }
 
