@@ -130,12 +130,7 @@ Future<void> showLibraryMangaCoverMenu({
       ),
       const PopupMenuDivider(),
       PopupMenuItem<void>(
-        onTap: () => removeLibraryMangaFromLibrary(
-          context,
-          ref,
-          manga: manga,
-          refresh: refresh,
-        ),
+        onTap: () => removeLibraryMangaFromLibrary(context, ref, manga: manga),
         child: ChapterMenuRow(
           icon: FluentIcons.delete_24_regular,
           label: context.l10n.removeFromLibrary,
@@ -167,10 +162,8 @@ Future<void> markLibraryMangasRead(
   final repo = ref.read(mangaBookRepositoryProvider);
   final offlineDb = ref.read(offlineReadDatabaseProvider);
   // Capture container.read before awaits so tracker pushes remain valid after widget disposal.
-  final containerRead = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final containerRead = container.read;
   var allOk = true;
   for (final id in ids) {
     List<int> cids;
@@ -202,8 +195,8 @@ Future<void> markLibraryMangasRead(
     }
   }
   // refresh() only re-buckets cached DTOs; unreadCount needs a refetch.
+  container.invalidate(libraryMangaListProvider);
   if (!context.mounted) return;
-  ref.invalidate(libraryMangaListProvider);
   refresh();
   // Offline failures are queued locally; otherwise a failed server write must surface.
   if (!allOk && !ref.read(offlineActiveProvider)) {
@@ -355,7 +348,6 @@ Future<void> removeLibraryMangaFromLibrary(
   BuildContext context,
   WidgetRef ref, {
   required MangaDto manga,
-  required VoidCallback refresh,
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -381,6 +373,5 @@ Future<void> removeLibraryMangaFromLibrary(
     () => removeMangaFromLibraryAndPurge(container, manga.id),
   );
   if (!context.mounted) return;
-  refresh();
   val.showToastOnError(ref.read(toastProvider));
 }
