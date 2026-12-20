@@ -96,6 +96,8 @@ add_library(tsumiru_avif SHARED
   "tsumiru_avif.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_core.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_decode_linux.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_sniff.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_webp.cc"
 )
 apply_standard_settings(tsumiru_avif)
 target_compile_features(tsumiru_avif PRIVATE cxx_std_17)

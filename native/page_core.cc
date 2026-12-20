@@ -8,6 +8,7 @@
 
 #include <sys/stat.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <list>
 #include <mutex>
@@ -15,6 +16,10 @@
 #include <utility>
 
 #include "page_decode.h"
+
+#ifdef _WIN32
+#include "page_sniff.h"
+#endif
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -31,8 +36,8 @@ constexpr size_t kCacheEntries = 2;
 
 struct CacheEntry {
   std::string path;
-  off_t size = 0;
-  time_t mtime = 0;
+  int64_t size = 0;
+  int64_t mtime = 0;
   tsumiru::DecodedPage page;
 };
 
@@ -68,10 +73,17 @@ int32_t WriteStatus(tsumiru::DecodeStatus status) {
 }
 
 tsumiru::DecodeStatus LoadPage(const char* path, const tsumiru::DecodedPage*& page) {
+#ifdef _WIN32
+  struct _stat64 st;
+  if (::_wstat64(tsumiru::Utf8ToWide(path).c_str(), &st) != 0) {
+    return tsumiru::DecodeStatus::io_error;
+  }
+#else
   struct stat st;
   if (stat(path, &st) != 0) {
     return tsumiru::DecodeStatus::io_error;
   }
+#endif
   for (auto it = g_cache.begin(); it != g_cache.end(); ++it) {
     if (it->path != path) {
       continue;
@@ -104,7 +116,11 @@ int32_t WriteRows(const tsumiru::DecodedPage& page, int32_t top, int32_t height,
   const size_t row_bytes = static_cast<size_t>(page.width) * 4;
   const size_t offset = static_cast<size_t>(top) * row_bytes;
   const size_t total = static_cast<size_t>(height) * row_bytes;
+#ifdef _WIN32
+  FILE* out = ::_wfopen(tsumiru::Utf8ToWide(out_path).c_str(), L"wb");
+#else
   FILE* out = std::fopen(out_path, "wb");
+#endif
   if (out == nullptr) {
     return TSUMIRU_PAGES_IO_ERROR;
   }
