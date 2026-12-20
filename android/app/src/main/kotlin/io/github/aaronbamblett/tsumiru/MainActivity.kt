@@ -242,8 +242,6 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     }
 
     private fun transcodeAvif(src: File, dst: File, maxPixels: Int): Boolean {
-        val length = src.length()
-        val modified = src.lastModified()
         val temp = try {
             File.createTempFile("transcode", ".tmp", dst.absoluteFile.parentFile)
         } catch (e: Throwable) {
@@ -279,9 +277,7 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
             val compressed = FileOutputStream(temp).use { out ->
                 opaque.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
-            // A cache refresh may have replaced the source while it was decoding
-            val unchanged = dst != src || (src.length() == length && src.lastModified() == modified)
-            compressed && unchanged && temp.length() > 0L && temp.renameTo(dst)
+            compressed && temp.length() > 0L && temp.renameTo(dst)
         } catch (e: Throwable) {
             false
         } finally {

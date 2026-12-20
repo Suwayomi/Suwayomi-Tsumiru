@@ -8,6 +8,7 @@ import 'dart:io' as io;
 
 import 'package:file/file.dart' hide FileSystem;
 import 'package:file/local.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -16,6 +17,7 @@ import '../../utils/avif/avif_file_io.dart';
 
 export '../../utils/avif/avif_header.dart' show isAvifHeader;
 
+final _inFlightFileTranscodes = <String, Future<void>>{};
 final _failedFileTranscodes = <String, io.FileStat>{};
 
 Future<void> _transcodeAvif(io.File file, int maxPixels) async {
@@ -62,6 +64,16 @@ Future<void> _transcodeAvifIfNeeded(io.File file, int maxPixels) {
     file.path,
     () => _transcodeAvif(file, maxPixels),
   );
+}
+
+@visibleForTesting
+Future<void> transcodeAvifInFlight(
+  String path,
+  Future<void> Function() transcode,
+) {
+  return _inFlightFileTranscodes[path] ??= transcode().whenComplete(() {
+    _inFlightFileTranscodes.remove(path);
+  });
 }
 
 Future<FileInfo> _transcodeAvifInfo(FileInfo info, int maxPixels) async {

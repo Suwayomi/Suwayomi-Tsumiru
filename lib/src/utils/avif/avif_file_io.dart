@@ -18,7 +18,6 @@ import 'avif_header.dart';
 const avifPageMaxPixels = 64000000;
 const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const _transcoderChannel = MethodChannel('tsumiru/image_transcoder');
-final _inFlightFileTranscodes = <String, Future<void>>{};
 
 Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
   try {
@@ -33,15 +32,6 @@ Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
   }
 }
 
-Future<void> transcodeAvifInFlight(
-  String path,
-  Future<void> Function() transcode,
-) {
-  return _inFlightFileTranscodes[path] ??= transcode().whenComplete(() {
-    _inFlightFileTranscodes.remove(path);
-  });
-}
-
 Future<File> androidDecodableFile(File file) async {
   if (!Platform.isAndroid || !await isAvifFile(file)) return file;
   try {
@@ -54,11 +44,9 @@ Future<File> androidDecodableFile(File file) async {
         )
         .toString();
     final jpeg = File(p.join((await launchScratchDir()).path, '$name.jpg'));
-    await transcodeAvifInFlight(jpeg.path, () async {
-      if (!await jpeg.exists()) {
-        await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels);
-      }
-    });
+    if (!await jpeg.exists()) {
+      await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels);
+    }
     return await jpeg.exists() ? jpeg : file;
   } catch (_) {
     return file;
