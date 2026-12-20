@@ -18,6 +18,8 @@ import 'avif_header.dart';
 const avifPageMaxPixels = 64000000;
 const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const _transcoderChannel = MethodChannel('tsumiru/image_transcoder');
+final _inFlightFileTranscodes = <String, Future<void>>{};
+Future<Directory>? _avifDecodeDir;
 
 Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
   try {
@@ -32,6 +34,23 @@ Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
   }
 }
 
+Future<void> transcodeAvifInFlight(
+  String path,
+  Future<void> Function() transcode,
+) {
+  return _inFlightFileTranscodes[path] ??= transcode().whenComplete(() {
+    _inFlightFileTranscodes.remove(path);
+  });
+}
+
+Future<Directory> _avifDecodeDirectory() => _avifDecodeDir ??= () async {
+  final dir = Directory(
+    p.join((await getTemporaryDirectory()).path, 'tsumiru_avif'),
+  );
+  if (await dir.exists()) await dir.delete(recursive: true);
+  return dir.create(recursive: true);
+}();
+
 Future<File> androidDecodableFile(File file) async {
   if (!Platform.isAndroid || !await isAvifFile(file)) return file;
   try {
@@ -43,16 +62,14 @@ Future<File> androidDecodableFile(File file) async {
           ),
         )
         .toString();
-    final dir = Directory(
-      p.join((await getTemporaryDirectory()).path, 'tsumiru_avif'),
-    );
-    await dir.create(recursive: true);
+    final dir = await _avifDecodeDirectory();
     final jpeg = File(p.join(dir.path, '$name.jpg'));
-    if (await jpeg.exists() ||
-        await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels)) {
-      return jpeg;
-    }
-    return file;
+    await transcodeAvifInFlight(jpeg.path, () async {
+      if (!await jpeg.exists()) {
+        await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels);
+      }
+    });
+    return await jpeg.exists() ? jpeg : file;
   } catch (_) {
     return file;
   }

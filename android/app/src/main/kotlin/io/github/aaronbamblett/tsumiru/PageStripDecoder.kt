@@ -63,7 +63,7 @@ class PageStripDecoder(activity: Activity) {
                 Result.success(probeLocked(path))
             } catch (e: PageStripError) {
                 Result.failure(e)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Result.failure(PageStripError(STRIP_ERROR_DECODE_FAILED, e.message))
             }
             appActivity.runOnUiThread { callback(result) }
@@ -88,7 +88,7 @@ class PageStripDecoder(activity: Activity) {
                 Result.failure(PageStripError(STRIP_ERROR_TOO_LARGE, "Out of memory"))
             } catch (e: PageStripError) {
                 Result.failure(e)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Result.failure(PageStripError(STRIP_ERROR_DECODE_FAILED, e.message))
             }
             appActivity.runOnUiThread { callback(result) }
@@ -97,8 +97,13 @@ class PageStripDecoder(activity: Activity) {
 
     fun clearMemoryCache(callback: (Result<Unit>) -> Unit) {
         executor.execute {
-            clearLocked()
-            appActivity.runOnUiThread { callback(Result.success(Unit)) }
+            val result = try {
+                clearLocked()
+                Result.success(Unit)
+            } catch (e: Throwable) {
+                Result.failure(PageStripError(STRIP_ERROR_DECODE_FAILED, e.message))
+            }
+            appActivity.runOnUiThread { callback(result) }
         }
     }
 
@@ -176,8 +181,8 @@ class PageStripDecoder(activity: Activity) {
         val decoder = openDecoder(path)
         val pageBytes = decoder.width.toLong() * decoder.height * 4
         if (pageBytes > ceilingBytes()) return RegionPage(decoder)
-        while (pages.isNotEmpty() && cachedBytes + pageBytes > ceilingBytes()) evictEldestLocked()
         val full = try {
+            while (pages.isNotEmpty() && cachedBytes + pageBytes > ceilingBytes()) evictEldestLocked()
             FullPage(toArgb(decoder.decodeToBitmap()))
         } catch (e: OutOfMemoryError) {
             clearLocked()
@@ -185,7 +190,7 @@ class PageStripDecoder(activity: Activity) {
         } catch (e: ImageDecoder.OutOfMemoryException) {
             clearLocked()
             null
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             decoder.close()
             throw e
         }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.os.Build
 import android.view.WindowManager
@@ -21,6 +22,8 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownActivity;
+
+private const val JPEG_MAX_SIDE = 65_500
 
 class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     private val backgroundExecutor = Executors.newFixedThreadPool(3)
@@ -220,7 +223,12 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                 }
             }
             "clearMemoryCache" -> {
-                decoder.clearMemoryCache { result.success(null) }
+                decoder.clearMemoryCache { cleared ->
+                    cleared.fold(
+                        { result.success(null) },
+                        { result.error(STRIP_ERROR_DECODE_FAILED, it.message, null) },
+                    )
+                }
             }
             "isLowRam" -> result.success(decoder.isLowRam())
             else -> result.notImplemented()
@@ -252,25 +260,33 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
             val bitmap = src.inputStream().use { input ->
                 ImageDecoder.open(input).use { decoder ->
                     val pixels = decoder.width.toLong() * decoder.height
+                    val longestSide = maxOf(decoder.width, decoder.height)
                     var sampleSize = 1
-                    while (pixels > maxPixels.toLong() * sampleSize * sampleSize) sampleSize *= 2
+                    while (pixels > maxPixels.toLong() * sampleSize * sampleSize ||
+                        longestSide > JPEG_MAX_SIDE * sampleSize
+                    ) {
+                        sampleSize *= 2
+                    }
                     decoder.decodeToBitmap(Rect(0, 0, decoder.width, decoder.height), sampleSize)
                 }
             }
             decoded = bitmap
 
             // JPEG has no alpha, so transparent pixels would turn black
-            val opaque = if (bitmap.hasAlpha()) {
-                flattenOnWhite(bitmap).also { flattened = it }
-            } else {
+            val opaque = if (!bitmap.hasAlpha()) {
                 bitmap
+            } else if (bitmap.isMutable) {
+                Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+                bitmap
+            } else {
+                flattenOnWhite(bitmap).also { flattened = it }
             }
-            FileOutputStream(temp).use { out ->
+            val compressed = FileOutputStream(temp).use { out ->
                 opaque.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
             // A cache refresh may have replaced the source while it was decoding
             val unchanged = dst != src || (src.length() == length && src.lastModified() == modified)
-            unchanged && temp.length() > 0L && temp.renameTo(dst)
+            compressed && unchanged && temp.length() > 0L && temp.renameTo(dst)
         } catch (e: Throwable) {
             false
         } finally {
