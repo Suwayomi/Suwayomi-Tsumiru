@@ -26,6 +26,7 @@ import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
 import '../controller/library_grouping.dart';
 import '../controller/library_manga_list.dart';
+import 'library_manga_cover_menu.dart';
 import 'library_manga_grid_view.dart';
 
 typedef LibrarySection = ({int id, String name});
@@ -240,6 +241,17 @@ class _Section extends ConsumerWidget {
             mangaId: manga.id,
             categoryId: byCategory ? section.id : null,
           ).push(context),
+          onSecondaryTapAt: (manga, point) => showLibraryMangaCoverMenu(
+            context: context,
+            ref: ref,
+            point: point,
+            manga: manga,
+            onOpen: () => MangaRoute(
+              mangaId: manga.id,
+              categoryId: byCategory ? section.id : null,
+            ).push(context),
+            refresh: () => ref.invalidate(libraryMangaListProvider),
+          ),
           linkLocationFor: (manga) => MangaRoute(
             mangaId: manga.id,
             categoryId: byCategory ? section.id : null,
@@ -438,6 +450,17 @@ class _EinkLibrarySectionsView extends HookConsumerWidget {
                     mangaId: manga.id,
                     categoryId: byCategory ? run.id : null,
                   ).push(context),
+                  onSecondaryTapAt: (manga, point) => showLibraryMangaCoverMenu(
+                    context: context,
+                    ref: ref,
+                    point: point,
+                    manga: manga,
+                    onOpen: () => MangaRoute(
+                      mangaId: manga.id,
+                      categoryId: byCategory ? run.id : null,
+                    ).push(context),
+                    refresh: () => ref.invalidate(libraryMangaListProvider),
+                  ),
                   linkLocationFor: (manga) => MangaRoute(
                     mangaId: manga.id,
                     categoryId: byCategory ? run.id : null,

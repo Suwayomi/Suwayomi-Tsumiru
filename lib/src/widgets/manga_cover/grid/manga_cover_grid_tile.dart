@@ -55,6 +55,7 @@ class MangaCoverGridTile extends StatefulWidget {
     this.manga,
     this.onPressed,
     this.onLongPress,
+    this.onSecondaryTapAt,
     this.onContinueReading,
     this.showTitle = true,
     this.titleBelow = false,
@@ -81,6 +82,7 @@ class MangaCoverGridTile extends StatefulWidget {
   final MangaDto? manga;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
+  final ValueChanged<Offset>? onSecondaryTapAt;
 
   final String? coverUrlOverride;
   final String? coverVersionOverride;
@@ -197,6 +199,9 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           // Manga-less cards always set onPressed, so there is no default tap.
         },
         onLongPress: widget.onLongPress,
+        onSecondaryTapDown: widget.onSecondaryTapAt == null
+            ? null
+            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
         child: freeform
             // Avoid vertical stretch; bottom-align variable covers within each aligned-grid row.
             ? Column(
