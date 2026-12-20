@@ -51,8 +51,7 @@ Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
   }
 }
 
-/// Memory cap on one strip, in source pixels, applied only when cutToScreens
-/// is true.
+/// Memory cap on one strip, in source pixels.
 ///
 /// "Two screens" is measured on screen, not in source pixels: for a typical
 /// page (source about as wide as the screen in device pixels) two screens are
@@ -60,7 +59,7 @@ Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
 /// much wider than the screen, e.g. a 4000 px wide page drawn 400 dp wide,
 /// where two screens would be 16000 rows (~256 MB RGBA per strip). Strips are
 /// never downscaled, so the cap is what keeps such pages within the memory
-/// budget the setting promises.
+/// budget.
 const tallPageMaxStripHeight = 8192;
 
 /// Floor for two-screen strips, so a tiny viewport cannot produce slivers.
@@ -86,26 +85,16 @@ double tallPageDisplayWidth({
 
 /// Strip height in source pixels for a page, or null when it is shown whole.
 ///
-/// [textureLimit] is the GPU texture limit, or null when the GPU takes any
-/// height. [cutToScreens] also cuts pages taller than two screens.
-///
-/// * Without cutToScreens: only correctness matters. A page over the texture
-///   limit is cut so every strip fits in one texture, using strips as tall as
-///   the limit allows (no memory cap). Without a limit, or under it, the page is
-///   shown whole.
-/// * With cutToScreens: memory matters too. A page drawn taller than two
-///   viewports is cut so no strip covers more than two screens, still within
-///   the texture limit and within [tallPageMaxStripHeight].
-///
-/// In both cases strips keep the source resolution, and the page is split into
-/// the fewest strips that fit, all of the same height, so the last one is never
-/// a thin leftover.
+/// A page drawn taller than two viewports is cut so no strip covers more than
+/// two screens, within [textureLimit] (null when the GPU takes any height) and
+/// within [tallPageMaxStripHeight]. Strips keep the source resolution, and the
+/// page is split into the fewest strips that fit, all of the same height, so
+/// the last one is never a thin leftover.
 int? tallPageStripHeight({
   required ui.Size source,
   required double displayWidth,
   required double viewportHeight,
   required int? textureLimit,
-  required bool cutToScreens,
 }) {
   if (source.width <= 0 ||
       source.height <= 0 ||
@@ -113,17 +102,11 @@ int? tallPageStripHeight({
       viewportHeight <= 0) {
     return null;
   }
-  int maxStripHeight;
-  if (cutToScreens) {
-    maxStripHeight = (2 * viewportHeight * source.width / displayWidth)
-        .floor()
-        .clamp(_minStripHeight, tallPageMaxStripHeight);
-    if (textureLimit != null) {
-      maxStripHeight = math.min(maxStripHeight, textureLimit);
-    }
-  } else {
-    if (textureLimit == null) return null;
-    maxStripHeight = textureLimit;
+  var maxStripHeight = (2 * viewportHeight * source.width / displayWidth)
+      .floor()
+      .clamp(_minStripHeight, tallPageMaxStripHeight);
+  if (textureLimit != null) {
+    maxStripHeight = math.min(maxStripHeight, textureLimit);
   }
   if (source.height <= maxStripHeight) return null;
   final stripCount = (source.height / maxStripHeight).ceil();
@@ -295,7 +278,6 @@ class TallPageImage extends HookWidget {
     required this.cacheKey,
     required this.filePath,
     required this.limit,
-    required this.cutToScreens,
     required this.cropBorders,
     required this.crossAxisExtent,
     required this.horizontal,
@@ -310,9 +292,6 @@ class TallPageImage extends HookWidget {
 
   /// GPU texture limit, or null when the device has none worth cutting for.
   final int? limit;
-
-  /// Also cut pages taller than two screens.
-  final bool cutToScreens;
 
   final bool cropBorders;
   final double crossAxisExtent;
@@ -349,7 +328,6 @@ class TallPageImage extends HookWidget {
             displayWidth: width,
             viewportHeight: MediaQuery.sizeOf(context).height,
             textureLimit: limit,
-            cutToScreens: cutToScreens,
           );
     final cut =
         intrinsic != null &&

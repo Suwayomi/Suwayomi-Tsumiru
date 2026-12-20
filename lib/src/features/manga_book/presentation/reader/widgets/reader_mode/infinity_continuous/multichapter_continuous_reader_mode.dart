@@ -577,7 +577,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       notifier.state = false;
       return () => notifier.state = false;
     }, const []);
-    // Native cuts tall pages; a null texture limit means any height.
+    // A null texture limit means the GPU takes any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
     final cutTallPages = !kIsWeb && textureLimitState.hasValue;
@@ -1570,7 +1570,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           cacheKey: serverImageRequest(ref, loc.imageUrl).cacheKey,
           filePath: () => serverPageFilePath(ref, loc.imageUrl),
           limit: textureLimit,
-          cutToScreens: true,
           cropBorders: cropBorders,
           crossAxisExtent: crossAxisExtent,
           horizontal: isHorizontal,
