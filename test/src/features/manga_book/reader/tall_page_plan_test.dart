@@ -24,17 +24,14 @@ int? _strip(
 void main() {
   group('tallPageStripHeight', () {
     test('keeps pages up to two screens whole', () {
-      // 1000px wide drawn at 400dp: two 800dp screens = 4000 source px.
       expect(_strip(const Size(1000, 4000)), isNull);
     });
 
     test('cuts longer pages into strips of at most two screens', () {
-      // Eight strips are needed; 30000 / 8 = 3750 rather than 7 × 4000 + 2000.
       expect(_strip(const Size(1000, 30000)), 3750);
     });
 
     test('never leaves a strip shorter than one screen', () {
-      // One 800dp screen is 2000 source px, two screens are 4000.
       for (var height = 4001; height <= 60000; height += 499) {
         final strip = _strip(Size(1000, height.toDouble()))!;
         final count = (height / strip).ceil();
@@ -43,7 +40,6 @@ void main() {
         expect(strip, greaterThanOrEqualTo(2000), reason: '$height');
         expect(last, greaterThanOrEqualTo(2000), reason: '$height');
       }
-      // Just over two screens: two strips of about one screen, not 4000 + 1.
       expect(_strip(const Size(1000, 4001)), 2001);
     });
 
@@ -57,7 +53,6 @@ void main() {
     });
 
     test('keeps wide sources at full resolution, capped per strip', () {
-      // Capped at tallPageMaxStripHeight: 8 strips, 60000 / 8 = 7500.
       expect(_strip(const Size(4000, 60000)), 7500);
     });
 
@@ -75,19 +70,20 @@ void main() {
           isAnimated: true,
           cropBorders: false,
           lowRam: false,
+          textureLimit: null,
         ),
         isFalse,
       );
     });
 
     test('keeps small Auto-crop pages whole except on low-RAM Android', () {
-      // 800x16000 RGBA is ~51 MB, under the 64 MiB budget.
       expect(
         tallPageShouldCut(
           size: const Size(800, 16000),
           isAnimated: false,
           cropBorders: true,
           lowRam: false,
+          textureLimit: null,
         ),
         isFalse,
       );
@@ -97,6 +93,7 @@ void main() {
           isAnimated: false,
           cropBorders: true,
           lowRam: true,
+          textureLimit: null,
         ),
         isTrue,
       );
@@ -106,6 +103,7 @@ void main() {
           isAnimated: false,
           cropBorders: true,
           lowRam: false,
+          textureLimit: null,
         ),
         isTrue,
       );

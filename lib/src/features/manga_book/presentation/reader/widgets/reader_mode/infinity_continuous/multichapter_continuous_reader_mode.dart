@@ -577,7 +577,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       notifier.state = false;
       return () => notifier.state = false;
     }, const []);
-    // A null texture limit means the GPU takes any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
     final cutTallPages = !kIsWeb && textureLimitState.hasValue;

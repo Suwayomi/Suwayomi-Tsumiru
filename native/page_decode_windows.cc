@@ -180,16 +180,14 @@ DecodeStatus decode_page(const std::string& path, int64_t max_bytes, DecodedPage
   if (status != DecodeStatus::ok) {
     return status;
   }
-  if (count != 1u) {
-    return count == 0u ? DecodeStatus::decode_failed : DecodeStatus::unsupported;
-  }
+  if (count != 1u) return DecodeStatus::unsupported;
   int32_t width = 0;
   int32_t height = 0;
   status = FrameSize(frame.Get(), width, height);
   if (status != DecodeStatus::ok) {
     return status;
   }
-  if (static_cast<int64_t>(width) * height * 4 > max_bytes) {
+  if (static_cast<int64_t>(width) * height > max_bytes / 4) {
     return DecodeStatus::too_large;
   }
   ComPtr<IWICFormatConverter> converter;

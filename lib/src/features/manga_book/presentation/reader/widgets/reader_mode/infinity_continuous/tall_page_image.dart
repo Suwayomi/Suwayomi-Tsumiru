@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../crop/crop_isolate.dart';
 import '../../../utils/native_page_decoder.dart';
 import '../../../utils/safe_one_frame_image_stream_completer.dart';
 import 'measure_size.dart';
@@ -51,21 +52,11 @@ Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
   }
 }
 
-/// Memory cap on one strip, in source pixels.
-///
-/// "Two screens" is measured on screen, not in source pixels: for a typical
-/// page (source about as wide as the screen in device pixels) two screens are
-/// 4000-6000 source rows and this cap never applies. It only bites on sources
-/// much wider than the screen, e.g. a 4000 px wide page drawn 400 dp wide,
-/// where two screens would be 16000 rows (~256 MB RGBA per strip). Strips are
-/// never downscaled, so the cap is what keeps such pages within the memory
-/// budget.
+// Strips are never downscaled, so this cap keeps very wide sources within memory.
 const tallPageMaxStripHeight = 8192;
 
-/// Floor for two-screen strips, so a tiny viewport cannot produce slivers.
 const _minStripHeight = 512;
 
-/// Width the page is drawn at, in logical pixels.
 double tallPageDisplayWidth({
   required ui.Size source,
   required double crossAxisExtent,
@@ -83,13 +74,7 @@ double tallPageDisplayWidth({
       : crossAxisExtent;
 }
 
-/// Strip height in source pixels for a page, or null when it is shown whole.
-///
-/// A page drawn taller than two viewports is cut so no strip covers more than
-/// two screens, within [textureLimit] (null when the GPU takes any height) and
-/// within [tallPageMaxStripHeight]. Strips keep the source resolution, and the
-/// page is split into the fewest strips that fit, all of the same height, so
-/// the last one is never a thin leftover.
+// Equal-height strips avoid a thin last strip.
 int? tallPageStripHeight({
   required ui.Size source,
   required double displayWidth,
@@ -115,17 +100,18 @@ int? tallPageStripHeight({
 
 const _autoCropWholePageBudget = 64 * 1024 * 1024;
 
-/// Animated pages stay whole; small Auto-crop pages do too unless low on RAM.
 bool tallPageShouldCut({
   required ui.Size size,
   required bool isAnimated,
   required bool cropBorders,
   required bool lowRam,
+  required int? textureLimit,
 }) {
   if (isAnimated) return false;
   if (cropBorders &&
       !lowRam &&
-      size.width * size.height * 4 <= _autoCropWholePageBudget) {
+      size.width * size.height * 4 <= _autoCropWholePageBudget &&
+      (textureLimit == null || size.height <= textureLimit)) {
     return false;
   }
   return true;
@@ -139,29 +125,22 @@ class _StripPixels {
   final int height;
 }
 
-/// Desktop/iOS (and Android decoder failure) path: one full decode cut into
-/// strips at the source resolution.
+// Used when the native decoder does not handle the format.
 List<_StripPixels> _cutStrips((String, int) request) {
   final (path, stripHeight) = request;
   final bytes = File(path).readAsBytesSync();
   final decoded = img.decodeImage(normalizeAvifBytesSync(bytes));
   if (decoded == null) throw StateError('Cannot decode page');
-  return [
-    for (var y = 0; y < decoded.height; y += stripHeight)
-      _StripPixels(
-        img
-            .copyCrop(
-              decoded,
-              x: 0,
-              y: y,
-              width: decoded.width,
-              height: math.min(stripHeight, decoded.height - y),
-            )
-            .getBytes(order: img.ChannelOrder.rgba),
-        decoded.width,
-        math.min(stripHeight, decoded.height - y),
-      ),
-  ];
+  final strips = <_StripPixels>[];
+  for (var y = 0; y < decoded.height; y += stripHeight) {
+    final height = math.min(stripHeight, decoded.height - y);
+    final rgba = img
+        .copyCrop(decoded, x: 0, y: y, width: decoded.width, height: height)
+        .getBytes(order: img.ChannelOrder.rgba);
+    premultiplyRgba(rgba);
+    strips.add(_StripPixels(rgba, decoded.width, height));
+  }
+  return strips;
 }
 
 class _TallPageSource {
@@ -181,7 +160,6 @@ class _TallPageSource {
   final int? textureLimit;
   final VoidCallback onPermanentFailure;
   Future<List<_StripPixels>>? _fallback;
-  bool _nativeFailedPermanently = false;
   bool _disposed = false;
 
   int get count => (size.height / stripHeight).ceil();
@@ -190,8 +168,8 @@ class _TallPageSource {
 
   Future<ui.Image> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
-    if (NativePageDecoder.isSupported && !_nativeFailedPermanently) {
-      try {
+    try {
+      if (NativePageDecoder.isSupported) {
         final image = await NativePageDecoder.decodeStrip(
           path: path,
           top: index * stripHeight,
@@ -200,19 +178,16 @@ class _TallPageSource {
           textureLimit: textureLimit,
         );
         if (image != null) return image;
-      } on NativeStripException catch (e) {
-        if (!e.permanent) rethrow;
-        _nativeFailedPermanently = true;
-        onPermanentFailure();
-        throw StateError('Native strip decode failed');
       }
+      final strips = await (_fallback ??= compute(_cutStrips, (
+        path,
+        stripHeight,
+      )));
+      return await _uploadStrip(strips[index]);
+    } catch (_) {
+      if (!_disposed) onPermanentFailure();
+      rethrow;
     }
-    if (_disposed) throw StateError('Page has been released');
-    final strips = await (_fallback ??= compute(_cutStrips, (
-      path,
-      stripHeight,
-    )));
-    return _uploadStrip(strips[index]);
   }
 
   Future<ui.Image> _uploadStrip(_StripPixels strip) async {
@@ -290,7 +265,6 @@ class TallPageImage extends HookWidget {
   final String cacheKey;
   final Future<String> Function() filePath;
 
-  /// GPU texture limit, or null when the device has none worth cutting for.
   final int? limit;
 
   final bool cropBorders;
@@ -337,6 +311,7 @@ class TallPageImage extends HookWidget {
           isAnimated: intrinsic.isAnimated,
           cropBorders: cropBorders,
           lowRam: data?.lowRam ?? false,
+          textureLimit: limit,
         );
     final failed = useState(false);
     final source = useMemoized(() {
@@ -411,6 +386,14 @@ class _LazyStripState extends State<_LazyStrip> {
   bool _scheduled = false;
 
   @override
+  void didUpdateWidget(covariant _LazyStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image && _nearViewport) {
+      unawaited(oldWidget.image.evict());
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final position = Scrollable.maybeOf(context)?.position;
@@ -446,8 +429,7 @@ class _LazyStripState extends State<_LazyStrip> {
           start + extent >= position.pixels - margin &&
           start <= position.pixels + position.viewportDimension + margin;
       if (near == _nearViewport) return;
-      // Drop a strip from the image cache once it leaves the window so only
-      // the strips around the viewport stay decoded.
+      // Only strips near the viewport stay decoded.
       if (!near) unawaited(widget.image.evict());
       setState(() => _nearViewport = near);
     });

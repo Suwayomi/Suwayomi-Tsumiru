@@ -121,12 +121,7 @@ CroppedImageData? _cropEntry(_CropRequest req) {
   );
 }
 
-CroppedImageData _writePremultiplied(
-  String path,
-  Uint8List rgba,
-  int width,
-  int height,
-) {
+void premultiplyRgba(Uint8List rgba) {
   for (var i = 0; i < rgba.length; i += 4) {
     final a = rgba[i + 3];
     if (a == 255) continue;
@@ -134,6 +129,15 @@ CroppedImageData _writePremultiplied(
     rgba[i + 1] = (rgba[i + 1] * a + 127) ~/ 255;
     rgba[i + 2] = (rgba[i + 2] * a + 127) ~/ 255;
   }
+}
+
+CroppedImageData _writePremultiplied(
+  String path,
+  Uint8List rgba,
+  int width,
+  int height,
+) {
+  premultiplyRgba(rgba);
   File(path).writeAsBytesSync(rgba);
   return CroppedImageData(width: width, height: height);
 }

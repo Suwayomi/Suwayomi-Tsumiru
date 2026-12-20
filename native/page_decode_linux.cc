@@ -61,7 +61,7 @@ DecodeStatus DecodeJpeg(const std::vector<uint8_t>& bytes, int64_t max_bytes, De
   if (header != DecodeStatus::ok) {
     return header;
   }
-  if (static_cast<int64_t>(width) * height * 4 > max_bytes) {
+  if (static_cast<int64_t>(width) * height > max_bytes / 4) {
     return DecodeStatus::too_large;
   }
   out.width = width;
@@ -100,7 +100,7 @@ DecodeStatus DecodePng(const std::string& path, int64_t max_bytes, DecodedPage& 
   }
   const int32_t width = static_cast<int32_t>(png.image.width);
   const int32_t height = static_cast<int32_t>(png.image.height);
-  if (static_cast<int64_t>(width) * height * 4 > max_bytes) {
+  if (static_cast<int64_t>(width) * height > max_bytes / 4) {
     return DecodeStatus::too_large;
   }
   png.image.format = PNG_FORMAT_RGBA;
@@ -157,7 +157,7 @@ DecodeStatus DecodeAvif(const std::vector<uint8_t>& bytes, int64_t max_bytes, De
   if (header != DecodeStatus::ok) {
     return header;
   }
-  if (static_cast<int64_t>(width) * height * 4 > max_bytes) {
+  if (static_cast<int64_t>(width) * height > max_bytes / 4) {
     return DecodeStatus::too_large;
   }
   if (avifDecoderNextImage(handle.decoder.get()) != AVIF_RESULT_OK) {

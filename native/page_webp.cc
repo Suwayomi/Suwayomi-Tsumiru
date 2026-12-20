@@ -36,7 +36,7 @@ DecodeStatus DecodeWebp(const std::vector<uint8_t>& bytes, int64_t max_bytes, De
   if (animated) {
     return DecodeStatus::unsupported;
   }
-  if (static_cast<int64_t>(width) * height * 4 > max_bytes) {
+  if (static_cast<int64_t>(width) * height > max_bytes / 4) {
     return DecodeStatus::too_large;
   }
   out.width = width;
