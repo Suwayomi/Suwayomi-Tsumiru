@@ -13,6 +13,8 @@ import 'package:queue/queue.dart';
 import 'avif_header.dart';
 import 'avif_native_io.dart';
 
+export 'avif_file_io.dart' show androidDecodableFile;
+
 bool get avifNormalizationSupported => Platform.isLinux;
 
 Future<Uint8List> normalizeAvifBytes(Uint8List bytes) async {

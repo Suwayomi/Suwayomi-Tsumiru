@@ -12,7 +12,6 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../../../../../utils/avif/avif_codec.dart';
-import '../../../../../utils/avif/avif_file_io.dart';
 import '../../../../../utils/texture_limit.dart';
 import '../../../../../widgets/cover_cache/server_page_cache_manager.dart';
 import '../utils/native_page_decoder.dart';

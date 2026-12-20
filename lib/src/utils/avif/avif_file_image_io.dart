@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'avif_codec.dart';
-import 'avif_file_io.dart';
+import 'avif_file_io.dart' show isAvifFile;
 
 @immutable
 class AvifAwareFileImage extends ImageProvider<AvifAwareFileImage> {
