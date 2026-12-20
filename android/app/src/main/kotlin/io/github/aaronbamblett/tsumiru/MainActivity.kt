@@ -248,7 +248,6 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
             return false
         }
         var decoded: Bitmap? = null
-        var flattened: Bitmap? = null
         return try {
             val bitmap = src.inputStream().use { input ->
                 ImageDecoder.open(input).use { decoder ->
@@ -266,32 +265,16 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
             decoded = bitmap
 
             // JPEG has no alpha, so transparent pixels would turn black
-            val opaque = if (!bitmap.hasAlpha()) {
-                bitmap
-            } else if (bitmap.isMutable) {
-                Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
-                bitmap
-            } else {
-                flattenOnWhite(bitmap).also { flattened = it }
-            }
+            Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
             val compressed = FileOutputStream(temp).use { out ->
-                opaque.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
             compressed && temp.length() > 0L && temp.renameTo(dst)
         } catch (e: Throwable) {
             false
         } finally {
             decoded?.recycle()
-            flattened?.recycle()
             temp.delete()
         }
-    }
-
-    private fun flattenOnWhite(bitmap: Bitmap): Bitmap {
-        val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(flat)
-        canvas.drawColor(Color.WHITE)
-        canvas.drawBitmap(bitmap, 0f, 0f, null)
-        return flat
     }
 }
