@@ -10,8 +10,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../../features/manga_book/presentation/reader/utils/native_page_decoder_io.dart';
 import 'avif_codec.dart';
 import 'avif_header.dart';
 
@@ -19,7 +19,6 @@ const avifPageMaxPixels = 64000000;
 const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const _transcoderChannel = MethodChannel('tsumiru/image_transcoder');
 final _inFlightFileTranscodes = <String, Future<void>>{};
-Future<void>? _avifDecodeCleanup;
 
 Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
   try {
@@ -43,17 +42,6 @@ Future<void> transcodeAvifInFlight(
   });
 }
 
-Future<Directory> _avifDecodeDirectory() async {
-  final dir = Directory(
-    p.join((await getTemporaryDirectory()).path, 'tsumiru_avif'),
-  );
-  await (_avifDecodeCleanup ??= dir.delete(recursive: true).then(
-    (_) {},
-    onError: (_) {},
-  ));
-  return dir.create(recursive: true);
-}
-
 Future<File> androidDecodableFile(File file) async {
   if (!Platform.isAndroid || !await isAvifFile(file)) return file;
   try {
@@ -65,8 +53,7 @@ Future<File> androidDecodableFile(File file) async {
           ),
         )
         .toString();
-    final dir = await _avifDecodeDirectory();
-    final jpeg = File(p.join(dir.path, '$name.jpg'));
+    final jpeg = File(p.join((await launchScratchDir()).path, '$name.jpg'));
     await transcodeAvifInFlight(jpeg.path, () async {
       if (!await jpeg.exists()) {
         await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels);
