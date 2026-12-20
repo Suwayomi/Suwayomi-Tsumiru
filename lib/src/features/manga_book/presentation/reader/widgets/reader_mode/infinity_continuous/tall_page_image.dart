@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/avif/avif_codec.dart';
 import '../../../utils/native_page_decoder.dart';
+import '../../../utils/safe_one_frame_image_stream_completer.dart';
 import 'measure_size.dart';
 
 Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
@@ -272,7 +273,7 @@ class _StripImageProvider extends ImageProvider<_StripImageProvider> {
   ImageStreamCompleter loadImage(
     _StripImageProvider key,
     ImageDecoderCallback decode,
-  ) => OneFrameImageStreamCompleter(key._load());
+  ) => SafeOneFrameImageStreamCompleter(key._load());
 
   Future<ImageInfo> _load() async =>
       ImageInfo(image: await source.pixels(index));

@@ -583,7 +583,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // GPU takes any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
-    final cutToScreens = isAndroidRuntime
+    final cutToScreens = NativePageDecoder.isSupported
         ? true
         : ref.watch(splitTallImagesProvider).ifNull(splitTallImagesDefault);
     final splitTallImages =
@@ -772,6 +772,12 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         adjustIdleTimer.value?.cancel();
         unawaited(NativePageDecoder.clearMemoryCache());
       };
+    }, const []);
+
+    useEffect(() {
+      final observer = _MemoryPressureObserver();
+      WidgetsBinding.instance.addObserver(observer);
+      return () => WidgetsBinding.instance.removeObserver(observer);
     }, const []);
 
     final lastCanLoadAhead = useRef<bool?>(null);
@@ -1877,6 +1883,12 @@ void _markChapterRead(
     }),
   );
   // Do not invalidate chapter providers mid-read: remounting resets scroll; refresh on reader exit.
+}
+
+class _MemoryPressureObserver with WidgetsBindingObserver {
+  @override
+  void didHaveMemoryPressure() =>
+      unawaited(NativePageDecoder.clearMemoryCache());
 }
 
 class _PageLoc {

@@ -21,6 +21,7 @@ import 'package:workmanager/workmanager.dart';
 import 'src/constants/brand_icons.dart';
 import 'src/constants/db_keys.dart';
 import 'src/constants/enum.dart';
+import 'src/constants/image_codec_licenses.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
 import 'src/features/about/data/hosted_web_update.dart';
@@ -112,6 +113,9 @@ Future<void> _startApp() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   registerBrandIconsLicense();
   registerInterLicense();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+    registerImageCodecLicenses();
+  }
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();
