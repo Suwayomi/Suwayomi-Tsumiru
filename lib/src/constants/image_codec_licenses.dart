@@ -9,7 +9,9 @@ import 'package:flutter/foundation.dart';
 void registerImageCodecLicenses({bool webpOnly = false}) =>
     LicenseRegistry.addLicense(() async* {
       if (!webpOnly) {
-        yield LicenseEntryWithLineBreaks(const ['libjpeg-turbo'], r'''
+        yield LicenseEntryWithLineBreaks(
+          const ['libjpeg-turbo'],
+          r'''
 libjpeg-turbo Licenses
 ======================
 
@@ -418,9 +420,12 @@ TO DO
 =====
 
 Please send bug reports, offers of help, etc. to jpeg-info@jpegclub.org.
-''');
+''',
+        );
       }
-  yield LicenseEntryWithLineBreaks(const ['libwebp'], r'''
+      yield LicenseEntryWithLineBreaks(
+        const ['libwebp'],
+        r'''
 Copyright (c) 2010, Google Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -450,9 +455,12 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-''');
+''',
+      );
       if (!webpOnly) {
-        yield LicenseEntryWithLineBreaks(const ['libavif'], r'''
+        yield LicenseEntryWithLineBreaks(
+          const ['libavif'],
+          r'''
 Copyright 2019 Joe Drago. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -840,10 +848,13 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-''');
+''',
+        );
       }
       if (!webpOnly) {
-        yield LicenseEntryWithLineBreaks(const ['libpng'], r'''
+        yield LicenseEntryWithLineBreaks(
+          const ['libpng'],
+          r'''
 COPYRIGHT NOTICE, DISCLAIMER, and LICENSE
 =========================================
 
@@ -978,6 +989,7 @@ without fee, and encourage the use of this source code as a component
 to supporting the PNG file format in commercial products.  If you use
 this source code in a product, acknowledgment is not required but would
 be appreciated.
-''');
+''',
+        );
       }
-});
+    });

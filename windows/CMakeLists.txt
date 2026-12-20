@@ -68,6 +68,7 @@ include(ExternalProject)
 ExternalProject_Add(tsumiru_libwebp
   URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
   URL_HASH SHA256=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
     -DBUILD_SHARED_LIBS=OFF

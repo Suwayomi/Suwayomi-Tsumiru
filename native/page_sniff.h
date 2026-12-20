@@ -24,7 +24,6 @@ bool TiffOrientationIsUpright(const uint8_t* tiff, size_t size);
 bool JpegOrientationIsUpright(const std::vector<uint8_t>& bytes);
 bool PngIsAnimated(const std::string& path);
 
-// Shared libwebp entry points, defined in page_webp.cc.
 DecodeStatus WebpInfo(const std::vector<uint8_t>& bytes, int32_t& width, int32_t& height, bool& animated);
 DecodeStatus DecodeWebp(const std::vector<uint8_t>& bytes, int64_t max_bytes, DecodedPage& out);
 
