@@ -1248,7 +1248,6 @@
     "@centerMarginWidePages": {
         "description": "Center margin chip"
     },
-    "splitTallImages": "Scinder les images hautes",
     "dualPageSpreadInLandscape": "Double-pages au format paysage",
     "invertDoublePages": "Inverser les double-pages",
     "@invertDoublePages": {

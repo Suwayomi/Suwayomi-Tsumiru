@@ -51,8 +51,8 @@ Future<({ui.Size size, bool isAnimated})?> tallPageIntrinsicSize(
   }
 }
 
-/// Memory cap on one strip, in source pixels, applied only when Split tall
-/// images is on.
+/// Memory cap on one strip, in source pixels, applied only when cutToScreens
+/// is true.
 ///
 /// "Two screens" is measured on screen, not in source pixels: for a typical
 /// page (source about as wide as the screen in device pixels) two screens are
@@ -87,15 +87,15 @@ double tallPageDisplayWidth({
 /// Strip height in source pixels for a page, or null when it is shown whole.
 ///
 /// [textureLimit] is the GPU texture limit, or null when the GPU takes any
-/// height. [cutToScreens] is the Split tall images setting.
+/// height. [cutToScreens] also cuts pages taller than two screens.
 ///
-/// * Setting off: only correctness matters. A page over the texture limit is
-///   cut so every strip fits in one texture, using strips as tall as the limit
-///   allows (no memory cap). Without a limit, or under it, the page is shown
-///   whole.
-/// * Setting on: memory matters too. A page drawn taller than two viewports is
-///   cut so no strip covers more than two screens, still within the texture
-///   limit and within [tallPageMaxStripHeight].
+/// * Without cutToScreens: only correctness matters. A page over the texture
+///   limit is cut so every strip fits in one texture, using strips as tall as
+///   the limit allows (no memory cap). Without a limit, or under it, the page is
+///   shown whole.
+/// * With cutToScreens: memory matters too. A page drawn taller than two
+///   viewports is cut so no strip covers more than two screens, still within
+///   the texture limit and within [tallPageMaxStripHeight].
 ///
 /// In both cases strips keep the source resolution, and the page is split into
 /// the fewest strips that fit, all of the same height, so the last one is never
@@ -311,7 +311,7 @@ class TallPageImage extends HookWidget {
   /// GPU texture limit, or null when the device has none worth cutting for.
   final int? limit;
 
-  /// Split tall images setting: also cut pages taller than two screens.
+  /// Also cut pages taller than two screens.
   final bool cutToScreens;
 
   final bool cropBorders;

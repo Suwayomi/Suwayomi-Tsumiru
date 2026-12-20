@@ -24,7 +24,7 @@ int? _strip(
 );
 
 void main() {
-  group('tallPageStripHeight with Split tall images on', () {
+  group('tallPageStripHeight with cutToScreens', () {
     test('keeps pages up to two screens whole', () {
       // 1000px wide drawn at 400dp: two 800dp screens = 4000 source px.
       expect(_strip(const Size(1000, 4000)), isNull);
@@ -69,7 +69,7 @@ void main() {
     });
   });
 
-  group('tallPageStripHeight with Split tall images off', () {
+  group('tallPageStripHeight without cutToScreens', () {
     test('shows pages whole when the GPU has no texture limit', () {
       expect(_strip(const Size(1000, 60000), cutToScreens: false), isNull);
     });

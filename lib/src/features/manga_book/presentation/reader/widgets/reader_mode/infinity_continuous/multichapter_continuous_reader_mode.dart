@@ -36,7 +36,6 @@ import '../../../../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_feedback_toasts_tile/reader_feedback_toasts_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_speed_slider/reader_mouse_scroll_speed_slider.dart';
-import '../../../../../../settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_pinch_to_zoom/reader_pinch_to_zoom.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_zoom_toggles/reader_zoom_toggles.dart';
@@ -578,18 +577,10 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       notifier.state = false;
       return () => notifier.state = false;
     }, const []);
-    // Pages over the texture limit are always cut; the Split tall images
-    // setting also cuts pages taller than two screens. A null limit means the
-    // GPU takes any height.
+    // Native cuts tall pages; a null texture limit means any height.
     final textureLimitState = ref.watch(textureLimitProvider);
     final textureLimit = textureLimitState.value;
-    final cutToScreens = NativePageDecoder.isSupported
-        ? true
-        : ref.watch(splitTallImagesProvider).ifNull(splitTallImagesDefault);
-    final splitTallImages =
-        !kIsWeb &&
-        textureLimitState.hasValue &&
-        (cutToScreens || textureLimit != null);
+    final cutTallPages = !kIsWeb && textureLimitState.hasValue;
     final bool cropBorders = ref.watch(cropBordersWebtoonProvider).ifNull();
     final bool alwaysShowTransition = ref
         .watch(alwaysShowChapterTransitionProvider)
@@ -1573,13 +1564,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           return pagesAtNaturalSize ? Center(child: image) : image;
         },
       );
-      if (splitTallImages) {
+      if (cutTallPages) {
         page = TallPageImage(
           key: ValueKey(serverImageRequest(ref, loc.imageUrl).cacheKey),
           cacheKey: serverImageRequest(ref, loc.imageUrl).cacheKey,
           filePath: () => serverPageFilePath(ref, loc.imageUrl),
           limit: textureLimit,
-          cutToScreens: cutToScreens,
+          cutToScreens: true,
           cropBorders: cropBorders,
           crossAxisExtent: crossAxisExtent,
           horizontal: isHorizontal,

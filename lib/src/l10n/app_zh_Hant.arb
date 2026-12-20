@@ -3376,7 +3376,6 @@
     "@authCredentialsNotSaved": {
         "description": "Toast shown after signing in when the device refused to save the credentials; the sign-in works for this run only"
     },
-    "splitTallImages": "分割長圖片",
     "offsetDoublePages": "跨頁圖偏移",
     "@offsetDoublePages": {
         "description": "Paged reader toggle: shift double-page pairing by one"
