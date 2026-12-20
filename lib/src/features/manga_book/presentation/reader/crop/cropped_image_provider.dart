@@ -12,6 +12,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../../../../../utils/avif/avif_codec.dart';
+import '../../../../../utils/avif/avif_file_io.dart';
 import '../../../../../utils/texture_limit.dart';
 import '../../../../../widgets/cover_cache/server_page_cache_manager.dart';
 import '../utils/native_page_decoder.dart';
@@ -106,7 +107,8 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
 
   Future<Uint8List> _fetchBytes() async {
     if (localPath != null) {
-      return normalizeAvifBytes(await File(localPath!).readAsBytes());
+      final file = await androidDecodableFile(File(localPath!));
+      return normalizeAvifBytes(await file.readAsBytes());
     }
     final manager = cacheManager ?? createServerPageCacheManager();
     final file = await manager.getSingleFile(

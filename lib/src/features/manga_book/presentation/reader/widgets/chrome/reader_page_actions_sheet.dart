@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../../../utils/avif/avif_codec.dart';
+import '../../../../../../utils/avif/avif_file_io.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
@@ -99,8 +100,8 @@ Future<void> showReaderPageActionsSheet({
   }
 
   Future<File> resolveSpreadFile() async => _combineSpreadImages(
-    await resolvePageFile(firstPageIndex),
-    await resolvePageFile(extraPageIndex!),
+    await androidDecodableFile(await resolvePageFile(firstPageIndex)),
+    await androidDecodableFile(await resolvePageFile(extraPageIndex!)),
   );
 
   // Native image actions require Android/iOS; defaultTargetPlatform also permits platform-specific tests.
