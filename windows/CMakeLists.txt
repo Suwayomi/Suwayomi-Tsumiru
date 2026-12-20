@@ -86,11 +86,7 @@ if(NOT tsumiru_libwebp_POPULATED)
   enable_language(C)
   set(_tsumiru_save_build_shared_libs "${BUILD_SHARED_LIBS}")
   set(BUILD_SHARED_LIBS OFF)
-  # Keep the vendored libwebp install rules out of the app bundle.
-  set(_tsumiru_save_install_prefix "${CMAKE_INSTALL_PREFIX}")
-  set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_BINARY_DIR}/webp-deps-install")
-  add_subdirectory(${tsumiru_libwebp_SOURCE_DIR} ${tsumiru_libwebp_BINARY_DIR})
-  set(CMAKE_INSTALL_PREFIX "${_tsumiru_save_install_prefix}")
+  add_subdirectory(${tsumiru_libwebp_SOURCE_DIR} ${tsumiru_libwebp_BINARY_DIR} EXCLUDE_FROM_ALL)
   set(BUILD_SHARED_LIBS "${_tsumiru_save_build_shared_libs}")
 endif()
 
@@ -102,6 +98,7 @@ add_library(tsumiru_image SHARED
 )
 target_compile_features(tsumiru_image PRIVATE cxx_std_17)
 target_compile_options(tsumiru_image PRIVATE /EHsc /W4)
+target_compile_definitions(tsumiru_image PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_include_directories(tsumiru_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../native")
 target_link_libraries(tsumiru_image PRIVATE windowscodecs ole32 webp sharpyuv)
 
