@@ -129,7 +129,11 @@ int32_t WriteRows(const tsumiru::DecodedPage& page, int32_t top, int32_t height,
   if (written && closed) {
     return TSUMIRU_PAGES_OK;
   }
+#ifdef _WIN32
+  ::_wremove(tsumiru::Utf8ToWide(out_path).c_str());
+#else
   std::remove(out_path);
+#endif
   return TSUMIRU_PAGES_IO_ERROR;
 }
 

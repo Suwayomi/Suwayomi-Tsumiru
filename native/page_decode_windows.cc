@@ -6,8 +6,6 @@
 
 #include <windows.h>
 
-#include <sys/stat.h>
-
 #include <wincodec.h>
 
 #include <wrl/client.h>
@@ -40,11 +38,6 @@ class ComScope {
  private:
   HRESULT result_;
 };
-
-bool HaveFile(const std::string& path) {
-  struct _stat64 st;
-  return ::_wstat64(Utf8ToWide(path).c_str(), &st) == 0;
-}
 
 DecodeStatus OpenDecoder(IWICImagingFactory* factory, Format format, const std::string& path,
                          ComPtr<IWICBitmapDecoder>& decoder) {
@@ -83,6 +76,44 @@ DecodeStatus FrameSize(IWICBitmapFrameDecode* frame, int32_t& width, int32_t& he
   return DecodeStatus::ok;
 }
 
+DecodeStatus OpenFirstFrame(const std::string& path, Format format, ComScope& com, ComPtr<IWICImagingFactory>& factory,
+                            ComPtr<IWICBitmapDecoder>& decoder, ComPtr<IWICBitmapFrameDecode>& frame, UINT& count) {
+  if (format == Format::jpeg) {
+    std::vector<uint8_t> bytes;
+    DecodeStatus status = ReadFile(path, bytes);
+    if (status != DecodeStatus::ok) {
+      return status;
+    }
+    if (!JpegOrientationIsUpright(bytes)) {
+      return DecodeStatus::unsupported;
+    }
+  }
+  DecodeStatus status = OpenFactory(com, factory);
+  if (status != DecodeStatus::ok) {
+    return status;
+  }
+  status = OpenDecoder(factory.Get(), format, path, decoder);
+  if (status != DecodeStatus::ok) {
+    return status;
+  }
+  if (FAILED(decoder->GetFrameCount(&count))) {
+    return DecodeStatus::decode_failed;
+  }
+  if (FAILED(decoder->GetFrame(0, &frame)) || !frame) {
+    return DecodeStatus::decode_failed;
+  }
+  if (format == Format::jpeg) {
+    GUID pixel = {};
+    if (FAILED(frame->GetPixelFormat(&pixel))) {
+      return DecodeStatus::decode_failed;
+    }
+    if (pixel == GUID_WICPixelFormat32bppCMYK) {
+      return DecodeStatus::unsupported;
+    }
+  }
+  return DecodeStatus::ok;
+}
+
 }  // namespace
 
 DecodeStatus probe_page(const std::string& path, int32_t& width, int32_t& height, bool& animated) {
@@ -103,50 +134,19 @@ DecodeStatus probe_page(const std::string& path, int32_t& width, int32_t& height
     }
     return WebpInfo(bytes, width, height, animated);
   }
-  if (format == Format::jpeg) {
-    std::vector<uint8_t> bytes;
-    status = ReadFile(path, bytes);
-    if (status != DecodeStatus::ok) {
-      return status;
-    }
-    if (!JpegOrientationIsUpright(bytes)) {
-      return DecodeStatus::unsupported;
-    }
-  } else if (!HaveFile(path)) {
-    return DecodeStatus::io_error;
-  }
   ComScope com;
   ComPtr<IWICImagingFactory> factory;
-  status = OpenFactory(com, factory);
-  if (status != DecodeStatus::ok) {
-    return status;
-  }
   ComPtr<IWICBitmapDecoder> decoder;
-  status = OpenDecoder(factory.Get(), format, path, decoder);
+  ComPtr<IWICBitmapFrameDecode> frame;
+  UINT count = 0;
+  status = OpenFirstFrame(path, format, com, factory, decoder, frame, count);
   if (status != DecodeStatus::ok) {
     return status;
-  }
-  UINT count = 0;
-  if (FAILED(decoder->GetFrameCount(&count))) {
-    return DecodeStatus::decode_failed;
   }
   if (format == Format::png) {
     animated = PngIsAnimated(path) || count > 1u;
   } else {
     animated = count > 1u;
-  }
-  ComPtr<IWICBitmapFrameDecode> frame;
-  if (FAILED(decoder->GetFrame(0, &frame)) || !frame) {
-    return DecodeStatus::decode_failed;
-  }
-  if (format == Format::jpeg) {
-    GUID pixel = {};
-    if (FAILED(frame->GetPixelFormat(&pixel))) {
-      return DecodeStatus::decode_failed;
-    }
-    if (pixel == GUID_WICPixelFormat32bppCMYK) {
-      return DecodeStatus::unsupported;
-    }
   }
   return FrameSize(frame.Get(), width, height);
 }
@@ -171,48 +171,17 @@ DecodeStatus decode_page(const std::string& path, int64_t max_bytes, DecodedPage
   if (format == Format::png && PngIsAnimated(path)) {
     return DecodeStatus::unsupported;
   }
-  if (format == Format::jpeg) {
-    std::vector<uint8_t> bytes;
-    status = ReadFile(path, bytes);
-    if (status != DecodeStatus::ok) {
-      return status;
-    }
-    if (!JpegOrientationIsUpright(bytes)) {
-      return DecodeStatus::unsupported;
-    }
-  } else if (!HaveFile(path)) {
-    return DecodeStatus::io_error;
-  }
   ComScope com;
   ComPtr<IWICImagingFactory> factory;
-  status = OpenFactory(com, factory);
-  if (status != DecodeStatus::ok) {
-    return status;
-  }
   ComPtr<IWICBitmapDecoder> decoder;
-  status = OpenDecoder(factory.Get(), format, path, decoder);
+  ComPtr<IWICBitmapFrameDecode> frame;
+  UINT count = 0;
+  status = OpenFirstFrame(path, format, com, factory, decoder, frame, count);
   if (status != DecodeStatus::ok) {
     return status;
-  }
-  UINT count = 0;
-  if (FAILED(decoder->GetFrameCount(&count))) {
-    return DecodeStatus::decode_failed;
   }
   if (count != 1u) {
     return count == 0u ? DecodeStatus::decode_failed : DecodeStatus::unsupported;
-  }
-  ComPtr<IWICBitmapFrameDecode> frame;
-  if (FAILED(decoder->GetFrame(0, &frame)) || !frame) {
-    return DecodeStatus::decode_failed;
-  }
-  if (format == Format::jpeg) {
-    GUID pixel = {};
-    if (FAILED(frame->GetPixelFormat(&pixel))) {
-      return DecodeStatus::decode_failed;
-    }
-    if (pixel == GUID_WICPixelFormat32bppCMYK) {
-      return DecodeStatus::unsupported;
-    }
   }
   int32_t width = 0;
   int32_t height = 0;
@@ -231,15 +200,11 @@ DecodeStatus decode_page(const std::string& path, int64_t max_bytes, DecodedPage
                                    WICBitmapPaletteTypeCustom))) {
     return DecodeStatus::decode_failed;
   }
-  const int64_t row = static_cast<int64_t>(width) * 4;
-  if (row > static_cast<int64_t>(UINT32_MAX)) {
-    return DecodeStatus::too_large;
-  }
+  const UINT row = static_cast<UINT>(width) * 4u;
   out.width = width;
   out.height = height;
   out.rgba.resize(static_cast<size_t>(width) * height * 4);
-  if (FAILED(converter->CopyPixels(nullptr, static_cast<UINT>(row), static_cast<UINT>(out.rgba.size()),
-                                   out.rgba.data()))) {
+  if (FAILED(converter->CopyPixels(nullptr, row, static_cast<UINT>(out.rgba.size()), out.rgba.data()))) {
     return DecodeStatus::decode_failed;
   }
   return DecodeStatus::ok;
