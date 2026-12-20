@@ -179,13 +179,17 @@ class _TallPageSource {
         );
         if (image != null) return image;
       }
+      if (_disposed) throw StateError('Page has been released');
       final strips = await (_fallback ??= compute(_cutStrips, (
         path,
         stripHeight,
       )));
       return await _uploadStrip(strips[index]);
     } catch (_) {
-      if (!_disposed) onPermanentFailure();
+      if (!_disposed) {
+        dispose();
+        onPermanentFailure();
+      }
       rethrow;
     }
   }

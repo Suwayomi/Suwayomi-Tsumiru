@@ -206,8 +206,11 @@ class PageStripDecoder(activity: Activity) {
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
         if (bitmap.config != Bitmap.Config.ARGB_8888) {
-            val converted = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-            bitmap.recycle()
+            val converted = try {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } finally {
+                bitmap.recycle()
+            }
             bitmap = converted
                 ?: throw PageStripError(STRIP_ERROR_DECODE_FAILED, "Cannot convert pixels")
         }
@@ -283,17 +286,20 @@ class PageStripDecoder(activity: Activity) {
 
     private fun decodeBoundsHeader(path: String): Triple<Int, Int, Boolean>? {
         var header: Triple<Int, Int, Boolean>? = null
+        var mime: String? = null
         try {
             val source = ImageDecoder.createSource(File(path))
             ImageDecoder.decodeBitmap(source) { _, info, _ ->
                 header = Triple(info.size.width, info.size.height, info.isAnimated)
+                mime = info.mimeType
                 throw HeaderAbort()
             }
         } catch (e: HeaderAbort) {
         } catch (e: Exception) {
             return null
         }
-        return header?.takeIf { it.first > 0 && it.second > 0 }
+        val (width, height, animated) = header?.takeIf { it.first > 0 && it.second > 0 } ?: return null
+        return Triple(width, height, animated || (mime == "image/png" && isApng(path)))
     }
 
     private fun isApng(path: String): Boolean {
@@ -310,7 +316,7 @@ class PageStripDecoder(activity: Activity) {
                         "acTL" -> return true
                         "IDAT", "IEND" -> return false
                     }
-                    if (length < 0 || stream.skipBytes(length + 4) < length + 4) return false
+                    if (length < 0 || length > Int.MAX_VALUE - 4 || stream.skipBytes(length + 4) < length + 4) return false
                 }
             }
         } catch (e: Exception) {
