@@ -32,6 +32,7 @@ import '../../../manga_book/domain/chapter/chapter_model.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
+import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -171,7 +172,7 @@ class CategoryMangaList extends HookConsumerWidget {
                     },
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
-                    onKeepOffline: !canDownload
+                    onKeepOffline: !canDownload || !ref.watch(offlineEnabledProvider)
                         ? null
                         : () => keepLibraryMangasOffline(
                             context,

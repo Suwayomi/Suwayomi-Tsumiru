@@ -46,9 +46,11 @@ Future<void> showLibraryMangaCoverMenu({
   required VoidCallback refresh,
   VoidCallback? onSelect,
 }) async {
-  final canDownload = ref
-      .read(settledAccountAccessProvider)
-      .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+  final canDownload =
+      ref
+          .read(settledAccountAccessProvider)
+          .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS) &&
+      ref.read(offlineEnabledProvider);
   final markRead = manga.user.unreadCount > 0;
   await showMenu<void>(
     context: context,
@@ -200,9 +202,9 @@ Future<void> markLibraryMangasRead(
     }
   }
   // refresh() only re-buckets cached DTOs; unreadCount needs a refetch.
+  if (!context.mounted) return;
   ref.invalidate(libraryMangaListProvider);
   refresh();
-  if (!context.mounted) return;
   // Offline failures are queued locally; otherwise a failed server write must surface.
   if (!allOk && !ref.read(offlineActiveProvider)) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -346,7 +348,7 @@ Future<void> editLibraryMangaCategories(
         : EditMangasCategoryDialog(mangas: mangas),
     animationStyle: context.motionStyle,
   );
-  refresh();
+  if (context.mounted) refresh();
 }
 
 Future<void> removeLibraryMangaFromLibrary(
@@ -358,16 +360,16 @@ Future<void> removeLibraryMangaFromLibrary(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(context.l10n.removeFromLibrary),
-      content: Text(context.l10n.duplicatesRemoveConfirm(1)),
+      title: Text(dialogContext.l10n.removeFromLibrary),
+      content: Text(dialogContext.l10n.duplicatesRemoveConfirm(1)),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(context.l10n.cancel),
+          child: Text(dialogContext.l10n.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(context.l10n.remove),
+          child: Text(dialogContext.l10n.remove),
         ),
       ],
     ),
@@ -378,7 +380,7 @@ Future<void> removeLibraryMangaFromLibrary(
   final val = await AsyncValue.guard(
     () => removeMangaFromLibraryAndPurge(container, manga.id),
   );
-  ref.invalidate(libraryMangaListProvider);
+  if (!context.mounted) return;
   refresh();
-  if (context.mounted) val.showToastOnError(ref.read(toastProvider));
+  val.showToastOnError(ref.read(toastProvider));
 }
