@@ -62,33 +62,29 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
-include(FetchContent)
+include(ExternalProject)
 
 # libwebp supplies the WebP path; JPEG/PNG/AVIF go through WIC.
-FetchContent_Declare(
-  tsumiru_libwebp
+ExternalProject_Add(tsumiru_libwebp
   URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
   URL_HASH SHA256=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+  CMAKE_ARGS
+    -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+    -DBUILD_SHARED_LIBS=OFF
+    -DWEBP_BUILD_ANIM_UTILS=OFF
+    -DWEBP_BUILD_CWEBP=OFF
+    -DWEBP_BUILD_DWEBP=OFF
+    -DWEBP_BUILD_GIF2WEBP=OFF
+    -DWEBP_BUILD_IMG2WEBP=OFF
+    -DWEBP_BUILD_VWEBP=OFF
+    -DWEBP_BUILD_WEBPINFO=OFF
+    -DWEBP_BUILD_WEBPMUX=OFF
+    -DWEBP_BUILD_EXTRAS=OFF
+  BUILD_BYPRODUCTS
+    <INSTALL_DIR>/lib/libwebp.lib
+    <INSTALL_DIR>/lib/libsharpyuv.lib
 )
-set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_DWEBP OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_GIF2WEBP OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_IMG2WEBP OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_VWEBP OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_WEBPINFO OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_WEBPMUX OFF CACHE BOOL "" FORCE)
-set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
-FetchContent_GetProperties(tsumiru_libwebp)
-if(NOT tsumiru_libwebp_POPULATED)
-  FetchContent_Populate(tsumiru_libwebp)
-  # libwebp is C-only; the top-level project enables CXX only.
-  enable_language(C)
-  set(_tsumiru_save_build_shared_libs "${BUILD_SHARED_LIBS}")
-  set(BUILD_SHARED_LIBS OFF)
-  add_subdirectory(${tsumiru_libwebp_SOURCE_DIR} ${tsumiru_libwebp_BINARY_DIR} EXCLUDE_FROM_ALL)
-  set(BUILD_SHARED_LIBS "${_tsumiru_save_build_shared_libs}")
-endif()
+ExternalProject_Get_Property(tsumiru_libwebp INSTALL_DIR)
 
 add_library(tsumiru_image SHARED
   "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_core.cc"
@@ -99,8 +95,10 @@ add_library(tsumiru_image SHARED
 target_compile_features(tsumiru_image PRIVATE cxx_std_17)
 target_compile_options(tsumiru_image PRIVATE /EHsc /W4)
 target_compile_definitions(tsumiru_image PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_include_directories(tsumiru_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../native")
-target_link_libraries(tsumiru_image PRIVATE windowscodecs ole32 webp sharpyuv)
+target_include_directories(tsumiru_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../native" "${INSTALL_DIR}/include")
+add_dependencies(tsumiru_image tsumiru_libwebp)
+target_link_libraries(tsumiru_image PRIVATE windowscodecs ole32
+  "${INSTALL_DIR}/lib/libwebp.lib" "${INSTALL_DIR}/lib/libsharpyuv.lib")
 
 
 # === Installation ===
