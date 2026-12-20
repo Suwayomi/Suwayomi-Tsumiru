@@ -20,6 +20,7 @@ class MangaCoverListTile extends StatefulWidget {
     required this.manga,
     this.onPressed,
     this.onLongPress,
+    this.onSecondaryTapAt,
     this.onContinueReading,
     this.trailing,
     this.showBadges = true,
@@ -35,6 +36,7 @@ class MangaCoverListTile extends StatefulWidget {
   final MangaDto manga;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
+  final ValueChanged<Offset>? onSecondaryTapAt;
 
   /// When non-null, a play button at the row end opens the next unread chapter.
   final VoidCallback? onContinueReading;
@@ -117,6 +119,9 @@ class _MangaCoverListTileState extends State<MangaCoverListTile> {
                   WebRouteLink.handleTap(openInNewTab, widget.onPressed!);
                 },
           onLongPress: widget.onLongPress,
+          onSecondaryTapDown: widget.onSecondaryTapAt == null
+              ? null
+              : (details) => widget.onSecondaryTapAt!(details.globalPosition),
           child: Row(
             children: [
               Padding(

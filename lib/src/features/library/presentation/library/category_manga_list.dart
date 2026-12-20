@@ -20,10 +20,8 @@ import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/download_presets_menu.dart';
 import '../../../../widgets/eink_paging/eink_paged_list.dart';
 import '../../../../widgets/emoticons.dart';
-import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
-import '../../../account/data/account_permission.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../manga_book/data/downloads/downloads_repository.dart';
@@ -33,23 +31,15 @@ import '../../../manga_book/domain/chapter/chapter_download_presets.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
-import '../../../manga_book/presentation/manga_details/widgets/edit_manga_category_dialog.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
-import '../../../offline/data/offline_chapter_catchup.dart';
-import '../../../offline/data/offline_database.dart';
-import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
-import '../../../offline/data/offline_runtime_storage.dart';
 import '../../../offline/data/server_reachability.dart';
-import '../../../offline/presentation/keep_rule_picker.dart';
-import '../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
-import '../../../tracking/domain/track_progress_gate.dart';
 import '../../data/default_category.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
-import 'widgets/edit_mangas_category_dialog.dart';
+import 'widgets/library_manga_cover_menu.dart';
 import 'widgets/library_manga_grid_view.dart';
 
 List<int> serverDownloadIds(
@@ -122,78 +112,14 @@ class CategoryMangaList extends HookConsumerWidget {
       }
     }
 
-    Future<void> markSelection(bool read) async {
-      if (!await confirmAction(
-            context,
-            title: read ? context.l10n.markAsRead : context.l10n.markAsUnread,
-            message: context.l10n.confirmSeriesReadMessage,
-            action: read ? context.l10n.markAsRead : context.l10n.markAsUnread,
-          ) ||
-          !context.mounted) {
-        return;
-      }
-      final ids = selection.value.toList();
-      selection.value = const {};
-      final repo = ref.read(mangaBookRepositoryProvider);
-      final offlineDb = ref.read(offlineReadDatabaseProvider);
-      // Capture container.read before awaits so tracker pushes remain valid after widget disposal.
-      final containerRead = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read;
-      var allOk = true;
-      for (final id in ids) {
-        List<int> cids;
-        try {
-          final chapters = await repo.getChapterList(id);
-          cids = <int>[for (final c in chapters ?? const []) c.id];
-        } catch (_) {
-          if (offlineDb == null) {
-            allOk = false;
-            continue;
-          }
-          cids = [for (final c in await offlineDb.chaptersForManga(id)) c.id];
-        }
-        if (cids.isNotEmpty) {
-          // Persist local read state before the server write so offline changes survive restart.
-          final ok = await recordReadState(ref, chapterIds: cids, isRead: read);
-          if (!ok) allOk = false;
-          // Bulk mark-read bypasses the reader, so tracker progress needs an explicit push.
-          if (read && ok) {
-            unawaited(
-              maybeTrackProgressOnReadFetch(
-                containerRead,
-                mangaId: id,
-                isRead: true,
-                manual: true,
-              ),
-            );
-          }
-        }
-      }
-      // refresh() only re-buckets cached DTOs; unreadCount needs a refetch.
-      ref.invalidate(libraryMangaListProvider);
-      refresh();
-      if (!context.mounted) return;
-      // Offline failures are queued locally; otherwise a failed server write must surface.
-      if (!allOk && !ref.read(offlineActiveProvider)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.errorSomethingWentWrong)),
-          snackBarAnimationStyle: context.snackBarMotionStyle,
-        );
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            read
-                ? 'Marked ${ids.length} series read'
-                : 'Marked ${ids.length} series unread',
-          ),
-        ),
-        snackBarAnimationStyle: context.snackBarMotionStyle,
-      );
-    }
+    Future<void> markSelection(bool read) => markLibraryMangasRead(
+      context,
+      ref,
+      ids: selection.value.toList(),
+      read: read,
+      refresh: refresh,
+      clearSelection: () => selection.value = const {},
+    );
 
     return mangaList.showUiWhenData(
       // Each tab loads independently and needs its own offline escape hatch.
@@ -216,6 +142,21 @@ class CategoryMangaList extends HookConsumerWidget {
           selection: selection.value,
           onOpen: open,
           onLongPress: (manga) => toggle(manga.id),
+          onSecondaryTapAt: (manga, point) {
+            if (selecting) {
+              toggle(manga.id);
+              return;
+            }
+            showLibraryMangaCoverMenu(
+              context: context,
+              ref: ref,
+              point: point,
+              manga: manga,
+              onOpen: () => open(manga),
+              onSelect: () => toggle(manga.id),
+              refresh: refresh,
+            );
+          },
           linkLocationFor: (manga) =>
               MangaRoute(mangaId: manga.id, categoryId: categoryId).location,
         );
@@ -231,152 +172,15 @@ class CategoryMangaList extends HookConsumerWidget {
                     },
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
-                    onKeepOffline: !canDownload
+                    onKeepOffline: !canDownload || !ref.watch(offlineEnabledProvider)
                         ? null
-                        : () async {
-                            final current = ref
-                                .read(authCredentialsStoreProvider.notifier)
-                                .captureSession();
-                            final ids = selection.value.toList();
-                            // Capture the container while context is mounted, before opening dialogs.
-                            final container = ProviderScope.containerOf(
-                              context,
-                              listen: false,
-                            );
-                            final picked = await pickOfflineKeepRule(context);
-                            if (picked == null) return;
-
-                            if (picked.remove) {
-                              if (!context.mounted) return;
-                              final ok =
-                                  await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      icon: Icon(
-                                        FluentIcons.delete_24_regular,
-                                        color: ctx.theme.colorScheme.error,
-                                      ),
-                                      title: Text(
-                                        ctx.l10n.manageDownloadsStopDelete,
-                                      ),
-                                      content: Text(
-                                        ctx.l10n.manageDownloadsDeleteConfirm(
-                                          ids.length,
-                                        ),
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, false),
-                                          child: Text(ctx.l10n.cancel),
-                                        ),
-                                        FilledButton(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor:
-                                                ctx.theme.colorScheme.error,
-                                          ),
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: Text(ctx.l10n.delete),
-                                        ),
-                                      ],
-                                    ),
-                                    animationStyle: context.motionStyle,
-                                  ) ??
-                                  false;
-                              if (!ok || !current()) return;
-                              selection.value = const {};
-                              for (final id in ids) {
-                                if (!current()) return;
-                                await removeKeepRuleAndDelete(ref, id);
-                              }
-                              return;
-                            }
-
-                            if (!await confirmKeepRuleChanges(
-                                  ref,
-                                  ids,
-                                  picked.rule,
-                                  picked.count,
-                                ) ||
-                                !context.mounted ||
-                                !current()) {
-                              return;
-                            }
-                            if (picked.rule == OfflineKeepRule.off) {
-                              // changeKeepRule also rewrites background work; bare setKeepRule leaves downloads scheduled.
-                              if (!current()) return;
-                              selection.value = const {};
-                              for (final id in ids) {
-                                if (!current()) return;
-                                await changeKeepRule(
-                                  ref,
-                                  id,
-                                  OfflineKeepRule.off,
-                                  5,
-                                );
-                              }
-                              return;
-                            }
-
-                            if (ids.length > 1 &&
-                                context.mounted &&
-                                !await confirmBulkDownload(
-                                  context,
-                                  summary: '${ids.length} series',
-                                  toDevice: true,
-                                )) {
-                              return;
-                            }
-                            if (!context.mounted || !current()) return;
-                            selection.value = const {};
-                            ref
-                                .read(accountPermissionGuardProvider)
-                                .require(Enum$UserPermission.DOWNLOAD_CHAPTERS);
-                            final db = ref.read(offlineDatabaseProvider);
-                            final sync = ref.read(offlineSyncProvider);
-                            final runtime = ref.read(
-                              offlineRuntimeStorageProvider.notifier,
-                            );
-                            // setKeepRule only updates existing rows; mirror selected manga before setting their rules.
-                            final selected = items
-                                .where((m) => ids.contains(m.id))
-                                .toList();
-                            for (final manga in selected) {
-                              if (!current()) return;
-                              await runtime.track(() async {
-                                await sync?.syncManga(
-                                  manga,
-                                  fetchedAtGen: sync.syncGeneration,
-                                );
-                                await db.setKeepRule(
-                                  manga.id,
-                                  picked.rule,
-                                  picked.count,
-                                );
-                              });
-                            }
-                            if (!current()) return;
-                            // Refresh serverIsDownloaded before reconciliation so downloads take the correct server/device route.
-                            unawaited(
-                              syncAndReconcileMangaSet(
-                                container,
-                                ids.toSet(),
-                                userInitiated: true,
-                              ),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Keeping ${ids.length} series offline',
-                                  ),
-                                ),
-                                snackBarAnimationStyle:
-                                    context.snackBarMotionStyle,
-                              );
-                            }
-                          },
+                        : () => keepLibraryMangasOffline(
+                            context,
+                            ref,
+                            ids: selection.value.toList(),
+                            items: items,
+                            clearSelection: () => selection.value = const {},
+                          ),
                     onDownloadToServer: !canDownload
                         ? null
                         : (preset) async {
@@ -454,17 +258,11 @@ class CategoryMangaList extends HookConsumerWidget {
                           .toList();
                       if (selected.isEmpty) return;
                       selection.value = const {};
-                      await showDialog<void>(
-                        context: context,
-                        builder: (context) => selected.length == 1
-                            ? EditMangaCategoryDialog(
-                                mangaId: selected.first.id,
-                                title: selected.first.title,
-                              )
-                            : EditMangasCategoryDialog(mangas: selected),
-                        animationStyle: context.motionStyle,
+                      await editLibraryMangaCategories(
+                        context,
+                        mangas: selected,
+                        refresh: refresh,
                       );
-                      refresh();
                     },
                     onMigrate: () {
                       final ids = selection.value.toList();
