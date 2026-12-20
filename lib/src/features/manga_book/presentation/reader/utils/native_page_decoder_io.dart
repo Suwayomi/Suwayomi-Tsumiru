@@ -23,7 +23,8 @@ bool get isSupported =>
     Platform.isAndroid ||
     Platform.isIOS ||
     Platform.isMacOS ||
-    Platform.isLinux;
+    Platform.isLinux ||
+    Platform.isWindows;
 
 bool _ffiUnavailable = false;
 
