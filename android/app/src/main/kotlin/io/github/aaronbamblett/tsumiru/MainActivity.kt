@@ -223,12 +223,7 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                 }
             }
             "clearMemoryCache" -> {
-                decoder.clearMemoryCache { cleared ->
-                    cleared.fold(
-                        { result.success(null) },
-                        { result.error(STRIP_ERROR_DECODE_FAILED, it.message, null) },
-                    )
-                }
+                decoder.clearMemoryCache { result.success(null) }
             }
             "isLowRam" -> result.success(decoder.isLowRam())
             else -> result.notImplemented()

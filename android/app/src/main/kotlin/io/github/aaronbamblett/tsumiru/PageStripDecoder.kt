@@ -97,13 +97,8 @@ class PageStripDecoder(activity: Activity) {
 
     fun clearMemoryCache(callback: (Result<Unit>) -> Unit) {
         executor.execute {
-            val result = try {
-                clearLocked()
-                Result.success(Unit)
-            } catch (e: Throwable) {
-                Result.failure(PageStripError(STRIP_ERROR_DECODE_FAILED, e.message))
-            }
-            appActivity.runOnUiThread { callback(result) }
+            clearLocked()
+            appActivity.runOnUiThread { callback(Result.success(Unit)) }
         }
     }
 
