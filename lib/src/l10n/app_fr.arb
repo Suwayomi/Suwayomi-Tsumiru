@@ -4095,5 +4095,13 @@
     "navigationSideRight": "À droite",
     "@navigationSideRight": {
         "description": "Navigation side option that places navigation on the right edge"
-    }
+    },
+    "getApps": "Obtenir les applications",
+    "getTsumiruApps": "Obtenir les applications Tsumiru",
+    "getAppsSubtitle": "Lecture hors ligne et commandes natives sur tous vos appareils.",
+    "getAppsAllDownloads": "Tous les téléchargements et guides d'installation",
+    "getAppsLinuxMeta": "Flathub · AppImage",
+    "getAppsWindowsMeta": "ZIP (x64)",
+    "getAppsMacOsMeta": "ZIP universel",
+    "getAppsAndroidMeta": "APK · Obtainium"
 }

@@ -1,10 +1,10 @@
 {
     "@@x_translationNotice": "This file includes translations adapted from upstream PO and Android XML. See assets/licenses/translation-notices.txt for attribution and licenses, and scripts/translations/provenance.json for per-string sources.",
-    "addToLibrary": "Tambahkan ke Pustaka",
+    "addToLibrary": "Tambahkan ke pustaka",
     "@addToLibrary": {
         "description": "Button text to add Manga to Library in Manga Details Screen"
     },
-    "appLanguage": "Bahasa Aplikasi",
+    "appLanguage": "Bahasa aplikasi",
     "@appLanguage": {
         "description": "Popup title and Button text to change App Language"
     },
@@ -16,7 +16,7 @@
     "@appearance": {
         "description": "Screen title and Button text of Appearance screen"
     },
-    "authType": "Tipe Autentikasi",
+    "authType": "Tipe autentikasi",
     "@authType": {
         "description": "Popup title and Button text to change App Authentication"
     },
@@ -168,7 +168,7 @@
     "@about": {
         "description": "Screen title and Button text of About screen"
     },
-    "addCategory": "Tambah Kategori",
+    "addCategory": "Tambah kategori",
     "@addCategory": {
         "description": "Popup title and Button text to add new category in Edit Category Screen"
     },
@@ -342,7 +342,7 @@
     "@missingExtension": {
         "description": "Group title to show the Missing Extensions when restoring Backup"
     },
-    "automaticUpdate": "Perbarui Otomatis",
+    "automaticUpdate": "Perbarui otomatis",
     "@automaticUpdate": {
         "description": "Popup title and Settings text to update Automatic Global Update interval"
     },
@@ -758,5 +758,20 @@
     "updateProgressManualMarkRead": "Kemajuan pembaruan saat ditandai sebagai telah dibaca",
     "downloadNextChaptersN": "{n, plural, other{berikutnya {n} chapter}}",
     "noOfChapters": "{count, plural, other{{count} bab}}",
-    "noMoreChaptersAhead": "Tak ada bab selanjutnya"
+    "noMoreChaptersAhead": "Tak ada bab selanjutnya",
+    "autoDownloadCategoriesAll": "Semua kategori",
+    "migrationIdentityUnavailable": "Sambung ke server anda dan daftar sebelum migrasi.",
+    "authTestConnection": "Tes koneksi",
+    "@authTestConnection": {
+        "description": "Button text for testing the entered credentials against the server"
+    },
+    "authTestConnectionSuccess": "Tersambung.",
+    "@authTestConnectionSuccess": {
+        "description": "Success toast text after Test Connection succeeds"
+    },
+    "authReauthenticate": "Autentikasi ulang",
+    "@authReauthenticate": {
+        "description": "Button text on the session-expired banner that opens the re-auth prompt"
+    },
+    "updateCategoriesAll": "Semua kategori"
 }
