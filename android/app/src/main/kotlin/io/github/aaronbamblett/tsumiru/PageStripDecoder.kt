@@ -144,7 +144,7 @@ class PageStripDecoder(activity: Activity) {
         return mapOf(
             "width" to bounds.first,
             "height" to bounds.second,
-            "isAnimated" to bounds.third,
+            "isAnimated" to (bounds.third || isApng(path)),
         )
     }
 
@@ -294,5 +294,27 @@ class PageStripDecoder(activity: Activity) {
             return null
         }
         return header?.takeIf { it.first > 0 && it.second > 0 }
+    }
+
+    private fun isApng(path: String): Boolean {
+        try {
+            java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(File(path)))).use { stream ->
+                val signature = ByteArray(8)
+                stream.readFully(signature)
+                if (String(signature, Charsets.ISO_8859_1) != "\u0089PNG\r\n\u001a\n") return false
+                while (true) {
+                    val length = stream.readInt()
+                    val type = ByteArray(4)
+                    stream.readFully(type)
+                    when (String(type, Charsets.US_ASCII)) {
+                        "acTL" -> return true
+                        "IDAT", "IEND" -> return false
+                    }
+                    if (length < 0 || stream.skipBytes(length + 4) < length + 4) return false
+                }
+            }
+        } catch (e: Exception) {
+            return false
+        }
     }
 }
