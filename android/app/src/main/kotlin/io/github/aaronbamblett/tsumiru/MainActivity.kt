@@ -6,13 +6,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.os.Build
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import ca.mpreg.imagedecoder.ImageDecoder
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -20,8 +21,6 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownActivity;
-
-private const val MAX_TRANSCODE_PIXELS = 16_000_000L
 
 class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     private val backgroundExecutor = Executors.newFixedThreadPool(3)
@@ -71,67 +70,17 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/image_transcoder")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "sdkInt" -> result.success(Build.VERSION.SDK_INT)
-                    "transcodeFileToJpeg" -> {
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                            result.success(false)
+                    "transcodeAvif" -> {
+                        val src = call.argument<String>("src")
+                        val dst = call.argument<String>("dst")
+                        val maxPixels = call.argument<Int>("maxPixels")
+                        if (src == null || dst == null || maxPixels == null || maxPixels <= 0) {
+                            result.error("INVALID_ARGS", "src, dst and a positive maxPixels are required", null)
                             return@setMethodCallHandler
                         }
-
-                        val path = call.argument<String>("path")
-                        if (path == null) {
-                            result.error("INVALID_ARGS", "Path cannot be null", null)
-                            return@setMethodCallHandler
-                        }
-
-                        val sourceFile = File(path)
-                        if (!sourceFile.exists()) {
-                            result.error("FILE_NOT_FOUND", "File does not exist: $path", null)
-                            return@setMethodCallHandler
-                        }
-
                         backgroundExecutor.execute {
-                            val tempFile = File(sourceFile.parentFile, "${sourceFile.name}.tmp")
-                            var decoded: Bitmap? = null
-                            var flattened: Bitmap? = null
-                            var success = false
-                            try {
-                                val source = ImageDecoder.createSource(sourceFile)
-                                val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                                    // Software allocation bypasses Codec2 hardware limits
-                                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                                    val pixels = info.size.width.toLong() * info.size.height
-                                    if (pixels > MAX_TRANSCODE_PIXELS) {
-                                        var sampleSize = 2
-                                        while (pixels > MAX_TRANSCODE_PIXELS * sampleSize * sampleSize) {
-                                            sampleSize *= 2
-                                        }
-                                        decoder.setTargetSampleSize(sampleSize)
-                                    }
-                                }
-                                decoded = bitmap
-
-                                // JPEG has no alpha, so transparent pixels would turn black
-                                val opaque = if (bitmap.hasAlpha()) {
-                                    flattenOnWhite(bitmap).also { flattened = it }
-                                } else {
-                                    bitmap
-                                }
-
-                                FileOutputStream(tempFile).use { out ->
-                                    opaque.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                                }
-                                success = tempFile.length() > 0L && tempFile.renameTo(sourceFile)
-                            } catch (e: Throwable) {
-                                success = false
-                            } finally {
-                                decoded?.recycle()
-                                flattened?.recycle()
-                                if (tempFile.exists()) {
-                                    tempFile.delete()
-                                }
-                                runOnUiThread { result.success(success) }
-                            }
+                            val success = transcodeAvif(File(src), File(dst), maxPixels)
+                            runOnUiThread { result.success(success) }
                         }
                     }
                     else -> result.notImplemented()
@@ -287,6 +236,48 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
         pageStripDecoder?.destroy()
         pageStripDecoder = null
         super.onDestroy()
+    }
+
+    private fun transcodeAvif(src: File, dst: File, maxPixels: Int): Boolean {
+        val length = src.length()
+        val modified = src.lastModified()
+        val temp = try {
+            File.createTempFile("transcode", ".tmp", dst.absoluteFile.parentFile)
+        } catch (e: Throwable) {
+            return false
+        }
+        var decoded: Bitmap? = null
+        var flattened: Bitmap? = null
+        return try {
+            val bitmap = src.inputStream().use { input ->
+                ImageDecoder.open(input).use { decoder ->
+                    val pixels = decoder.width.toLong() * decoder.height
+                    var sampleSize = 1
+                    while (pixels > maxPixels.toLong() * sampleSize * sampleSize) sampleSize *= 2
+                    decoder.decodeToBitmap(Rect(0, 0, decoder.width, decoder.height), sampleSize)
+                }
+            }
+            decoded = bitmap
+
+            // JPEG has no alpha, so transparent pixels would turn black
+            val opaque = if (bitmap.hasAlpha()) {
+                flattenOnWhite(bitmap).also { flattened = it }
+            } else {
+                bitmap
+            }
+            FileOutputStream(temp).use { out ->
+                opaque.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            // A cache refresh may have replaced the source while it was decoding
+            val unchanged = dst != src || (src.length() == length && src.lastModified() == modified)
+            unchanged && temp.length() > 0L && temp.renameTo(dst)
+        } catch (e: Throwable) {
+            false
+        } finally {
+            decoded?.recycle()
+            flattened?.recycle()
+            temp.delete()
+        }
     }
 
     private fun flattenOnWhite(bitmap: Bitmap): Bitmap {
