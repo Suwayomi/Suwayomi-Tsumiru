@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'avif_codec.dart';
-import 'avif_file_io.dart';
+import 'avif_file_io.dart' show isAvifFile;
 
 @immutable
 class AvifAwareFileImage extends ImageProvider<AvifAwareFileImage> {
@@ -47,6 +47,10 @@ class AvifAwareFileImage extends ImageProvider<AvifAwareFileImage> {
   }
 
   Future<ui.ImmutableBuffer> _buffer() async {
+    if (Platform.isAndroid) {
+      final decodable = await androidDecodableFile(file);
+      return ui.ImmutableBuffer.fromFilePath(decodable.path);
+    }
     if (avifNormalizationSupported && await isAvifFile(file)) {
       final bytes = await normalizeAvifBytes(await file.readAsBytes());
       return ui.ImmutableBuffer.fromUint8List(bytes);

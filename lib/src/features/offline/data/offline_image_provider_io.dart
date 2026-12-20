@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../utils/avif/avif_file_image_io.dart';
 
-ImageProvider offlineImageProvider(String path) => Platform.isLinux
+ImageProvider offlineImageProvider(String path) =>
+    Platform.isLinux || Platform.isAndroid
     ? AvifAwareFileImage(File(path))
     : FileImage(File(path));

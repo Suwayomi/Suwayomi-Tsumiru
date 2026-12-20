@@ -39,7 +39,7 @@ bool _stripDirCleaned = false;
 // Per-launch id so a second load starting during first-use cleanup keeps its own folder.
 final _launchId = DateTime.now().microsecondsSinceEpoch;
 
-Future<Directory> _stripDir() async {
+Future<Directory> launchScratchDir() async {
   final cache = await getApplicationCacheDirectory();
   final dir = Directory(p.join(cache.path, 'tsumiru_strips', '$_launchId'));
   if (!await dir.exists()) await dir.create(recursive: true);
@@ -57,7 +57,7 @@ Future<Directory> _stripDir() async {
 }
 
 Future<String> nextStripTempPath(String prefix) async {
-  final dir = await _stripDir();
+  final dir = await launchScratchDir();
   return p.join(
     dir.path,
     '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_stripCounter++}.rgba',

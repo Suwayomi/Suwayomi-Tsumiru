@@ -99,8 +99,8 @@ Future<void> showReaderPageActionsSheet({
   }
 
   Future<File> resolveSpreadFile() async => _combineSpreadImages(
-    await resolvePageFile(firstPageIndex),
-    await resolvePageFile(extraPageIndex!),
+    await androidDecodableFile(await resolvePageFile(firstPageIndex)),
+    await androidDecodableFile(await resolvePageFile(extraPageIndex!)),
   );
 
   // Native image actions require Android/iOS; defaultTargetPlatform also permits platform-specific tests.

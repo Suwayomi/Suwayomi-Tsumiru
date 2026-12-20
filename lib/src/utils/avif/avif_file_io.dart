@@ -4,13 +4,54 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import '../../features/manga_book/presentation/reader/utils/native_page_decoder_io.dart';
 import 'avif_codec.dart';
 import 'avif_header.dart';
 
+const avifPageMaxPixels = 64000000;
 const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const _transcoderChannel = MethodChannel('tsumiru/image_transcoder');
+
+Future<bool> transcodeAvifToJpeg(String src, String dst, int maxPixels) async {
+  try {
+    return await _transcoderChannel.invokeMethod<bool>('transcodeAvif', {
+          'src': src,
+          'dst': dst,
+          'maxPixels': maxPixels,
+        }) ==
+        true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<File> androidDecodableFile(File file) async {
+  if (!Platform.isAndroid || !await isAvifFile(file)) return file;
+  try {
+    final stat = await file.stat();
+    final name = md5
+        .convert(
+          utf8.encode(
+            '${file.path}|${stat.size}|${stat.modified.microsecondsSinceEpoch}',
+          ),
+        )
+        .toString();
+    final jpeg = File(p.join((await launchScratchDir()).path, '$name.jpg'));
+    if (!await jpeg.exists()) {
+      await transcodeAvifToJpeg(file.path, jpeg.path, avifPageMaxPixels);
+    }
+    return await jpeg.exists() ? jpeg : file;
+  } catch (_) {
+    return file;
+  }
+}
 
 Future<bool> transcodeAvifFileToPng(File file) async {
   final before = await _statOrNull(file);

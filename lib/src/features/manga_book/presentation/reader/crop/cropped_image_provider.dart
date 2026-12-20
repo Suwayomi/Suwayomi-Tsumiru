@@ -106,7 +106,8 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
 
   Future<Uint8List> _fetchBytes() async {
     if (localPath != null) {
-      return normalizeAvifBytes(await File(localPath!).readAsBytes());
+      final file = await androidDecodableFile(File(localPath!));
+      return normalizeAvifBytes(await file.readAsBytes());
     }
     final manager = cacheManager ?? createServerPageCacheManager();
     final file = await manager.getSingleFile(
