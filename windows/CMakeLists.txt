@@ -62,6 +62,44 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+include(ExternalProject)
+
+ExternalProject_Add(tsumiru_libwebp
+  URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
+  URL_HASH SHA256=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  CMAKE_ARGS
+    -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+    -DBUILD_SHARED_LIBS=OFF
+    -DWEBP_BUILD_ANIM_UTILS=OFF
+    -DWEBP_BUILD_CWEBP=OFF
+    -DWEBP_BUILD_DWEBP=OFF
+    -DWEBP_BUILD_GIF2WEBP=OFF
+    -DWEBP_BUILD_IMG2WEBP=OFF
+    -DWEBP_BUILD_VWEBP=OFF
+    -DWEBP_BUILD_WEBPINFO=OFF
+    -DWEBP_BUILD_WEBPMUX=OFF
+    -DWEBP_BUILD_EXTRAS=OFF
+  BUILD_BYPRODUCTS
+    <INSTALL_DIR>/lib/libwebp.lib
+    <INSTALL_DIR>/lib/libsharpyuv.lib
+)
+ExternalProject_Get_Property(tsumiru_libwebp INSTALL_DIR)
+
+add_library(tsumiru_image SHARED
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_core.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_sniff.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_webp.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../native/page_decode_windows.cc"
+)
+target_compile_features(tsumiru_image PRIVATE cxx_std_17)
+target_compile_options(tsumiru_image PRIVATE /EHsc /W4)
+target_compile_definitions(tsumiru_image PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_include_directories(tsumiru_image PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../native" "${INSTALL_DIR}/include")
+add_dependencies(tsumiru_image tsumiru_libwebp)
+target_link_libraries(tsumiru_image PRIVATE windowscodecs ole32
+  "${INSTALL_DIR}/lib/libwebp.lib" "${INSTALL_DIR}/lib/libsharpyuv.lib")
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
@@ -91,6 +129,10 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+install(TARGETS tsumiru_image
+  RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
 
 # Copy native assets (Dart code-assets) into the bundle. sqlite3 3.x ships its
 # own sqlite3.dll this way; without this step the .dll is built but never

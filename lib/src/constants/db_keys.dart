@@ -228,8 +228,6 @@ enum DBKeys {
   invertDoublePages(false),
   offsetDoublePages(false),
   cropBorders(false),
-  // Platform default: see splitTallImagesDefault.
-  splitTallImages(true),
   smallerTapZones(false),
   // Seeded from the global navigation keys on upgrade.
   pagedNavigationLayout(ReaderNavigationLayout.defaultNavigation),

@@ -54,7 +54,6 @@ import 'src/features/onboarding/data/server_resolver.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
-import 'src/features/settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import 'src/features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/hosted_base_uri.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -113,8 +112,12 @@ Future<void> _startApp() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   registerBrandIconsLicense();
   registerInterLicense();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
-    registerImageCodecLicenses();
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows)) {
+    registerImageCodecLicenses(
+      webpOnly: defaultTargetPlatform == TargetPlatform.windows,
+    );
   }
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
@@ -191,12 +194,6 @@ Future<void> _startApp() async {
     }
   } catch (e, st) {
     debugPrint('readerIgnoreSafeArea migration failed: $e\n$st');
-  }
-
-  try {
-    await migrateSplitTallImagesDefault(sharedPreferences);
-  } catch (e, st) {
-    debugPrint('splitTallImages default migration failed: $e\n$st');
   }
 
   try {

@@ -4,10 +4,9 @@ import 'native_page_decoder_stub.dart'
     if (dart.library.io) 'native_page_decoder_io.dart' as impl;
 
 class NativeStripException implements Exception {
-  const NativeStripException(this.code, {this.permanent = false});
+  const NativeStripException(this.code);
 
   final String code;
-  final bool permanent;
 
   @override
   String toString() => 'NativeStripException($code)';

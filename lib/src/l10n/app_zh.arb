@@ -3589,7 +3589,6 @@
     "@sourceRemoved": {
         "description": "Downloads queue state when the series' source is no longer installed on the server"
     },
-    "splitTallImages": "分割长图",
     "informAboutVersionUpdate": "通知版本更新",
     "italic": "斜体",
     "mangaThumbnailBackdrop": "漫画缩略图作为背景",

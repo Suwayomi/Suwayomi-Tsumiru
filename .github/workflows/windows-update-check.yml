@@ -34,6 +34,15 @@ jobs:
             Copy-Item $redist $release -Force
             Compress-Archive -Path "$release\*" -DestinationPath "$env:RUNNER_TEMP\$($build.Name).zip" -Force
           }
+      - name: Check tsumiru_image native library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'build\windows\x64\runner\Release\tsumiru_image.dll')) {
+            Get-ChildItem build\windows\x64\runner\Release\ | Select-Object Name
+            throw "tsumiru_image.dll missing from the Windows bundle"
+          }
+          Write-Host "Bundled tsumiru_image.dll"
       - name: Run swap checks
         shell: pwsh
         run: |

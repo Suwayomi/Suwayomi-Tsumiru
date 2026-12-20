@@ -1476,7 +1476,6 @@
     "migrationNeedsReview": "Diesen Treffer prüfen",
     "privacyPolicy": "Datenschutzerklärung",
     "network": "Netzwerk",
-    "splitTallImages": "Hohe Bilder teilen",
     "notificationsSectionNewChapters": "Neue Kapitel",
     "@notificationsSectionNewChapters": {
         "description": "Section header for new-chapter notification settings"

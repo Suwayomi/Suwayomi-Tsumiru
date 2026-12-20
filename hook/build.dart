@@ -33,6 +33,14 @@ void main(List<String> args) async {
           frameworks: ['ImageIO', 'CoreGraphics', 'CoreFoundation'],
         );
         await library.run(input: input, output: output);
+      case OS.windows:
+        output.assets.code.add(
+          CodeAsset(
+            package: input.packageName,
+            name: _assetName,
+            linkMode: DynamicLoadingSystem(Uri.file('tsumiru_image.dll')),
+          ),
+        );
     }
   });
 }

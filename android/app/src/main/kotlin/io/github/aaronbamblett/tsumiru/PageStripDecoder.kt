@@ -144,7 +144,7 @@ class PageStripDecoder(activity: Activity) {
         return mapOf(
             "width" to bounds.first,
             "height" to bounds.second,
-            "isAnimated" to isAnimatedHeader(path),
+            "isAnimated" to (bounds.third || isApng(path)),
         )
     }
 
@@ -188,12 +188,11 @@ class PageStripDecoder(activity: Activity) {
         val pageBytes = width.toLong() * height * 4
         val ceiling = ceilingBytes()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && pageBytes <= ceiling) {
-            if (pageBytes > ceiling / 2) clearLocked()
-            return try {
-                FullPage(decodeFull(path))
+            while (pages.isNotEmpty() && cachedBytes + pageBytes > ceiling) evictEldestLocked()
+            try {
+                return FullPage(decodeFull(path))
             } catch (e: OutOfMemoryError) {
                 clearLocked()
-                throw PageStripError(STRIP_ERROR_TOO_LARGE, "Out of memory")
             } catch (e: Exception) {
                 throw PageStripError(STRIP_ERROR_DECODE_FAILED, e.message)
             }
@@ -207,8 +206,11 @@ class PageStripDecoder(activity: Activity) {
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
         if (bitmap.config != Bitmap.Config.ARGB_8888) {
-            val converted = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-            bitmap.recycle()
+            val converted = try {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } finally {
+                bitmap.recycle()
+            }
             bitmap = converted
                 ?: throw PageStripError(STRIP_ERROR_DECODE_FAILED, "Cannot convert pixels")
         }
@@ -271,65 +273,54 @@ class PageStripDecoder(activity: Activity) {
         }
     }
 
-    private fun decodeBounds(path: String): Pair<Int, Int>? {
+    private fun decodeBounds(path: String): Triple<Int, Int, Boolean>? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return decodeBoundsHeader(path)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, options)
         return if (options.outWidth > 0 && options.outHeight > 0) {
-            Pair(options.outWidth, options.outHeight)
+            Triple(options.outWidth, options.outHeight, false)
         } else {
             null
         }
     }
 
-    private fun decodeBoundsHeader(path: String): Pair<Int, Int>? {
-        var size: Pair<Int, Int>? = null
+    private fun decodeBoundsHeader(path: String): Triple<Int, Int, Boolean>? {
+        var header: Triple<Int, Int, Boolean>? = null
+        var mime: String? = null
         try {
             val source = ImageDecoder.createSource(File(path))
             ImageDecoder.decodeBitmap(source) { _, info, _ ->
-                size = Pair(info.size.width, info.size.height)
+                header = Triple(info.size.width, info.size.height, info.isAnimated)
+                mime = info.mimeType
                 throw HeaderAbort()
             }
         } catch (e: HeaderAbort) {
         } catch (e: Exception) {
             return null
         }
-        return size?.takeIf { it.first > 0 && it.second > 0 }
+        val (width, height, animated) = header?.takeIf { it.first > 0 && it.second > 0 } ?: return null
+        return Triple(width, height, animated || (mime == "image/png" && isApng(path)))
     }
 
-    private fun isAnimatedHeader(path: String): Boolean {
-        val buffer = ByteArray(256)
-        var count = 0
+    private fun isApng(path: String): Boolean {
         try {
-            java.io.FileInputStream(File(path)).use { stream ->
-                while (count < buffer.size) {
-                    val read = stream.read(buffer, count, buffer.size - count)
-                    if (read < 0) break
-                    count += read
+            java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(File(path)))).use { stream ->
+                val signature = ByteArray(8)
+                stream.readFully(signature)
+                if (String(signature, Charsets.ISO_8859_1) != "\u0089PNG\r\n\u001a\n") return false
+                while (true) {
+                    val length = stream.readInt()
+                    val type = ByteArray(4)
+                    stream.readFully(type)
+                    when (String(type, Charsets.US_ASCII)) {
+                        "acTL" -> return true
+                        "IDAT", "IEND" -> return false
+                    }
+                    if (length < 0 || length > Int.MAX_VALUE - 4 || stream.skipBytes(length + 4) < length + 4) return false
                 }
             }
         } catch (e: Exception) {
             return false
-        }
-        val header = if (count == buffer.size) buffer else buffer.copyOf(count)
-        fun asciiAt(offset: Int, text: String): Boolean {
-            if (offset + text.length > header.size) return false
-            return text.indices.all { header[offset + it] == text[it].code.toByte() }
-        }
-        if (header.size >= 6 && (asciiAt(0, "GIF87a") || asciiAt(0, "GIF89a"))) return true
-        if (header.size >= 21 && asciiAt(0, "RIFF") && asciiAt(8, "WEBP") && asciiAt(12, "VP8X")) {
-            return header[20].toInt() and 0x02 != 0
-        }
-        if (header.size >= 8 && asciiAt(0, "\u0089PNG")) {
-            return containsAscii(header, "acTL")
-        }
-        return false
-    }
-
-    private fun containsAscii(header: ByteArray, text: String): Boolean {
-        if (text.length > header.size) return false
-        return (0..header.size - text.length).any { i ->
-            text.indices.all { header[i + it] == text[it].code.toByte() }
         }
     }
 }

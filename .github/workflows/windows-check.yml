@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "windows/**"
+      - "native/**"
+      - "hook/**"
       - "lib/src/utils/desktop/**"
       - "lib/src/widgets/desktop/**"
       - "pubspec.yaml"
@@ -40,6 +42,22 @@ jobs:
             throw "sqlite3 native library missing from the Windows bundle"
           }
           Write-Host "Bundled SQLite: $($sqlite.Name)"
+      - name: Check tsumiru_image native library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = 'build\windows\x64\runner\Release\tsumiru_image.dll'
+          if (-not (Test-Path $dll)) {
+            Get-ChildItem build\windows\x64\runner\Release\ | Select-Object Name
+            throw "tsumiru_image.dll missing from the Windows bundle"
+          }
+          $dumpbin = @(vswhere -latest -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe')[0]
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $exports = & $dumpbin /exports $dll | Out-String
+          foreach ($sym in @('tsumiru_pages_probe', 'tsumiru_pages_write_strip', 'tsumiru_pages_clear')) {
+            if ($exports -notmatch $sym) { throw "export $sym missing from tsumiru_image.dll" }
+          }
+          Write-Host "tsumiru_image.dll exports verified"
       - uses: actions/upload-artifact@v7
         with:
           name: tsumiru-windows-pr-${{ github.event.pull_request.number }}

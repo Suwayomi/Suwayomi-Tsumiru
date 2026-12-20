@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../../utils/avif/avif_native_io.dart';
@@ -23,16 +24,13 @@ bool get isSupported =>
     Platform.isAndroid ||
     Platform.isIOS ||
     Platform.isMacOS ||
-    Platform.isLinux;
+    Platform.isLinux ||
+    Platform.isWindows;
 
 bool _ffiUnavailable = false;
 
-bool _nativeLibraryLoaded = false;
-
 // Loads by absolute path from the bundle, so the bare-name lookup in the FFI resolves on Linux.
 void _loadNativeLibrary() {
-  if (_nativeLibraryLoaded) return;
-  _nativeLibraryLoaded = true;
   AvifNative.instance;
 }
 
@@ -43,12 +41,12 @@ final _launchId = DateTime.now().microsecondsSinceEpoch;
 
 Future<Directory> _stripDir() async {
   final cache = await getApplicationCacheDirectory();
-  final dir = Directory('${cache.path}/tsumiru_strips/$_launchId');
+  final dir = Directory(p.join(cache.path, 'tsumiru_strips', '$_launchId'));
   if (!await dir.exists()) await dir.create(recursive: true);
   if (!_stripDirCleaned) {
     _stripDirCleaned = true;
     await for (final entity in dir.parent.list()) {
-      if (entity.path == dir.path) continue;
+      if (p.basename(entity.path) == '$_launchId') continue;
       if (entity is! Directory) continue;
       try {
         await entity.delete(recursive: true);
@@ -60,7 +58,10 @@ Future<Directory> _stripDir() async {
 
 Future<String> nextStripTempPath(String prefix) async {
   final dir = await _stripDir();
-  return '${dir.path}/${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_stripCounter++}.rgba';
+  return p.join(
+    dir.path,
+    '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_stripCounter++}.rgba',
+  );
 }
 
 Future<({int width, int height, bool isAnimated})?> _ffiProbe(
@@ -131,10 +132,7 @@ Future<_StripSize?> _channelWriteStrip(
     if (result == null) return null;
     reply = result;
   } on PlatformException catch (e) {
-    throw NativeStripException(
-      e.code,
-      permanent: e.code == 'IMAGE_TOO_LARGE' || e.code == 'DECODE_FAILED',
-    );
+    throw NativeStripException(e.code);
   }
   return (
     width: reply['width'] as int,
@@ -193,9 +191,9 @@ Future<_StripSize?> _ffiWriteStrip(
     case _ffiOk:
       return reply.size;
     case _ffiTooLarge:
-      throw const NativeStripException('IMAGE_TOO_LARGE', permanent: true);
+      throw const NativeStripException('IMAGE_TOO_LARGE');
     case _ffiDecodeFailed:
-      throw const NativeStripException('DECODE_FAILED', permanent: true);
+      throw const NativeStripException('DECODE_FAILED');
     case _ffiIoError:
       throw const NativeStripException('IO_ERROR');
     default:
@@ -218,7 +216,7 @@ Future<ui.Image?> decodeStrip({
         : await _ffiWriteStrip(path, top, height, outPath);
     if (strip == null) return null;
     if (strip.width != expectedWidth) {
-      throw const NativeStripException('DECODE_FAILED', permanent: true);
+      throw const NativeStripException('DECODE_FAILED');
     }
     return await uploadRawRgbaFile(
       filePath: outPath,
@@ -247,7 +245,7 @@ Future<ui.Image?> uploadRawRgbaFile({
         height <= 0 ||
         rowBytes < width * 4 ||
         buffer.length != rowBytes * height) {
-      throw const NativeStripException('DECODE_FAILED', permanent: true);
+      throw const NativeStripException('DECODE_FAILED');
     }
     final descriptor = ui.ImageDescriptor.raw(
       buffer,

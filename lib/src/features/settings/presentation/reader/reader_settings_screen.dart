@@ -21,7 +21,6 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../manga_book/presentation/reader/controller/reader_load_ahead.dart';
-import '../../../manga_book/presentation/reader/utils/native_page_decoder.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -622,16 +621,6 @@ class ReaderSettingsScreen extends ConsumerWidget {
                             .update(v.clamp(200, 2000)),
                       ),
                     ),
-                    if (!kIsWeb && !NativePageDecoder.isSupported)
-                      _BoolTile(
-                        title: context.l10n.splitTallImages,
-                        value: ref
-                            .watch(splitTallImagesProvider)
-                            .ifNull(splitTallImagesDefault),
-                        onChanged: ref
-                            .read(splitTallImagesProvider.notifier)
-                            .update,
-                      ),
                     SettingsHighlightTarget(
                       id: 'cropBordersLongStrip',
                       child: _BoolTile(
