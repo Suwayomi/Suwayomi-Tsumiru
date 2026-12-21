@@ -36,6 +36,8 @@ on:
 
 env:
   pkg_name: tsumiru
+  # Sparkle EdDSA public key (not secret).
+  SPARKLE_PUBLIC_KEY: "bdrSqdmfis1vnHIklj0BcRGmMCIDdhX9Yk+fyDslCuo="
 
 jobs:
   build:
@@ -203,6 +205,23 @@ jobs:
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
             build/app/outputs/flutter-apk/app-x86_64-release.apk
 
+      - name: Configure Sparkle feed (macOS)
+        if: matrix.target == 'macos'
+        shell: bash
+        env:
+          MACOS_SPARKLE_PRIVATE_KEY: ${{ secrets.MACOS_SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -n "$MACOS_SPARKLE_PRIVATE_KEY" ]; then
+            # `//` starts a comment in xcconfig, so the feed URL's `https://` is escaped as `https:/$()/`.
+            mkdir -p macos/Flutter/ephemeral
+            printf 'SPARKLE_FEED_URL = %s\nSPARKLE_PUBLIC_KEY = %s\n' \
+              'https:/$()/github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest/download/appcast.xml' \
+              "$SPARKLE_PUBLIC_KEY" > macos/Flutter/ephemeral/Sparkle.xcconfig
+            echo "SPARKLE_CONFIGURED=1" >> "$GITHUB_ENV"
+          else
+            echo "Sparkle feed not configured; macOS build ships without in-app updates"
+          fi
+
       - name: Build ${{ matrix.target }}
         # Linux is built by fastforge in the AppImage step below (and by the Flatpak workflow).
         # iOS needs --no-codesign and Windows passes TSUMIRU_SELF_UPDATE, handled below.
@@ -328,6 +347,14 @@ jobs:
         run: |
           mkdir -p dist
           APP=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          if [ "${SPARKLE_CONFIGURED:-}" = 1 ]; then
+            feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist")"
+            want="https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest/download/appcast.xml"
+            if [ "$feed" != "$want" ]; then
+              echo "::error::SUFeedURL is '$feed', want '$want'"
+              exit 1
+            fi
+          fi
           # Guard: the SQLite native lib must be bundled inside the app. On macOS
           # it ships as a code-asset framework (sqlite3.framework), not a loose
           # dylib. Absence is the error-126 DB-open crash we shipped on Windows
@@ -404,6 +431,10 @@ jobs:
             while IFS= read -r -d '' item; do
               [ -L "$item" ] && continue
               case "$item" in
+                *.xpc|*.app)
+                  codesign --force --timestamp --options runtime --preserve-metadata=entitlements --keychain "$KC" --sign "$SIGN_ID" "$item"
+                  continue
+                  ;;
                 *.framework|*.dylib) ;;
                 *)
                   [[ "$(file -b "$item")" == *Mach-O* ]] || continue
@@ -411,7 +442,11 @@ jobs:
               esac
               codesign --force --timestamp --options runtime --keychain "$KC" --sign "$SIGN_ID" "$item"
             done < <(find "$APP/Contents/Frameworks" -depth -print0)
-            codesign --force --timestamp --options runtime --keychain "$KC" --sign "$SIGN_ID" --entitlements macos/Runner/Release.entitlements "$APP"
+            # Notarization rejects the get-task-allow entitlement Xcode adds.
+            ENTITLEMENTS="$RUNNER_TEMP/tsumiru-entitlements.plist"
+            codesign -d --entitlements - --xml "$APP" > "$ENTITLEMENTS"
+            /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.get-task-allow' "$ENTITLEMENTS" || true
+            codesign --force --timestamp --options runtime --entitlements "$ENTITLEMENTS" --keychain "$KC" --sign "$SIGN_ID" "$APP"
             codesign --verify --deep --strict --verbose=2 "$APP"
             ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
             printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 -D > "$P8"
@@ -446,6 +481,70 @@ jobs:
           fi
           ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/${pkg_name}-${{ github.ref_name }}-macos-universal.zip"
 
+      - name: Publish Sparkle appcast (macOS)
+        if: matrix.target == 'macos'
+        shell: bash
+        env:
+          MACOS_SPARKLE_PRIVATE_KEY: ${{ secrets.MACOS_SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          umask 077
+          if [ "${SPARKLE_CONFIGURED:-}" != 1 ]; then
+            echo "Sparkle not configured; skipping appcast"
+            exit 0
+          fi
+          SPARKLE_BIN="macos/Pods/Sparkle/bin"
+          ZIP="dist/${pkg_name}-${{ github.ref_name }}-macos-universal.zip"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            pre="$(gh release view "$GITHUB_REF_NAME" --json isPrerelease -q .isPrerelease)" || {
+              echo "::error::Could not read release $GITHUB_REF_NAME; refusing to publish an appcast"
+              exit 1
+            }
+            case "$pre" in
+              true) dry_run=1 ;;
+              false) dry_run=0 ;;
+              *)
+                echo "::error::Unexpected isPrerelease value '$pre' for $GITHUB_REF_NAME"
+                exit 1
+                ;;
+            esac
+          else
+            dry_run=1
+          fi
+          if [ "$dry_run" -eq 1 ]; then
+            sig="$(printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" -p "$ZIP" --ed-key-file -)" || {
+              echo "::error::sign_update failed for $ZIP"
+              exit 1
+            }
+            if [ -z "$sig" ]; then
+              echo "::error::sign_update produced an empty signature for $ZIP"
+              exit 1
+            fi
+            printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" --verify --ed-key-file - "$ZIP" "$sig" || {
+              echo "::error::Sparkle signature verification failed for $ZIP"
+              exit 1
+            }
+            echo "Sparkle signature verifies; appcast skipped (not a stable release)"
+          else
+            work="$(mktemp -d "$RUNNER_TEMP/sparkle-appcast.XXXXXX")"
+            cp "$ZIP" "$work/"
+            printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" \
+              --ed-key-file - \
+              --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/" \
+              -o dist/appcast.xml "$work"
+            # generate_appcast only warns when the app's key doesn't match, leaving the enclosure unsigned.
+            zip_name="$(basename "$ZIP")"
+            expected_url="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$zip_name"
+            if ! grep -q 'sparkle:edSignature=' dist/appcast.xml; then
+              echo "::error::appcast.xml has no sparkle:edSignature; the signing key does not match the app's SUPublicEDKey"
+              exit 1
+            fi
+            if ! grep -qF "$expected_url" dist/appcast.xml; then
+              echo "::error::appcast.xml missing expected enclosure URL $expected_url"
+              exit 1
+            fi
+          fi
+
       - name: Delete macOS signing keychain
         if: always() && matrix.target == 'macos'
         shell: bash
@@ -453,6 +552,8 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/tsumiru-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/tsumiru-devid.p12"
           rm -f "$RUNNER_TEMP/tsumiru-notary-key.p8" || true
+          rm -f "$RUNNER_TEMP/tsumiru-entitlements.plist"
+          rm -rf "$RUNNER_TEMP"/sparkle-appcast.* || true
 
       - name: Package iOS (unsigned IPA)
         if: matrix.target == 'ios'

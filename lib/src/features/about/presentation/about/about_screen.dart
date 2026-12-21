@@ -31,6 +31,7 @@ import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/about_repository.dart';
 import '../../data/app_update.dart';
 import '../../data/hosted_web_update.dart';
+import '../../data/macos_app_updater.dart';
 import '../../domain/about/about_dto.dart';
 import '../../domain/server_update/server_update.dart';
 import 'controllers/about_controller.dart';
@@ -234,14 +235,24 @@ class AboutScreen extends HookConsumerWidget {
                           ),
                           onTap: serverHosted
                               ? () => const ServerSettingsRoute().push(context)
-                              : () => checkForUpdate(
-                                  title: packageInfo.appName,
-                                  context: context,
-                                  updateCallback: ref
-                                      .read(aboutRepositoryProvider)
-                                      .checkUpdate,
-                                  toast: toast,
-                                ),
+                              : () async {
+                                  final nativeUpdater = ref.read(
+                                    macOSAppUpdaterProvider,
+                                  );
+                                  if (nativeUpdater.isAvailable &&
+                                      await nativeUpdater.checkForUpdates()) {
+                                    return;
+                                  }
+                                  if (!context.mounted) return;
+                                  await checkForUpdate(
+                                    title: packageInfo.appName,
+                                    context: context,
+                                    updateCallback: ref
+                                        .read(aboutRepositoryProvider)
+                                        .checkUpdate,
+                                    toast: toast,
+                                  );
+                                },
                         ),
                       if (!isGooglePlayBuild && !serverHosted)
                         SettingsHighlightTarget(
@@ -252,9 +263,16 @@ class AboutScreen extends HookConsumerWidget {
                             value: ref
                                 .watch(checkForUpdatesOnLaunchProvider)
                                 .ifNull(true),
-                            onChanged: ref
-                                .read(checkForUpdatesOnLaunchProvider.notifier)
-                                .update,
+                            onChanged: (value) async {
+                              ref
+                                  .read(
+                                    checkForUpdatesOnLaunchProvider.notifier,
+                                  )
+                                  .update(value);
+                              await ref
+                                  .read(macOSAppUpdaterProvider)
+                                  .setAutomaticChecks(value);
+                            },
                           ),
                         ),
                       if (ref.watch(isWebProvider))
