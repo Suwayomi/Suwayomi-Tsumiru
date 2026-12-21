@@ -38,12 +38,17 @@ class AvifAwareFileImage extends ImageProvider<AvifAwareFileImage> {
   );
 
   Future<ui.Codec> _loadCodec(ImageDecoderCallback decode) async {
-    final length = await file.length();
-    if (length == 0) {
+    try {
+      final length = await file.length();
+      if (length == 0) {
+        PaintingBinding.instance.imageCache.evict(this);
+        throw StateError('$file is empty and cannot be loaded as an image.');
+      }
+      return await decode(await _buffer());
+    } on FileSystemException {
       PaintingBinding.instance.imageCache.evict(this);
-      throw StateError('$file is empty and cannot be loaded as an image.');
+      rethrow;
     }
-    return decode(await _buffer());
   }
 
   Future<ui.ImmutableBuffer> _buffer() async {

@@ -97,6 +97,7 @@ class OfflineDownloadManager {
   }
 
   Future<void> deleteChapter(OfflineChapter chapter) async {
+    if (!await store.isMediaAvailable()) return;
     // Clear state and page rows atomically before removing files; recovery can sweep leftover files.
     await db.transaction(() async {
       await db.setChapterDeviceState(

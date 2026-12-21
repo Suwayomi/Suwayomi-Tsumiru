@@ -4787,5 +4787,46 @@
   "getAppsIosMeta": "Sideload (IPA)",
   "getAppsAction": "Get",
   "getAppsFlathubAction": "Flathub",
-  "getAppsInstallGuideAction": "Install guide"
+  "getAppsInstallGuideAction": "Install guide",
+  "notificationDownloadsPausedStorageMissing": "SD card not found. Downloads will resume when it is back.",
+  "notificationDownloadsPausedStorageFull": "Not enough storage space. Free up space and tap Retry.",
+  "notificationDownloadsPausedStorageReadOnly": "SD card is read-only. Reinsert it or switch storage location.",
+  "offlineStorageLocation": "Storage location",
+  "offlineStorageInternal": "Internal storage",
+  "offlineStorageSdCard": "SD card",
+  "offlineStorageFreeSpace": "{free} free",
+  "@offlineStorageFreeSpace": {
+    "placeholders": {
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineStorageCardMissingBanner": "SD card not found. Downloads on it are unavailable until it is back.",
+  "offlineStorageSdUninstallWarning": "Android deletes downloads on the SD card if Tsumiru is uninstalled.",
+  "offlineStorageSwitchTitle": "Switch storage location?",
+  "offlineStorageSwitchConfirmWithBytes": "Switching to {location} clears {size} of on-device downloads. Reading progress and keep rules are kept, so kept series will download again.",
+  "@offlineStorageSwitchConfirmWithBytes": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineStorageSwitchConfirmEmpty": "Switch on-device downloads to {location}?",
+  "@offlineStorageSwitchConfirmEmpty": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineStorageSwitchLostCardTitle": "Switch to internal storage?",
+  "offlineStorageSwitchLostCardConfirm": "The SD card isn't available, so downloads on it can't be removed. Tsumiru will clear its on-device download list and start fresh on internal storage. Reading progress and keep rules are kept.",
+  "offlineStorageClearAndSwitch": "Clear and switch",
+  "offlineStorageSwitchAction": "Switch",
+  "offlineStorageSwitchFailed": "Could not switch storage location. Try again."
 }

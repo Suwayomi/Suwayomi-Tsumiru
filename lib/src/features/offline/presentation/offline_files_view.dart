@@ -32,6 +32,7 @@ import 'keep_rule_picker.dart';
 import 'offline_action_confirmations.dart';
 import 'offline_series_chapters_screen.dart';
 import 'offline_settings_format.dart';
+import 'offline_storage_location_widgets.dart';
 
 typedef _SeriesRow = OfflineSeriesEntry;
 
@@ -104,7 +105,13 @@ class OfflineFilesView extends HookConsumerWidget {
     }
 
     if (series.isEmpty) {
-      return Emoticons(title: context.l10n.offlineNoFiles);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const OfflineStorageMissingBanner(showSettingsAction: true),
+          Expanded(child: Emoticons(title: context.l10n.offlineNoFiles)),
+        ],
+      );
     }
 
     List<_SeriesRow> selectedRows() =>
@@ -213,6 +220,9 @@ class OfflineFilesView extends HookConsumerWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const OfflineStorageMissingBanner(
+                          showSettingsAction: true,
+                        ),
                         const DownloadStallBanner(),
                         if (desktop && !selecting)
                           Padding(

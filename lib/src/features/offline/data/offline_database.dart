@@ -1754,4 +1754,20 @@ class OfflineDatabase extends _$OfflineDatabase {
             .getSingle();
     return row.read(sum) ?? 0;
   }
+
+  /// Clears on-device download state and page rows while keeping reading progress and keep rules.
+  Future<void> resetDownloadedFilesPreservingProgress() =>
+      transaction(() async {
+        await customStatement(
+          "UPDATE offline_chapters "
+          "SET device_state = 'none', "
+          "bytes = 0, "
+          "failure_reason = NULL, "
+          "downloaded_at = NULL, "
+          "pinned = 0, "
+          "download_generation = download_generation + 1 "
+          "WHERE device_state != 'none' OR pinned != 0",
+        );
+        await delete(offlinePages).go();
+      });
 }

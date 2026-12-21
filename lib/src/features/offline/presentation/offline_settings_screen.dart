@@ -27,9 +27,11 @@ import '../data/background/catchup_settings.dart';
 import '../data/offline_download_providers.dart';
 import '../data/offline_repository.dart';
 import '../data/offline_settings_providers.dart';
+import '../data/offline_storage_location.dart';
 import 'inactive_account_catalogue_tiles.dart';
 import 'offline_server_mismatch_banner.dart';
 import 'offline_settings_format.dart';
+import 'offline_storage_location_widgets.dart';
 
 String _deleteWhileReadingLabel(BuildContext context, int value) =>
     switch (value) {
@@ -154,7 +156,9 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
   }
   final localDelete = ref.watch(localDeleteSettingsProvider);
   final backgroundCatchup = ref.watch(backgroundCatchupEnabledProvider);
+  final showStorageLocation = ref.watch(offlineStorageLocationVisibleProvider);
   return [
+    const OfflineStorageMissingBanner(),
     const OfflineServerMismatchBanner(showAfterDismissal: true),
     SettingsGroupHeading(
       label: context.l10n.offlineDownloadsSection,
@@ -295,6 +299,7 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
     SettingsGroupHeading(label: context.l10n.offlineStorageSection),
     SettingsGroupCard(
       children: [
+        if (showStorageLocation) const OfflineStorageLocationTile(),
         ListTile(
           title: Text(context.l10n.offlineStorageUsage),
           subtitle: Text(

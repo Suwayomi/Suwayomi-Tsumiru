@@ -25,6 +25,7 @@ import '../../manga_book/presentation/reader/controller/reader_load_ahead.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
 import '../../offline/data/background/catchup_settings.dart';
 import '../../offline/data/offline_repository.dart';
+import '../../offline/data/offline_storage_location.dart';
 import '../controller/server_controller.dart';
 import '../presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import '../presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
@@ -1298,6 +1299,18 @@ List<SettingsSearchEntry> get downloadsSettingsSearchEntries => [
       tab: 1,
     ).push(c),
     visible: (ref, _) => ref.watch(offlineEnabledProvider),
+    tabIndex: 1,
+  ),
+  SettingsSearchEntry(
+    id: 'offlineStorageLocation',
+    title: (l) => l.offlineStorageLocation,
+    breadcrumb: (l) =>
+        '${l.downloads} › ${l.downloadsOnDeviceTab} › ${l.offlineStorageSection}',
+    open: (c) => const DownloadsSettingsRoute(
+      highlight: 'offlineStorageLocation',
+      tab: 1,
+    ).push(c),
+    visible: (ref, _) => ref.watch(offlineStorageLocationVisibleProvider),
     tabIndex: 1,
   ),
   SettingsSearchEntry(

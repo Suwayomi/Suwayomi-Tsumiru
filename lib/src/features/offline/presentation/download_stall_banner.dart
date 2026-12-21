@@ -12,13 +12,21 @@ class DownloadStallBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reason = ref.watch(effectiveDownloadStallProvider);
-    if (reason == null) return const SizedBox.shrink();
+    // OfflineStorageMissingBanner already surfaces missing SD card notices.
+    if (reason == null || reason == 'storage_missing') {
+      return const SizedBox.shrink();
+    }
     return MaterialBanner(
       content: Text(switch (reason) {
         'wifi' => context.l10n.notificationDownloadsPausedWifi,
         'connection' => context.l10n.notificationDownloadsPausedNoServer,
         'budget' => context.l10n.notificationDownloadsPausedBudget,
         'background' => context.l10n.notificationDownloadsPausedBackground,
+        'storage_missing' =>
+          context.l10n.notificationDownloadsPausedStorageMissing,
+        'storage_full' => context.l10n.notificationDownloadsPausedStorageFull,
+        'storage_readonly' =>
+          context.l10n.notificationDownloadsPausedStorageReadOnly,
         _ => context.l10n.notificationDownloadsPausedService,
       }),
       leading: const Icon(FluentIcons.cloud_off_24_regular),

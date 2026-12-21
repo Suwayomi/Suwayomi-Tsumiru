@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
@@ -161,7 +162,10 @@ class _SpreadImage extends StatefulWidget {
 
 class _SpreadImageState extends State<_SpreadImage> {
   ImageStream? _stream;
-  late final ImageStreamListener _listener = ImageStreamListener(_onImage);
+  late final ImageStreamListener _listener = ImageStreamListener(
+    _onImage,
+    onError: (_, _) {},
+  );
   bool _isWide = false;
 
   @override
@@ -212,6 +216,14 @@ class _SpreadImageState extends State<_SpreadImage> {
     super.dispose();
   }
 
+  Widget _buildErrorPlaceholder(BuildContext context) => Center(
+    child: Icon(
+      FluentIcons.image_off_24_regular,
+      size: 36,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (widget.half != PageHalf.full) {
@@ -224,7 +236,10 @@ class _SpreadImageState extends State<_SpreadImage> {
           child: Align(
             alignment: alignment,
             widthFactor: 0.5,
-            child: Image(image: widget.imageProvider),
+            child: Image(
+              image: widget.imageProvider,
+              errorBuilder: (ctx, _, _) => _buildErrorPlaceholder(ctx),
+            ),
           ),
         ),
       );
@@ -239,12 +254,16 @@ class _SpreadImageState extends State<_SpreadImage> {
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             alignment: widget.alignment,
-            child: Image(image: widget.imageProvider),
+            child: Image(
+              image: widget.imageProvider,
+              errorBuilder: (ctx, _, _) => _buildErrorPlaceholder(ctx),
+            ),
           )
         : Image(
             image: widget.imageProvider,
             fit: widget.fit,
             alignment: widget.alignment,
+            errorBuilder: (ctx, _, _) => _buildErrorPlaceholder(ctx),
           );
     if (widget.rotateWide && _isWide) {
       return RotatedBox(

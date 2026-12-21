@@ -15,6 +15,11 @@ import 'package:tsumiru/src/features/offline/data/offline_page_store.dart';
 /// does — a stub that made [writePage] immediately visible would let a test
 /// pass on a half-downloaded chapter the real store would never show.
 class FakePageStore implements OfflinePageStore {
+  bool mediaAvailable = true;
+
+  @override
+  Future<bool> isMediaAvailable() async => mediaAvailable;
+
   /// Committed pages: chapterId -> pageIndex -> bytes.
   final committed = <int, Map<int, int>>{};
 

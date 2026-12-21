@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import '../../account/data/account_permission.dart';
+import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
 
 /// A 401 that permits one auth refresh and retry.
@@ -175,6 +176,9 @@ class ChapterDownloadEngine {
       } on AccountPermissionDenied catch (e) {
         if (isCancelled()) return const _PageCancelled();
         return _PageError(e);
+      } on OfflineStorageUnavailableException catch (e) {
+        if (isCancelled()) return const _PageCancelled();
+        return _PageOffline(e.reason);
       } on PageOfflineException catch (e) {
         if (isCancelled()) return const _PageCancelled();
         // Offline work remains resumable; retrying cannot help until connectivity changes.
