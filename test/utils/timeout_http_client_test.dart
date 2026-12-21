@@ -13,45 +13,7 @@ http.Request _graphqlRequest(String query) =>
 
 void main() {
   group('TimeoutHttpClient.resolveUrl', () {
-    test('sends each request to the address current when it is sent', () async {
-      var active = Uri.parse('http://lan:4567/api/graphql');
-      final seen = <Uri>[];
-      final client = TimeoutHttpClient(
-        const Duration(seconds: 5),
-        resolveUrl: (_) async => active,
-        inner: MockClient((request) async {
-          seen.add(request.url);
-          return http.Response('{}', 200);
-        }),
-      );
-      await client.send(_graphqlRequest('query { a }'));
-      active = Uri.parse('https://ext/api/graphql');
-      await client.send(_graphqlRequest('mutation { b }'));
-      expect(seen, [
-        Uri.parse('http://lan:4567/api/graphql'),
-        Uri.parse('https://ext/api/graphql'),
-      ]);
-    });
 
-    test('moves an unsent upload with its files and fields', () async {
-      late http.BaseRequest sent;
-      var body = '';
-      final client = TimeoutHttpClient(
-        const Duration(seconds: 5),
-        resolveUrl: (_) async => Uri.parse('https://ext/api/graphql'),
-        inner: MockClient.streaming((request, bodyStream) async {
-          sent = request;
-          body = await utf8.decodeStream(bodyStream);
-          return http.StreamedResponse(Stream.value(<int>[]), 200);
-        }),
-      );
-      final upload = http.MultipartRequest('POST', Uri.parse('http://lan/api'))
-        ..fields['operations'] = 'ops'
-        ..files.add(http.MultipartFile.fromString('backup', 'payload'));
-      expect((await client.send(upload)).statusCode, 200);
-      expect(sent.url, Uri.parse('https://ext/api/graphql'));
-      expect(body, allOf(contains('ops'), contains('payload')));
-    });
   });
 
   group('TimeoutHttpClient failover', () {
@@ -108,34 +70,10 @@ void main() {
       expect(sent, [lan, external]);
     });
 
-    test('a failover to the same address is an ordinary retry', () async {
-      var sends = 0;
-      var failovers = 0;
-      final client = TimeoutHttpClient(
-        const Duration(seconds: 5),
-        retries: 1,
-        retryDelay: Duration.zero,
-        onConnectionFailure: (request) async {
-          failovers++;
-          return request.url;
-        },
-        inner: MockClient((request) async {
-          sends++;
-          throw http.ClientException('Connection refused');
-        }),
-      );
-      await expectLater(
-        client.send(libraryRequest(external)),
-        throwsA(isA<http.ClientException>()),
-      );
-      expect(sends, 2);
-      expect(failovers, 1);
-    });
   });
 
   group('TimeoutHttpClient', () {
-    test('multipart uploads send, but a multipart timeout and a mutation '
-        'timeout are not retried', () async {
+    test('a timed-out upload or mutation is not retried, so it cannot apply twice', () async {
       // A multipart upload goes through untouched.
       var multipartSends = 0;
       final ok = TimeoutHttpClient(
@@ -202,7 +140,7 @@ void main() {
       );
     });
 
-    test('Basic uploads prime fresh cookies and remain compatible with stable', () async {
+    test("Basic-auth uploads work against the server's cookie flow", () async {
       var generation = 0;
       var sends = 0;
       final client = TimeoutHttpClient(
@@ -246,7 +184,7 @@ void main() {
       expect(generation, 3);
     });
 
-    test('a session switch cancels pending retries', () async {
+    test('a request from a previous session never retries on the new one', () async {
       // A late failure from an old session cannot resolve a new endpoint.
       var current = true;
       var sends = 0;

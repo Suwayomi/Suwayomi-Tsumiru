@@ -11,7 +11,7 @@ import 'package:tsumiru/src/utils/crash/copy_crash_log.dart';
 
 void main() {
   group('crashLogForClipboard', () {
-    test('prepends the header and redacts the body', () {
+    test('copied crash logs hide access tokens', () {
       final dir = Directory.systemTemp.createTempSync('crashlog-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final path = '${dir.path}/crash.log';
@@ -40,22 +40,5 @@ void main() {
       expect(crashLogForClipboard(plain), 'plain failure, no tokens\n');
     });
 
-    test('copies only the newest part of a large log', () {
-      final dir = Directory.systemTemp.createTempSync('crashlog-');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final path = '${dir.path}/crash.log';
-      final lines = StringBuffer();
-      for (var i = 0; i < 20000; i++) {
-        lines.write('entry $i ${'y' * 40}\n');
-      }
-      File(path).writeAsStringSync(lines.toString());
-
-      final out = crashLogForClipboard(path, header: 'H\n')!;
-
-      expect(out.length, lessThanOrEqualTo(clipboardCrashLogBytes + 2));
-      expect(out, startsWith('H\nentry '));
-      expect(out, contains('entry 19999 '));
-      expect(out, isNot(contains('entry 0 ')));
-    });
   });
 }

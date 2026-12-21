@@ -9,7 +9,7 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 
 void main() {
   test(
-    'a session change before or during the read aborts the connect',
+    'no live connection is opened for a session that changed during sign-in',
     () async {
       await expectLater(
         uiLoginSocketPayload(

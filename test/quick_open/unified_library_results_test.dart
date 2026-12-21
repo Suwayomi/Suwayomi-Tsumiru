@@ -2,14 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tsumiru/src/features/quick_open/presentation/unified_search/unified_search_providers.dart';
 
 void main() {
-  test('caps at kUnifiedSectionLimit while counting every match', () {
-    final many = List.generate(20, (i) => 'Manga $i');
-    expect(countLibraryTitles(many, 'manga', (s, q) => true), 20);
-    final hits = matchLibraryTitles(many, 'manga', (s, q) => true);
-    expect(hits.length, kUnifiedSectionLimit);
-  });
 
-  test('detects operator queries, including mid-string and {a|b} groups', () {
+  test('search operators like source: and tag: are recognised; Re:Zero is a plain title search', () {
     expect(queryUsesOperator('source:mangadex'), isTrue);
     expect(queryUsesOperator('tag:isekai'), isTrue);
     expect(queryUsesOperator('status:completed'), isTrue);

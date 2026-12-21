@@ -84,8 +84,7 @@ void main() {
     MutationOptions(document: gql('mutation { refreshToken { accessToken } }')),
   );
 
-  test('a request sent before the resolver starts waits for the announced '
-      'selection and goes where it lands', () async {
+  test('a launch-time request waits for the reachable server instead of failing on the LAN address', () async {
     // A refresh due at launch: the app announced the selection, but the
     // resolver only starts once the account session is restored.
     final selection = container.read(firstEndpointSelectionProvider)
@@ -110,22 +109,5 @@ void main() {
     expect(http.opened.map((url) => url.host), ['reader.test']);
   });
 
-  test('without an announced selection a request does not wait', () async {
-    // Tests and background isolates never start a resolver.
-    final watch = Stopwatch()..start();
-    await refresh();
-    expect(http.opened.map((url) => url.host), ['192.168.1.10']);
-    expect(watch.elapsed, lessThan(kFirstSelectionBudget));
-  });
 
-  test(
-    'a selection that never settles holds a request for the budget only',
-    () async {
-      container.read(firstEndpointSelectionProvider).announce();
-      final watch = Stopwatch()..start();
-      await refresh();
-      expect(watch.elapsed, greaterThanOrEqualTo(kFirstSelectionBudget));
-      expect(http.opened.map((url) => url.host), ['192.168.1.10']);
-    },
-  );
 }

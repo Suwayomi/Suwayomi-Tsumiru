@@ -55,7 +55,7 @@ class _Categories extends CategoryController {
 }
 
 void main() {
-  testWidgets('the go-to list uses visible categories, not the raw list', (
+  testWidgets('hidden categories do not appear in search', (
     tester,
   ) async {
     // 'Pornhwa' is in the raw list but NOT the visible set (it's hidden).

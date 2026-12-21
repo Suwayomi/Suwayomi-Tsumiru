@@ -7,7 +7,7 @@ import 'package:tsumiru/src/utils/misc/toast/toast.dart';
 
 void main() {
   testWidgets(
-    'browser failure copies the sign-in link with feedback that excludes its state',
+    'when the browser cannot open, the sign-in link is copied and its secret state is not shown on screen',
     (tester) async {
       const url =
           'https://tracker.test/authorize?state=secret-nonce&code=private-code';

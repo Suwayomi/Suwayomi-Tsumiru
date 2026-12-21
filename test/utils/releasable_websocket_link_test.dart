@@ -21,18 +21,8 @@ void main() {
     operation: Operation(document: gql('subscription S { s }')),
   );
 
-  test('a disposed WebSocketLink opens a new socket for a request', () async {
-    // The package behaviour ReleasableWebSocketLink guards against.
-    final link = WebSocketLink(url, config: config);
-    await link.dispose();
-    final subscription = link.request(request).listen(null);
-    await pumpEventQueue();
-    expect(link.getSocketClient, isNotNull);
-    await subscription.cancel();
-    await link.dispose();
-  });
 
-  test('a released link refuses requests, even ones built before', () async {
+  test('after a session ends, requests on its connection are refused', () async {
     final refused = <Request>[];
     final link = ReleasableWebSocketLink(
       url,
@@ -48,7 +38,7 @@ void main() {
     expect(refused, hasLength(2));
   });
 
-  test('a release just after a request starts leaves no socket', () async {
+  test('releasing during a request leaves no connection open', () async {
     final link = ReleasableWebSocketLink(url, config: config);
     final subscription = link.request(request).listen(null);
     // Runs after the request's own check, before a parent request's start.

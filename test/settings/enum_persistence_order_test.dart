@@ -94,11 +94,11 @@ void main() {
     'ZoomStart': ZoomStart.values.map((e) => e.name).toList(),
   };
 
-  for (final name in expected.keys) {
-    test('$name index-persistence order is unchanged (append-only)', () {
+  test('index-persisted enums keep their declaration order (append-only)', () {
+    for (final name in expected.keys) {
       expect(actual[name], expected[name],
           reason: 'Reordering/inserting a value in $name remaps every saved '
               'preference. Append new values at the end instead.');
-    });
-  }
+    }
+  });
 }

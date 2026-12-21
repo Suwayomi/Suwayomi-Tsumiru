@@ -32,7 +32,7 @@ void main() {
     setUp(() => tempDir = Directory.systemTemp.createTempSync('tsumiru-avif-'));
     tearDown(() => tempDir.deleteSync(recursive: true));
 
-    test('malformed AVIF never replaces the original', () async {
+    test('a failed AVIF conversion leaves the original file unchanged', () async {
       final original = Uint8List.fromList([..._ftypAvif(), 0, 1, 2, 3]);
       final file = File('${tempDir.path}/page.avif')
         ..writeAsBytesSync(original);
@@ -46,7 +46,7 @@ void main() {
       );
     });
 
-    test('encoded AVIF above the size cap is left in place', () async {
+    test('an oversized AVIF is left unchanged', () async {
       final file = File('${tempDir.path}/huge.avif');
       final handle = file.openSync(mode: FileMode.write);
       handle

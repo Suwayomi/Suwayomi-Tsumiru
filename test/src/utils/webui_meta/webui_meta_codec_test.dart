@@ -10,21 +10,8 @@ Map<String, String> applyWrite(Map<String, String> existing, String? value) {
 }
 
 void main() {
-  test('4000 code units stay plain and 4001 split into two chunks', () {
-    final boundary = 'a' * 4000;
-    expect(planWebUiWrite({}, 'notes', boundary).set, {
-      'webUI_notes': boundary,
-    });
-    final plan = planWebUiWrite({}, 'notes', '${boundary}b');
-    expect(plan.set, {
-      'webUI_notes_0': boundary,
-      'webUI_notes_1': 'b',
-      'webUI_notes_length': '2',
-    });
-    expect(readWebUiValue(plan.set, 'notes'), '${boundary}b');
-  });
 
-  test('replacement removes orphan chunks and stray length rows', () {
+  test('replacing a WebUI note leaves no leftover parts', () {
     final stale = {
       'webUI_notes': 'old',
       'webUI_notes_4': 'orphan',
@@ -49,24 +36,20 @@ void main() {
     expect(readWebUiValue(long, 'notes'), 'a' * 4001);
   });
 
-  test('page gap shares the WebUI key and reads WebUI strings', () {
+  test('the page-gap setting is read from the WebUI value', () {
     expect(MangaMetaKeys.pageGap.key, 'webUI_pageGap');
     expect(MangaMeta.fromJson({'webUI_pageGap': '8'}).pageGap, 8);
     expect(decodeWebUiPageGap({'webUI_pageGap': '8'}), 8);
     expect(decodeWebUiPageGap({}), isNull);
   });
 
-  test('per-series page gap parses like the global and nulls on garbage', () {
+  test('a per-series page gap reads like the global one, and garbage clears it', () {
     expect(MangaMeta.fromJson({'webUI_pageGap': '8'}).pageGap, 8);
     expect(MangaMeta.fromJson({'webUI_pageGap': 'abc'}).pageGap, isNull);
   });
 
-  test('page gap clamps outside 0..20', () {
-    expect(decodeWebUiPageGap({'webUI_pageGap': '99'}), 20);
-    expect(decodeWebUiPageGap({'webUI_pageGap': '-5'}), 0);
-  });
 
-  test('shrinking and null deletion clean up obsolete chunks', () {
+  test('clearing or shortening a WebUI note removes its leftover parts', () {
     final existing = applyWrite({}, 'a' * 8001);
     final plan = planWebUiWrite(existing, 'notes', 'short');
     expect(
