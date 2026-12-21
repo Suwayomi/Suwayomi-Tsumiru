@@ -370,25 +370,17 @@ jobs:
             echo "::warning::MACOS_CERTIFICATE_P12_BASE64 is not set; shipping an ad-hoc signed macOS build"
           else
             KC="$RUNNER_TEMP/tsumiru-signing.keychain-db"
-            KCPW="$(printf '%s-%s-%s-%s' "$RANDOM" "$RANDOM" "$RANDOM" "$RANDOM" | base64)"
+            KCPW="$(uuidgen)"
             P12="$RUNNER_TEMP/tsumiru-devid.p12"
             CER="$RUNNER_TEMP/DeveloperIDG2CA.cer"
             P8="$RUNNER_TEMP/tsumiru-notary-key.p8"
             NOTARY_ZIP="$RUNNER_TEMP/tsumiru-macos-notary.zip"
             SUBMIT_JSON="$RUNNER_TEMP/notary-submit.json"
             SIGN_ID="Developer ID Application: Aaron Bamblett (4752R726J6)"
-            # GNU base64 decodes with --decode, macOS base64 with -D.
-            decode_stdin() {
-              if printf '' | base64 --decode >/dev/null 2>&1; then
-                base64 --decode
-              else
-                base64 -D
-              fi
-            }
             security create-keychain -p "$KCPW" "$KC"
             security unlock-keychain -p "$KCPW" "$KC"
             security set-keychain-settings -t 3600 "$KC"
-            printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | decode_stdin > "$P12"
+            printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 -D > "$P12"
             security import "$P12" -k "$KC" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
             rm -f "$P12"
             curl -fsSL -o "$CER" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
@@ -420,12 +412,13 @@ jobs:
             codesign --force --timestamp --options runtime --keychain "$KC" --sign "$SIGN_ID" --entitlements macos/Runner/Release.entitlements "$APP"
             codesign --verify --deep --strict --verbose=2 "$APP"
             ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
-            printf '%s' "$APPLE_API_KEY_P8_BASE64" | decode_stdin > "$P8"
+            printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 -D > "$P8"
             chmod 600 "$P8"
-            xcrun notarytool submit "$NOTARY_ZIP" --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --timeout 30m --output-format json > "$SUBMIT_JSON"
-            notarize_status="$(sed -n 's/^ *"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SUBMIT_JSON" | head -1)"
-            submission_id="$(sed -n 's/^ *"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SUBMIT_JSON" | head -1)"
-            if [ "$notarize_status" != "Accepted" ]; then
+            submit_rc=0
+            if ! xcrun notarytool submit "$NOTARY_ZIP" --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --timeout 30m --output-format json > "$SUBMIT_JSON"; then submit_rc=1; fi
+            notarize_status="$(plutil -extract status raw -o - "$SUBMIT_JSON" 2>/dev/null || true)"
+            submission_id="$(plutil -extract id raw -o - "$SUBMIT_JSON" 2>/dev/null || true)"
+            if [ "$submit_rc" -ne 0 ] || [ "$notarize_status" != "Accepted" ]; then
               xcrun notarytool log "$submission_id" --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
               echo "::error::Notarization failed with status $notarize_status (submission $submission_id)"
               exit 1
