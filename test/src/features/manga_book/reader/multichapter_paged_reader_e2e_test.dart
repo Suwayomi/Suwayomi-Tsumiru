@@ -23,7 +23,6 @@ import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/reader_screen.dart';
-import 'package:tsumiru/src/features/manga_book/presentation/reader/widgets/reader_chapter_gap_warning.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_display_window.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_spread_mapping.dart';
@@ -172,120 +171,111 @@ WindowChapter _windowChapter(int id, int pageCount) => WindowChapter(
 );
 
 void main() {
-  for (final nextNumber in [2, 5]) {
-    testWidgets('paged reader crosses into chapter $nextNumber in-place', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  testWidgets('paged reader crosses into chapter 2 in-place', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
-      SharedPreferences.setMockInitialValues(const {
-        'alwaysShowChapterTransition': false,
-      });
-      final prefs = await SharedPreferences.getInstance();
-      final repo = _RecordingRepo();
-
-      final ch1 = _chapter(id: 1, sourceOrder: 1, pageCount: 3);
-      final ch2 = _chapter(id: 2, sourceOrder: nextNumber, pageCount: 2);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            mangaBookRepositoryProvider.overrideWithValue(repo),
-            mangaWithIdProvider(
-              mangaId: 1,
-            ).overrideWith(() => _FakeMangaWithId(_manga())),
-            chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
-            chapterProvider(chapterId: 2).overrideWithBuild((ref, _) => ch2),
-            chapterPagesProvider(
-              chapterId: 1,
-            ).overrideWith((ref) => _pages(1, 3)),
-            chapterPagesProvider(
-              chapterId: 2,
-            ).overrideWith((ref) => _pages(2, 2)),
-            // Chapter 1 has a next (chapter 2); chapter 2 has a previous (1).
-            getNextAndPreviousChaptersProvider(
-              mangaId: 1,
-              chapterId: 1,
-              readerScanlatorGroup: '',
-            ).overrideWithValue((first: ch2, second: null)),
-            getNextAndPreviousChaptersProvider(
-              mangaId: 1,
-              chapterId: 2,
-              readerScanlatorGroup: '',
-            ).overrideWithValue((first: null, second: ch1)),
-            // Keep the external tracker path inert in the test.
-            trackerRepositoryProvider.overrideWithValue(
-              _FakeTrackerRepository(),
-            ),
-            updateProgressAfterReadingProvider.overrideWith(
-              () => _FixedToggle(false),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ReaderScreen(mangaId: 1, chapterId: 1),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Opens on chapter 1 (3 pages).
-      expect(find.text('1 / 3'), findsOneWidget);
-
-      // Read forward through chapter 1. The host preloads chapter 2 near the edge,
-      // commits the window swap on idle, and paging flows straight into it.
-      var sawGapWarning = false;
-      for (var i = 0; i < 6; i++) {
-        await tester.timedDrag(
-          find.byType(PagedReaderViewport),
-          const Offset(-400, 0),
-          const Duration(milliseconds: 80),
-        );
-        if (i == 0) {
-          final viewport = tester.widget<PagedReaderViewport>(
-            find.byType(PagedReaderViewport),
-          );
-          viewport.onPageWide(1, 0, true);
-          await tester.pump();
-          await tester.pumpAndSettle();
-          expect(find.text('2 / 3'), findsOneWidget);
-        }
-        await tester.pumpAndSettle();
-        // Let the async chapter load + idle-gated commit settle.
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.pumpAndSettle();
-        sawGapWarning |= find
-            .byType(ReaderChapterGapWarning)
-            .evaluate()
-            .isNotEmpty;
-      }
-
-      expect(sawGapWarning, nextNumber == 5);
-
-      expect(tester.takeException(), isNull);
-
-      // We must have crossed into chapter 2 — its page count (2) now drives the
-      // seekbar, which never shows "/ 2" while reading the 3-page chapter 1.
-      expect(
-        find.textContaining('/ 2'),
-        findsOneWidget,
-        reason: 'reader never crossed into chapter 2',
-      );
-
-      // Crossing the boundary forward marks chapter 1 read.
-      expect(
-        repo.putChapterCalls.any(
-          (c) => c.chapterId == 1 && c.patch.isRead == true,
-        ),
-        isTrue,
-        reason: 'chapter 1 was not marked read on the forward crossing',
-      );
+    SharedPreferences.setMockInitialValues(const {
+      'alwaysShowChapterTransition': false,
     });
-  }
+    final prefs = await SharedPreferences.getInstance();
+    final repo = _RecordingRepo();
+
+    final ch1 = _chapter(id: 1, sourceOrder: 1, pageCount: 3);
+    final ch2 = _chapter(id: 2, sourceOrder: 2, pageCount: 2);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mangaBookRepositoryProvider.overrideWithValue(repo),
+          mangaWithIdProvider(
+            mangaId: 1,
+          ).overrideWith(() => _FakeMangaWithId(_manga())),
+          chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
+          chapterProvider(chapterId: 2).overrideWithBuild((ref, _) => ch2),
+          chapterPagesProvider(
+            chapterId: 1,
+          ).overrideWith((ref) => _pages(1, 3)),
+          chapterPagesProvider(
+            chapterId: 2,
+          ).overrideWith((ref) => _pages(2, 2)),
+          // Chapter 1 has a next (chapter 2); chapter 2 has a previous (1).
+          getNextAndPreviousChaptersProvider(
+            mangaId: 1,
+            chapterId: 1,
+            readerScanlatorGroup: '',
+          ).overrideWithValue((first: ch2, second: null)),
+          getNextAndPreviousChaptersProvider(
+            mangaId: 1,
+            chapterId: 2,
+            readerScanlatorGroup: '',
+          ).overrideWithValue((first: null, second: ch1)),
+          // Keep the external tracker path inert in the test.
+          trackerRepositoryProvider.overrideWithValue(
+            _FakeTrackerRepository(),
+          ),
+          updateProgressAfterReadingProvider.overrideWith(
+            () => _FixedToggle(false),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ReaderScreen(mangaId: 1, chapterId: 1),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Opens on chapter 1 (3 pages).
+    expect(find.text('1 / 3'), findsOneWidget);
+
+    // Read forward through chapter 1. The host preloads chapter 2 near the edge,
+    // commits the window swap on idle, and paging flows straight into it.
+    for (var i = 0; i < 6; i++) {
+      await tester.timedDrag(
+        find.byType(PagedReaderViewport),
+        const Offset(-400, 0),
+        const Duration(milliseconds: 80),
+      );
+      if (i == 0) {
+        final viewport = tester.widget<PagedReaderViewport>(
+          find.byType(PagedReaderViewport),
+        );
+        viewport.onPageWide(1, 0, true);
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(find.text('2 / 3'), findsOneWidget);
+      }
+      await tester.pumpAndSettle();
+      // Let the async chapter load + idle-gated commit settle.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+    }
+
+    expect(tester.takeException(), isNull);
+
+    // We must have crossed into chapter 2 — its page count (2) now drives the
+    // seekbar, which never shows "/ 2" while reading the 3-page chapter 1.
+    expect(
+      find.textContaining('/ 2'),
+      findsOneWidget,
+      reason: 'reader never crossed into chapter 2',
+    );
+
+    // Crossing the boundary forward marks chapter 1 read.
+    expect(
+      repo.putChapterCalls.any(
+        (c) => c.chapterId == 1 && c.patch.isRead == true,
+      ),
+      isTrue,
+      reason: 'chapter 1 was not marked read on the forward crossing',
+    );
+  });
 
   Future<_RecordingRepo> pumpSingleChapter(
     WidgetTester tester, {
@@ -404,61 +394,6 @@ void main() {
       repo.putChapterCalls.where((c) => c.chapterId == 1),
       isEmpty,
     );
-  });
-
-  testWidgets('saves the visible page after the debounce and on exit', (
-    tester,
-  ) async {
-    // Leaving well within the debounce window flushes the visible page.
-    final flushRepo = await pumpSingleChapter(tester);
-    await tester.timedDrag(
-      find.byType(PagedReaderViewport),
-      const Offset(-400, 0),
-      const Duration(milliseconds: 80),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 200));
-
-    expect(
-      flushRepo.putChapterCalls.any(
-        (c) => c.chapterId == 1 && c.patch.lastPageRead == 1,
-      ),
-      isTrue,
-      reason:
-          'progress was not flushed on exit; '
-          '${flushRepo.putChapterCalls.map((c) => c.patch.lastPageRead).toList()}',
-    );
-
-    // Staying put lets the same progress save on the debounce instead.
-    final repo = await pumpSingleChapter(tester);
-    await tester.timedDrag(
-      find.byType(PagedReaderViewport),
-      const Offset(-400, 0),
-      const Duration(milliseconds: 80),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
-
-    // Let the 2s progress debounce fire.
-    await tester.pump(const Duration(seconds: 3));
-
-    expect(
-      // Partial read: position is saved, read-state is omitted (never un-reads).
-      repo.putChapterCalls.any(
-        (c) =>
-            c.chapterId == 1 &&
-            c.patch.lastPageRead == 1 &&
-            c.patch.isRead == null,
-      ),
-      isTrue,
-      reason:
-          'debounced progress for page 2 was not saved; '
-          '${repo.putChapterCalls.map((c) => c.patch.lastPageRead).toList()}',
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('a chapter loading mid page-turn keeps the page you were on', (

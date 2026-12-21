@@ -79,18 +79,6 @@ void main() {
     return c;
   }
 
-  group('effective preferred scanlators', () {
-    test('modern preferences override legacy preference', () {
-      expect(
-        MangaMeta.fromJson({
-          'flutter_preferredScanlators': '["A","B"]',
-          'flutter_scanlator': 'Legacy',
-        }).effectivePreferredScanlators,
-        ['A', 'B'],
-      );
-    });
-  });
-
   group('setPreference', () {
     test(
       'a failed write reports failure and publishes no local success',

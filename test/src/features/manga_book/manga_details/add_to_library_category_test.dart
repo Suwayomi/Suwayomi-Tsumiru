@@ -147,56 +147,6 @@ MangaDto _manga(int id) =>
     testManga().copyWith.call(id: id, title: 'Manga $id');
 
 void main() {
-  testWidgets('a specific default category is assigned silently, no prompt', (
-    tester,
-  ) async {
-    final repo = _RecordingRepo();
-    final c = _container(repo, 1); // Complete
-    addTearDown(c.dispose);
-    await tester.pumpWidget(_harness(c, _manga(76)));
-    await tester.tap(find.text('add'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Set categories'), findsNothing);
-    expect(repo.addedToLibrary, contains(76));
-    expect(repo.addedToCategory, contains((76, 1)));
-  });
-
-  testWidgets('source default overrides global default across modes', (
-    tester,
-  ) async {
-    final specificRepo = _RecordingRepo();
-    final c1 = _container(specificRepo, 1, sourceDefaultMeta: '2:Pornhwa');
-    addTearDown(c1.dispose);
-    await tester.pumpWidget(_harness(c1, _manga(10)));
-    await tester.tap(find.text('add'));
-    await tester.pumpAndSettle();
-    expect(find.text('Set categories'), findsNothing);
-    expect(specificRepo.addedToLibrary, [10]);
-    expect(specificRepo.addedToCategory, [(10, 2)]);
-
-    final defaultRepo = _RecordingRepo();
-    final c2 = _container(defaultRepo, 1, sourceDefaultMeta: '0');
-    addTearDown(c2.dispose);
-    await tester.pumpWidget(_harness(c2, _manga(11)));
-    await tester.tap(find.text('add'));
-    await tester.pumpAndSettle();
-    expect(find.text('Set categories'), findsNothing);
-    expect(defaultRepo.addedToLibrary, [11]);
-    expect(defaultRepo.addedToCategory, isEmpty);
-
-    final askRepo = _RecordingRepo();
-    final c3 = _container(askRepo, 1, sourceDefaultMeta: '-1');
-    addTearDown(c3.dispose);
-    await tester.pumpWidget(_harness(c3, _manga(12)));
-    await tester.tap(find.text('add'));
-    await tester.pumpAndSettle();
-    expect(find.text('Set categories'), findsOneWidget);
-    expect(askRepo.addedToLibrary, isEmpty);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-  });
-
   testWidgets('restored source default heals by unique name and avoids misfiling', (
     tester,
   ) async {

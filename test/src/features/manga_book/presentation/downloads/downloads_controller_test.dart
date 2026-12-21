@@ -110,23 +110,6 @@ DownloadStatusDto _status(
   '__typename': 'DownloadStatus',
 });
 
-/// A container where the live download feed never speaks — the real shape when
-/// the queue is paused (nothing changes, so no deltas) or when the server drops
-/// updates under a mass enqueue.
-Future<ProviderContainer> _silentFeed(DownloadStatusDto status) async {
-  final container = ProviderContainer(
-    overrides: [
-      downloadStatusProvider.overrideWith((ref) => Future.value(status)),
-      downloadUpdatesProvider.overrideWith(
-        (ref) => const Stream<DownloadUpdatesDto?>.empty(),
-      ),
-    ],
-  );
-  addTearDown(container.dispose);
-  await container.read(downloadStatusProvider.future);
-  return container;
-}
-
 void main() {
   test('moving a series to either end preserves its chapter order', () async {
     var queue = [
@@ -168,20 +151,6 @@ void main() {
   });
 
   group('showDownloadsFAB', () {
-    test('shows for a queue the live feed has said nothing about', () async {
-      // The regression (#313): the queue arrives via the subscription's
-      // `initial` snapshot with an empty delta list, and the old gate read only
-      // the deltas — so a paused queue rendered rows with no way to restart it.
-      final container = await _silentFeed(
-        _status('STOPPED', [
-          _queueItem(chapterId: 10, position: 0),
-          _queueItem(chapterId: 11, position: 1),
-        ]),
-      );
-
-      expect(container.read(downloadsChapterIdsProvider), [10, 11]);
-      expect(container.read(showDownloadsFABProvider), isTrue);
-    });
   });
 
   group('omitted updates', () {

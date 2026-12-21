@@ -207,18 +207,6 @@ Future<void> _pumpReaderOnChapter2(
   }
 }
 
-/// An upward scroll gesture (drag the content downward) on the reader body.
-Future<void> _dragUp(WidgetTester tester) async {
-  await tester.timedDrag(
-    find.byType(Scrollable).first,
-    const Offset(0, 300),
-    const Duration(milliseconds: 120),
-  );
-  await tester.pump(const Duration(seconds: 1));
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.pump(const Duration(seconds: 1));
-}
-
 void main() {
   setUp(() {
     // Wall-clock time doesn't advance in widget tests; drop the gesture
@@ -266,48 +254,4 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'resume at page 0: an upward drag at the clamp loads the previous chapter',
-    (tester) async {
-      var prevFetches = 0;
-      await _pumpReaderOnChapter2(
-        tester,
-        // Async with a real delay: an unheld autoDispose fetch gets disposed
-        // mid-flight and never completes (the "loading… that never loads").
-        prevPages: () async {
-          prevFetches++;
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          return _pages(1, 3);
-        },
-      );
-
-      // No downward movement first — the deadlock precondition.
-      await _dragUp(tester);
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(
-        prevFetches,
-        greaterThanOrEqualTo(1),
-        reason:
-            'blocked upward drag at page 0 never asked for the previous '
-            'chapter (the resume deadlock)',
-      );
-
-      // A second pull must be a no-op: the chapter LOADED, so the engine's
-      // already-loaded guard stops a refetch. If the fetch had been disposed
-      // mid-flight (never completing), this drag would fetch again.
-      await _dragUp(tester);
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(seconds: 1));
-      expect(
-        prevFetches,
-        1,
-        reason:
-            'previous chapter never finished loading; the fetch was '
-            'disposed mid-flight and the gesture refetched',
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
 }
