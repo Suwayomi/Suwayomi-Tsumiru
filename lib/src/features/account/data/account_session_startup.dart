@@ -15,6 +15,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/platform/is_android_native.dart';
+import '../../../utils/platform/supports_local_notifications.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../migration/controller/bulk_migration_providers.dart';
 import '../../notifications/controller/notifications_controller.dart';
@@ -289,7 +290,7 @@ class AccountSessionStartup {
       _deferredAgain = true;
       return;
     }
-    if (isAndroidNative) {
+    if (supportsLocalNotifications) {
       try {
         await container.read(notificationsControllerProvider).sync();
       } catch (error) {
@@ -552,7 +553,7 @@ class AccountSessionStartup {
   }
 
   void _syncNotifications() {
-    if (!isAndroidNative || !_current) return;
+    if (!supportsLocalNotifications || !_current) return;
     unawaited(
       Future<void>.sync(
         () => container.read(notificationsControllerProvider).sync(),

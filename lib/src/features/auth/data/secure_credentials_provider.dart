@@ -22,6 +22,8 @@ FlutterSecureStorage secureStorage(Ref ref) => kSecureStorage;
 /// Background isolates must use the same storage options to access the same credentials.
 const kSecureStorage = FlutterSecureStorage(
   aOptions: AndroidOptions(migrateWithBackup: true),
+  // First-unlock access lets the iOS background check read the worker key while locked.
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
   // The login keychain works unsigned; the data-protection keychain requires a restricted entitlement.
   mOptions: MacOsOptions(usesDataProtectionKeychain: false),
 );

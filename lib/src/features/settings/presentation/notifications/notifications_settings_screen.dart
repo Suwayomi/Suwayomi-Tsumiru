@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
     final wifiOnly = ref.watch(notificationsWifiOnlyProvider).ifNull(true);
     final chargingOnly = ref.watch(notificationsChargingOnlyProvider).ifNull();
     final hideContent = ref.watch(notificationsHideContentProvider).ifNull();
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
 
     Future<void> reconcile() => controller.sync();
 
@@ -77,65 +79,68 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                       ),
                     ),
                     if (newChapters) ...[
-                      SettingsHighlightTarget(
-                        id: 'notificationsCheckInterval',
-                        child: ListTile(
-                          enabled: newChapters,
-                          title: Text(l10n.notificationsCheckInterval),
-                          trailing: DropdownButton<int>(
-                            icon: const Icon(
-                              FluentIcons.caret_down_24_filled,
+                      if (!isIOS)
+                        SettingsHighlightTarget(
+                          id: 'notificationsCheckInterval',
+                          child: ListTile(
+                            enabled: newChapters,
+                            title: Text(l10n.notificationsCheckInterval),
+                            trailing: DropdownButton<int>(
+                              icon: const Icon(
+                                FluentIcons.caret_down_24_filled,
+                              ),
+                              value: interval,
+                              onChanged: (v) async {
+                                if (v == null) return;
+                                ref
+                                    .read(
+                                      notificationsCheckIntervalHoursProvider
+                                          .notifier,
+                                    )
+                                    .update(v);
+                                await reconcile();
+                              },
+                              items: const [1, 2, 3, 6, 12, 24]
+                                  .map(
+                                    (h) => DropdownMenuItem(
+                                      value: h,
+                                      child: Text('${h}h'),
+                                    ),
+                                  )
+                                  .toList(),
                             ),
-                            value: interval,
+                          ),
+                        ),
+                      if (!isIOS)
+                        SettingsHighlightTarget(
+                          id: 'notificationsWifiOnly',
+                          child: CompactSwitchListTile(
+                            title: Text(l10n.notificationsWifiOnly),
+                            value: wifiOnly,
                             onChanged: (v) async {
-                              if (v == null) return;
+                              ref
+                                  .read(notificationsWifiOnlyProvider.notifier)
+                                  .update(v);
+                              await reconcile();
+                            },
+                          ),
+                        ),
+                      if (!isIOS)
+                        SettingsHighlightTarget(
+                          id: 'notificationsChargingOnly',
+                          child: CompactSwitchListTile(
+                            title: Text(l10n.notificationsChargingOnly),
+                            value: chargingOnly,
+                            onChanged: (v) async {
                               ref
                                   .read(
-                                    notificationsCheckIntervalHoursProvider
-                                        .notifier,
+                                    notificationsChargingOnlyProvider.notifier,
                                   )
                                   .update(v);
                               await reconcile();
                             },
-                            items: const [1, 2, 3, 6, 12, 24]
-                                .map(
-                                  (h) => DropdownMenuItem(
-                                    value: h,
-                                    child: Text('${h}h'),
-                                  ),
-                                )
-                                .toList(),
                           ),
                         ),
-                      ),
-                      SettingsHighlightTarget(
-                        id: 'notificationsWifiOnly',
-                        child: CompactSwitchListTile(
-                          title: Text(l10n.notificationsWifiOnly),
-                          value: wifiOnly,
-                          onChanged: (v) async {
-                            ref
-                                .read(notificationsWifiOnlyProvider.notifier)
-                                .update(v);
-                            await reconcile();
-                          },
-                        ),
-                      ),
-                      SettingsHighlightTarget(
-                        id: 'notificationsChargingOnly',
-                        child: CompactSwitchListTile(
-                          title: Text(l10n.notificationsChargingOnly),
-                          value: chargingOnly,
-                          onChanged: (v) async {
-                            ref
-                                .read(
-                                  notificationsChargingOnlyProvider.notifier,
-                                )
-                                .update(v);
-                            await reconcile();
-                          },
-                        ),
-                      ),
                       SettingsHighlightTarget(
                         id: 'notificationsCheckNow',
                         child: ListTile(
@@ -146,24 +151,26 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                     ],
                   ],
                 ),
-                SettingsGroupHeading(label: l10n.notificationsSectionOther),
-                SettingsGroupCard(
-                  children: [
-                    SettingsHighlightTarget(
-                      id: 'notificationsDownloadsComplete',
-                      child: CompactSwitchListTile(
-                        title: Text(l10n.notificationsDownloadsComplete),
-                        value: downloads,
-                        onChanged: (v) async {
-                          ref
-                              .read(
-                                notificationsDownloadsEnabledProvider.notifier,
-                              )
-                              .update(v);
-                          await reconcile();
-                        },
+                if (!isIOS) ...[
+                  SettingsGroupHeading(label: l10n.notificationsSectionOther),
+                  SettingsGroupCard(
+                    children: [
+                      SettingsHighlightTarget(
+                        id: 'notificationsDownloadsComplete',
+                        child: CompactSwitchListTile(
+                          title: Text(l10n.notificationsDownloadsComplete),
+                          value: downloads,
+                          onChanged: (v) async {
+                            ref
+                                .read(
+                                  notificationsDownloadsEnabledProvider
+                                      .notifier,
+                                )
+                                .update(v);
+                            await reconcile();
+                          },
+                        ),
                       ),
-                    ),
                     if (!isGooglePlayBuild)
                       SettingsHighlightTarget(
                         id: 'notificationsAppUpdates',
@@ -203,8 +210,9 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                         },
                       ),
                     ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SettingsGroupCard(
                   children: [

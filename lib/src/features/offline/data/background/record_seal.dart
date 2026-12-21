@@ -10,6 +10,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:pointycastle/export.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
@@ -18,6 +19,7 @@ import '../../../auth/data/secure_credentials_provider.dart';
 /// Each isolate must load the key before reading or writing records.
 abstract final class RecordSeal {
   static const storageKey = 'auth.background.sealKey';
+  static const _firstUnlockMigratedKey = 'recordSealKeyFirstUnlockMigrated';
   static const _prefix = 'v1';
 
   static Uint8List? _key;
@@ -36,8 +38,11 @@ abstract final class RecordSeal {
         return false;
       }
       final bytes = stored == null ? null : _decodeKey(stored);
-      if (bytes != null && bytes.length == 32) {
+      if (stored != null && bytes != null && bytes.length == 32) {
         _key = bytes;
+        if (create && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+          await _migrateToFirstUnlock(storage, stored);
+        }
         return true;
       }
       if (!create) {
@@ -55,6 +60,23 @@ abstract final class RecordSeal {
     } catch (e) {
       _log('key-unreadable cause=${e.runtimeType}');
       return false;
+    }
+  }
+
+  // Overwriting a keychain item keeps its old accessibility, so the item is recreated once.
+  static Future<void> _migrateToFirstUnlock(
+    FlutterSecureStorage storage,
+    String stored,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_firstUnlockMigratedKey) ?? false) return;
+      if (!await deleteSecure(storage, storageKey)) return;
+      if (!await writeSecure(storage, storageKey, stored)) return;
+      await prefs.setBool(_firstUnlockMigratedKey, true);
+      _log('key-migrated');
+    } catch (e) {
+      _log('key-migrate-failed cause=${e.runtimeType}');
     }
   }
 

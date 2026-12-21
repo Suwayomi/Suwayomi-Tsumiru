@@ -18,6 +18,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/platform_runtime.dart';
+import '../../../utils/platform/supports_local_notifications.dart';
 import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
@@ -892,7 +893,7 @@ List<SettingsSearchEntry> get notificationsSettingsSearchEntries => [
     open: (c) => const NotificationsSettingsRoute(
       highlight: 'notificationsNewChapters',
     ).push(c),
-    visible: (_, _) => isAndroidNative,
+    visible: (_, _) => supportsLocalNotifications,
   ),
   SettingsSearchEntry(
     id: 'notificationsCheckInterval',
@@ -935,7 +936,7 @@ List<SettingsSearchEntry> get notificationsSettingsSearchEntries => [
     open: (c) => const NotificationsSettingsRoute(
       highlight: 'notificationsHideContent',
     ).push(c),
-    visible: (_, _) => isAndroidNative,
+    visible: (_, _) => supportsLocalNotifications,
   ),
   SettingsSearchEntry(
     id: 'notificationsCheckNow',
@@ -945,7 +946,7 @@ List<SettingsSearchEntry> get notificationsSettingsSearchEntries => [
       highlight: 'notificationsCheckNow',
     ).push(c),
     visible: (ref, _) =>
-        isAndroidNative &&
+        supportsLocalNotifications &&
         ref.watch(notificationsNewChaptersEnabledProvider).ifNull(),
   ),
   SettingsSearchEntry(

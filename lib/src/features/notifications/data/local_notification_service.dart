@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'notification_state_store.dart';
@@ -170,7 +171,12 @@ class LocalNotificationService {
     DidReceiveBackgroundNotificationResponseCallback? onBackgroundTap,
   }) async {
     const android = AndroidInitializationSettings('ic_stat_tsumiru');
-    const settings = InitializationSettings(android: android);
+    const darwin = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    const settings = InitializationSettings(android: android, iOS: darwin);
     await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: onTap,
@@ -223,6 +229,17 @@ class LocalNotificationService {
   }
 
   Future<bool> requestPermission() async {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
+      return await ios?.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          ) ??
+          true;
+    }
     final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -265,7 +282,12 @@ class LocalNotificationService {
       id: _summaryId,
       title: summaryTitle,
       body: summaryText,
-      notificationDetails: NotificationDetails(android: summaryDetails),
+      notificationDetails: NotificationDetails(
+        android: summaryDetails,
+        iOS: const DarwinNotificationDetails(
+          threadIdentifier: _newChaptersGroup,
+        ),
+      ),
       payload: NotificationPayload.updates(
         requiresSession: true,
         identityEpoch: identityEpoch,
@@ -316,7 +338,12 @@ class LocalNotificationService {
         id: _seriesId(s.mangaId),
         title: s.title,
         body: s.body,
-        notificationDetails: NotificationDetails(android: details),
+        notificationDetails: NotificationDetails(
+          android: details,
+          iOS: const DarwinNotificationDetails(
+            threadIdentifier: _newChaptersGroup,
+          ),
+        ),
         payload: NotificationPayload.chapter(
           mangaId: s.mangaId,
           identityEpoch: identityEpoch,
@@ -344,7 +371,10 @@ class LocalNotificationService {
       id: _downloadsCompleteId,
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(android: details),
+      notificationDetails: const NotificationDetails(
+        android: details,
+        iOS: DarwinNotificationDetails(threadIdentifier: downloadsChannelId),
+      ),
     );
   }
 
@@ -363,6 +393,7 @@ class LocalNotificationService {
     title: title,
     body: body,
     notificationDetails: NotificationDetails(
+      iOS: DarwinNotificationDetails(threadIdentifier: channelId),
       android: AndroidNotificationDetails(
         channelId,
         channelName,

@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../routes/router_config.dart';
-import '../../../../utils/platform/is_android_native.dart';
+import '../../../../utils/platform/supports_local_notifications.dart';
 
 class GoToTarget {
   const GoToTarget({
@@ -78,7 +78,7 @@ List<GoToTarget> appGoToTargets({
     navigate: (c) => const DownloadsSettingsRoute().push(c),
     subtitle: (l) => l.settings,
   ),
-  if (isAndroidNative)
+  if (supportsLocalNotifications)
     GoToTarget(
       label: (l) => l.notifications,
       icon: FluentIcons.alert_24_regular,

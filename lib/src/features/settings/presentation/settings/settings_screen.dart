@@ -10,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/platform/is_android_native.dart';
 import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/platform/supports_local_notifications.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
@@ -82,7 +82,7 @@ class SettingsScreen extends ConsumerWidget {
                         title: context.l10n.keyboardShortcuts,
                         onTap: () => const HotkeysSettingsRoute().push(context),
                       ),
-                    if (isAndroidNative)
+                    if (supportsLocalNotifications)
                       SettingsGroupRow(
                         icon: FluentIcons.alert_24_regular,
                         title: context.l10n.notifications,
