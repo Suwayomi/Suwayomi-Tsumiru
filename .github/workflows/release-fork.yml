@@ -36,7 +36,7 @@ on:
 
 env:
   pkg_name: tsumiru
-  # Sparkle EdDSA public key (not secret); filled in once the key exists. Empty keeps in-app updates off.
+  # Sparkle public key (not secret); empty disables in-app updates.
   SPARKLE_PUBLIC_KEY: ""
 
 jobs:
@@ -444,12 +444,9 @@ jobs:
               esac
               codesign --force --timestamp --options runtime --keychain "$KC" --sign "$SIGN_ID" "$item"
             done < <(find "$APP/Contents/Frameworks" -depth -print0)
-            # The Xcode-built app carries com.apple.security.get-task-allow, which
-            # notarization rejects. Strip it from the entitlements before
-            # re-signing (verified with `codesign -d --entitlements :-` on a
-            # release build with Sparkle 2.10.1).
+            # Notarization rejects the get-task-allow entitlement Xcode adds.
             ENTITLEMENTS="$RUNNER_TEMP/tsumiru-entitlements.plist"
-            codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"
+            codesign -d --entitlements - --xml "$APP" > "$ENTITLEMENTS"
             /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.get-task-allow' "$ENTITLEMENTS" || true
             codesign --force --timestamp --options runtime --entitlements "$ENTITLEMENTS" --keychain "$KC" --sign "$SIGN_ID" "$APP"
             codesign --verify --deep --strict --verbose=2 "$APP"
@@ -517,9 +514,6 @@ jobs:
             dry_run=1
           fi
           if [ "$dry_run" -eq 1 ]; then
-            # sign_update --verify without a key fails ("Signing key not found"),
-            # so take the bare signature via -p (key on stdin) and verify with
-            # the key on stdin too.
             sig="$(printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" -p "$ZIP" --ed-key-file -)" || {
               echo "::error::sign_update failed for $ZIP"
               exit 1
@@ -540,9 +534,7 @@ jobs:
               --ed-key-file - \
               --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/" \
               -o dist/appcast.xml "$work"
-            # generate_appcast only warns (no nonzero exit) when the app's
-            # SUPublicEDKey doesn't match the signing key, writing an enclosure
-            # without sparkle:edSignature. Fail loudly instead.
+            # generate_appcast only warns when the app's key doesn't match, leaving the enclosure unsigned.
             zip_name="$(basename "$ZIP")"
             expected_url="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$zip_name"
             if ! grep -q 'sparkle:edSignature=' dist/appcast.xml; then
