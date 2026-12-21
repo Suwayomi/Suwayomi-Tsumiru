@@ -12,10 +12,6 @@ http.Request _graphqlRequest(String query) =>
       ..body = jsonEncode({'query': query, 'variables': <String, dynamic>{}});
 
 void main() {
-  group('TimeoutHttpClient.resolveUrl', () {
-
-  });
-
   group('TimeoutHttpClient failover', () {
     const lan = 'http://lan:4567/api/graphql';
     const external = 'https://ext/api/graphql';

@@ -48,7 +48,7 @@ class _FixedChapterList extends MangaChapterList {
 
 void main() {
   testWidgets(
-    'finishing a chapter deletes the chapter that is due, not the one just read',
+    'finishing a chapter queues the chapter that is due for deletion, not the one just read',
     (tester) async {
       final (captured, container) = await _pumpFinishHarness(tester);
 

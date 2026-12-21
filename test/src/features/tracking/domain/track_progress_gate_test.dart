@@ -9,7 +9,17 @@ import 'package:tsumiru/src/features/tracking/domain/track_progress_gate.dart';
 
 void main() {
   group('shouldTrackProgress', () {
-    test('auto tracking waits for its after-reading setting', () {
+    test('auto tracking is gated by its after-reading setting', () {
+      expect(
+        shouldTrackProgress(
+          isRead: true,
+          enabledAfterReading: true,
+          enabledManualMarkRead: true,
+          manual: false,
+          trackRecordCount: 1,
+        ),
+        isTrue,
+      );
       expect(
         shouldTrackProgress(
           isRead: true,

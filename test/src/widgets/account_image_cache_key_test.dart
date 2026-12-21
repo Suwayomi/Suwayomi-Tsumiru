@@ -27,7 +27,7 @@ AuthCredentialsState _credentials(String account, String token) =>
 void main() {
   const url = 'http://server/api/v1/manga/1/thumbnail';
 
-  test("one account's cached images are never served to another account", () {
+  test('image cache keys separate accounts and session epochs without embedding tokens', () {
     final store = _Store();
     String key(String account, AuthCredentialsStore owner) =>
         accountImageCacheKey(

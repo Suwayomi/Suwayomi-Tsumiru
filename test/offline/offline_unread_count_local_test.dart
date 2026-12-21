@@ -160,20 +160,5 @@ void main() {
     // the row must settle to it immediately — merely clearing the dirty flag
     // leaves isRead disagreeing with the baseline forever, and the correction
     // keeps arguing for a change that lost.
-
-    // Partial mirrors: only some chapters are on the device, so the local read
-    // count is not comparable to the server's total. These pin where the
-    // correction is exact and where it deliberately under-corrects.
-    group('partial mirror', () {
-      // The case Started actually depends on: the server knows of no reads, so
-      // one offline read has to register even though most chapters are absent.
-
-      // With the server already aware of more reads than the device mirrors,
-      // an absolute local count could not prove another — the per-chapter
-      // baseline makes it exact.
-    });
-
-    // A row mirrored before totalChapters existed stores zero. Clamping against
-    // that raw zero forced unread to zero, making the series look fully read.
   });
 }

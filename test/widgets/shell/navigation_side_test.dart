@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/app_theme.dart';
-import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/about/data/about_repository.dart';
 import 'package:tsumiru/src/features/about/data/app_update.dart';
@@ -32,7 +31,6 @@ import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/misc/toast/toast.dart';
 import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 import 'package:tsumiru/src/utils/theme/app_theme_builder.dart';
-import 'package:tsumiru/src/widgets/shell/detail_navigation_shell_screen.dart';
 import 'package:tsumiru/src/widgets/shell/navigation_shell_screen.dart';
 
 const _tabletWindow = Size(1280, 800);
@@ -58,8 +56,6 @@ class _NoServerUpdateAlerts extends Fake
 Future<ProviderContainer> _pumpShell(
   WidgetTester tester, {
   required Size size,
-  NavigationSide? initialSide,
-  bool detail = false,
   ThemeData? theme,
   Locale locale = const Locale('en'),
 }) async {
@@ -86,25 +82,16 @@ Future<ProviderContainer> _pumpShell(
   });
   addTearDown(() => messenger.setMockMethodCallHandler(windowManager, null));
 
-  SharedPreferences.setMockInitialValues({
-    if (initialSide != null) DBKeys.navigationSide.name: initialSide.index,
-  });
+  SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final shell = detail
-      ? ShellRoute(
-          builder: (_, _, child) => DetailNavigationShellScreen(child: child),
-          routes: [GoRoute(path: '/', builder: (_, _) => const _DraftPage())],
-        )
-      : StatefulShellRoute.indexedStack(
-          builder: (_, _, child) => NavigationShellScreen(child: child),
-          branches: [
-            StatefulShellBranch(
-              routes: [
-                GoRoute(path: '/', builder: (_, _) => const _DraftPage()),
-              ],
-            ),
-          ],
-        );
+  final shell = StatefulShellRoute.indexedStack(
+    builder: (_, _, child) => NavigationShellScreen(child: child),
+    branches: [
+      StatefulShellBranch(
+        routes: [GoRoute(path: '/', builder: (_, _) => const _DraftPage())],
+      ),
+    ],
+  );
   final router = GoRouter(routes: [shell]);
   addTearDown(router.dispose);
   final container = ProviderContainer(
@@ -177,7 +164,6 @@ void main() {
       final container = await _pumpShell(
         tester,
         size: _tabletWindow,
-        detail: false,
         theme: einkTheme,
         locale: const Locale('en'),
       );

@@ -9,7 +9,7 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 
 void main() {
   test(
-    'no live connection is opened for a session that changed during sign-in',
+    'socket auth payload fails when the session changes before or while reading the token',
     () async {
       await expectLater(
         uiLoginSocketPayload(

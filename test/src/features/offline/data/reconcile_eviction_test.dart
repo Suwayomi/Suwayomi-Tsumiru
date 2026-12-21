@@ -76,7 +76,7 @@ void main() {
   });
 
   test(
-    'when storage is full, the oldest unpinned downloads go first',
+    'when storage is full, an unpinned download is evicted while a pinned one stays',
     () {
       final nets = SafetyNetConfig(
         timeEvictEnabled: false,

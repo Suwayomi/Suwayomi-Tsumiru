@@ -150,9 +150,6 @@ void main() {
     expect(container.read(downloadsChapterIdsProvider), [10, 12, 14, 11, 13]);
   });
 
-  group('showDownloadsFAB', () {
-  });
-
   group('omitted updates', () {
     test('re-fetches the queue without blanking it', () async {
       // The server drops deltas past `maxUpdates` on a mass enqueue and expects

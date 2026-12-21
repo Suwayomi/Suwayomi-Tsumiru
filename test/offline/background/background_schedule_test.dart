@@ -201,7 +201,7 @@ void main() {
   }
 
   test(
-    'new-chapter alerts stop when a different account signs in',
+    "a previous account's chapter notification is rejected after another account signs in",
     () async {
       await login(jwt(2000000000, 'A'), 'refresh-A');
       final controller = container.read(notificationsControllerProvider);

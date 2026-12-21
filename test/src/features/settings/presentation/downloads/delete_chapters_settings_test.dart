@@ -72,7 +72,7 @@ void main() {
     // Descending display order (newest first): reading forward = decreasing idx.
     final desc = [_ch(5), _ch(4), _ch(3), _ch(2), _ch(1)];
 
-    test('deleting while reading removes the chapter behind in either reading order', () {
+    test('delete-while-reading picks the target chapter N-1 behind in either reading order', () {
       expect(chapterIdToDeleteWhileReading(asc, true, 3, 0), isNull);
       expect(chapterIdToDeleteWhileReading(desc, false, 3, 0), isNull);
 

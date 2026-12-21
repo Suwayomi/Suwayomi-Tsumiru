@@ -84,8 +84,4 @@ void main() {
       expect(thaiQueries, contains('ดาบพิฆาตอสูร'));
     });
   });
-
-  group('buildSmartMatcher — first-hit-wins over priority sources', () {
-
-  });
 }

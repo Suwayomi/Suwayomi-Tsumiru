@@ -56,15 +56,6 @@ void main() {
   setUp(() => db = testOfflineDatabase());
   tearDown(() => db.close());
 
-  group('pruneRemovedLibraryManga', () {
-  });
-
-  group('libraryManga() after repair', () {});
-
-  group('markNotInLibrary (unit)', () {});
-
-  group('restoreLibraryTimestamps (unit)', () {});
-
   group('syncManga', () {
     test('a series outside the library never appears in the library list', () async {
       // Mirrors OfflineMigrationService.migrate(), which syncs a metadata

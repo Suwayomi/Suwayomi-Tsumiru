@@ -89,7 +89,4 @@ void main() {
     expect(find.text('Hidden'), findsNothing);
     expect(tester.takeException(), isNull);
   });
-
-  group('Library filter panel (desktop 1400x980)', () {
-  });
 }

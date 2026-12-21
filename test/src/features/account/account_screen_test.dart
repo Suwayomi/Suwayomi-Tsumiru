@@ -15,13 +15,11 @@ import 'package:tsumiru/src/features/library/presentation/library/controller/lib
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/features/settings/presentation/connection/connection_screen.dart';
-import 'package:tsumiru/src/features/settings/presentation/more/more_screen.dart';
 import 'package:tsumiru/src/features/tracking/data/graphql/__generated__/query.graphql.dart';
 import 'package:tsumiru/src/features/tracking/data/tracker_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
-import 'package:tsumiru/src/routes/router_config.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
 
 import '../../../helpers/fake_extension_repository.dart';
@@ -79,7 +77,6 @@ void main() {
     WidgetTester tester, {
     AccountCapability capability = AccountCapability.supported,
     Fragment$AccountDto? account,
-    bool more = false,
     AuthType mode = AuthType.uiLogin,
     bool credentials = true,
   }) async {
@@ -150,7 +147,7 @@ void main() {
           ),
     );
     // The Account page folded into Connection: account rows render there now.
-    Widget page() => more ? const MoreScreen() : const ConnectionScreen();
+    Widget page() => const ConnectionScreen();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -180,7 +177,6 @@ void main() {
   testWidgets('sign-out asks first and only signs out when confirmed', (tester) async {
     await pump(tester, account: user());
     expect(find.text('reader'), findsOneWidget);
-    expect(const AccountRoute().location, '/more/account');
 
     // Sign-out requires confirmation.
     await tester.scrollUntilVisible(

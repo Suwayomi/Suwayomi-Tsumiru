@@ -26,7 +26,7 @@ void main() {
     return (fetch: fetch, cursors: cursors);
   }
 
-  test('a complete library list is returned in full', () async {
+  test('collectAllPages returns all pages in cursor order', () async {
     final single = pager([
       (nodes: [1, 2, 3], hasNextPage: false, endCursor: null, totalCount: 3),
     ]);

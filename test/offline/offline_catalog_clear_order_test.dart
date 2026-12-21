@@ -6,7 +6,7 @@ import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 
 void main() {
-  test('workers stop before catalog rows and files are cleared', () async {
+  test('a failed worker stop aborts the offline clear and clearAll keeps the catalogue', () async {
     // A refused drain stops the wipe at the first step and still releases
     // the restart suppression.
     final failed = <String>[];

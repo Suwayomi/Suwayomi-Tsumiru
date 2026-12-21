@@ -7,7 +7,7 @@ import 'package:tsumiru/src/features/auth/data/simple_login_client.dart';
 
 void main() {
   group('classifyAuthError', () {
-    test('a sign-in failure shows the right message for its cause', () {
+    test('each sign-in failure is classified into the right failure kind', () {
       // Must not fall through to the generic "is your URL pointing at the
       // Suwayomi API?", which says nothing when the password is simply wrong.
       expect(

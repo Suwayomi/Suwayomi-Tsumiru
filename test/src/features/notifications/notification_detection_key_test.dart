@@ -112,7 +112,4 @@ void main() {
     expect(store.readWatermark(config).fetchedAt, 0);
     expect(store.readOutbox(), isNull);
   });
-
-  group('detection key', () {
-  });
 }

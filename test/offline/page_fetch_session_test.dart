@@ -16,7 +16,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'page requests keep the session they started with',
+    'switching accounts rejects in-flight and stale page requests instead of serving them on the new session',
     () async {
       FlutterSecureStorage.setMockInitialValues({
         'auth.ui.accessToken': 'A',

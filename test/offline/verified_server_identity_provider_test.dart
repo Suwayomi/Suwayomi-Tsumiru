@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
@@ -27,7 +25,6 @@ class _Fixture {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
-          if (offline) throw const SocketException('offline');
           yield Response(
             response: const {},
             data: {
@@ -68,7 +65,6 @@ class _Fixture {
   late final _IdentityRepository repository;
   late final ProviderContainer container;
   int userId = 1;
-  bool offline = false;
 
   static AccountBinding binding(String account, int userId) => AccountBinding(
     address: address,
@@ -95,17 +91,6 @@ class _Fixture {
     );
     await fixture.container.read(authCredentialsStoreProvider.future);
     return fixture;
-  }
-
-  Future<void> switchToB() async {
-    userId = 2;
-    await container
-        .read(authCredentialsStoreProvider.notifier)
-        .saveUiLoginTokens(
-          accessToken: 'B-access',
-          refreshToken: 'B-refresh',
-          binding: binding('B', 2),
-        );
   }
 }
 

@@ -290,22 +290,6 @@ void main() {
     await pumpEventQueue();
   }
 
-  group('a burst of identity and queue changes', () {
-    late List<_ManualTimer> bursts;
-    late int publishes;
-
-    setUp(() {
-      bursts = [];
-      makeTimer = (duration, callback) {
-        final timer = _ManualTimer(callback);
-        if (duration == const Duration(milliseconds: 250)) bursts.add(timer);
-        return timer;
-      };
-      publishes = 0;
-      publishQueue = () async => publishes++;
-    });
-  });
-
   test('server chapter errors fail only those chapters and keep downloading',
       () async {
     const message = 'SourceNotInstalledException: Source is not installed';
@@ -443,11 +427,6 @@ void main() {
     expect(notices.where((reason) => reason == 'connection'), isEmpty);
   });
 
-  group('resume replay gating', () {
-    // A queued chapter is already in the setUp, so a replay that reaches
-    // ensureServiceRunning starts the FGS — service.starts is the signal.
-  });
-
   group('while downloads run', () {
     BackgroundCompletionLog log() => BackgroundCompletionLog(
       File('${container.read(offlinePathsProvider).baseDir}/.bg_completion.log'),
@@ -541,7 +520,7 @@ void main() {
     });
   });
 
-  test('launch clears leftover files for every chapter; resume only for chapters in progress',
+  test('launch clears an unrelated leftover folder while resume leaves it alone',
       () async {
     final baseDir = container.read(offlinePathsProvider).baseDir;
     // A leftover directory no row authorizes, outside any worker run.
@@ -553,27 +532,4 @@ void main() {
     await controller.replayAtLaunch();
     expect(stray.existsSync(), isFalse, reason: 'a launch checks every one');
   });
-}
-
-/// A timer the test fires by hand.
-class _ManualTimer implements Timer {
-  _ManualTimer(this._callback);
-
-  final void Function() _callback;
-  bool _cancelled = false;
-
-  void fire() {
-    if (_cancelled) return;
-    _cancelled = true;
-    _callback();
-  }
-
-  @override
-  void cancel() => _cancelled = true;
-
-  @override
-  bool get isActive => !_cancelled;
-
-  @override
-  int get tick => 0;
 }

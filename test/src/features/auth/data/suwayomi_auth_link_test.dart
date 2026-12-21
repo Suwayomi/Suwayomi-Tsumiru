@@ -97,7 +97,4 @@ void main() {
     // assertion; the Link itself just calls `refreshAccessToken` once per
     // 401 it sees, and trusts the coordinator to handle concurrency.
   });
-
-  group('SuwayomiAuthLink — Simple Login', () {
-  });
 }

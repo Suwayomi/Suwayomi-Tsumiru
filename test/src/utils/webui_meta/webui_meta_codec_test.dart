@@ -43,7 +43,7 @@ void main() {
     expect(decodeWebUiPageGap({}), isNull);
   });
 
-  test('a per-series page gap reads like the global one, and garbage clears it', () {
+  test('a per-series page gap parses a valid number and ignores invalid text', () {
     expect(MangaMeta.fromJson({'webUI_pageGap': '8'}).pageGap, 8);
     expect(MangaMeta.fromJson({'webUI_pageGap': 'abc'}).pageGap, isNull);
   });

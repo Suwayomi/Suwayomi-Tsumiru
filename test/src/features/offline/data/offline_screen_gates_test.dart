@@ -133,10 +133,6 @@ void main() {
   setUp(() => db = testOfflineDatabase());
   tearDown(() => db.close());
 
-  group('offlineDefaultCategoryDto', () {});
-
-  group('chapterMetaWithOfflineFallback', () {});
-
   // The bugs Aaron actually hit: the real gating providers must render offline,
   // not just the helpers in isolation.
   test('saved series and chapters open offline', () async {
