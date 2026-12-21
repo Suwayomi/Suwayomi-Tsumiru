@@ -17,6 +17,7 @@ import '../../constants/enum.dart';
 import '../../features/about/data/about_repository.dart';
 import '../../features/about/data/app_update.dart';
 import '../../features/about/data/hosted_web_update.dart';
+import '../../features/about/data/macos_app_updater.dart';
 import '../../features/about/data/web_update_browser.dart';
 import '../../features/about/presentation/about/controllers/about_controller.dart';
 import '../../features/about/presentation/about/widget/app_update_dialog.dart';
@@ -128,6 +129,7 @@ class NavigationShellScreen extends HookConsumerWidget {
     useEffect(() {
       if (!serverHosted) {
         if (isGooglePlayBuild) return null;
+        if (ref.read(macOSAppUpdaterProvider).isAvailable) return null;
         if (!ref.read(checkForUpdatesOnLaunchProvider).ifNull(true)) {
           return null;
         }

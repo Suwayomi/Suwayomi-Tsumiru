@@ -98,6 +98,10 @@ flutter run -d linux       # native Linux desktop (requires cmake/ninja/GTK dev 
 flutter build apk --debug  # local Android APK
 ```
 
+## macOS Sparkle updates (app side)
+
+macOS in-app updates use Sparkle 2.10.1's standard UI. The framework comes from a local podspec (`macos/Sparkle.podspec`) pinning the official distribution archive by URL and SHA256 with App Sandbox kept enabled: CocoaPods trunk tops out at 2.9.6, so the podspec is what provides 2.10.1. The native controller (`MainFlutterWindow.swift`) starts only when the built `Info.plist` carries an HTTPS `SUFeedURL` and a base64 32-byte `SUPublicEDKey`; otherwise the GitHub update flow runs unchanged. `SUEnableAutomaticChecks` stays `NO` so Sparkle never schedules checks on its own; Dart pushes the **Check for updates on launch** setting over the `tsumiru/sparkle_updater` channel and the About screen tries the native check first with GitHub fallback. Feed activation, signing keys, the appcast and the release workflow are a later slice; local builds stay unconfigured with the empty defaults in `AppInfo.xcconfig`.
+
 ## Google Play distribution mode
 
 `lib/src/constants/app_distribution.dart` reads the compile-time boolean

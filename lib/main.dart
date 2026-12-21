@@ -24,7 +24,9 @@ import 'src/constants/enum.dart';
 import 'src/constants/image_codec_licenses.dart';
 import 'src/constants/inter_license.dart';
 import 'src/constants/timeout_constants.dart';
+import 'src/features/about/data/about_repository.dart';
 import 'src/features/about/data/hosted_web_update.dart';
+import 'src/features/about/data/macos_app_updater.dart';
 import 'src/features/about/presentation/about/controllers/about_controller.dart';
 import 'src/features/account/data/account_bootstrap.dart';
 import 'src/features/account/data/account_session_startup.dart';
@@ -165,12 +167,24 @@ Future<void> _startApp() async {
     }
   }
 
+  final macOSUpdater = MacOSAppUpdater();
   final container = _createSessionContainer(
     packageInfo,
     sharedPreferences,
     hostedWeb: hostedWeb,
     hostedProbeResult: hostedProbeResult,
+    macOSUpdater: macOSUpdater,
   );
+
+  try {
+    if (await macOSUpdater.initialize()) {
+      await macOSUpdater.setAutomaticChecks(
+        container.read(checkForUpdatesOnLaunchProvider) ?? true,
+      );
+    }
+  } catch (e, st) {
+    debugPrint('macOS updater init failed: $e\n$st');
+  }
 
   final secure = container.read(secureStorageProvider);
 
@@ -428,6 +442,7 @@ Future<void> _startApp() async {
       hostedWeb: hostedWeb,
       hostedProbeResult: hostedProbeResult,
       coverCache: previous.read(coverCacheManagerProvider),
+      macOSUpdater: previous.read(macOSAppUpdaterProvider),
     );
     OfflineStorage? transferred;
     AccountSessionStartup? nextStartup;
@@ -542,6 +557,7 @@ ProviderContainer _createSessionContainer(
   required bool hostedWeb,
   HostedProbeResult hostedProbeResult = HostedProbeResult.unknown,
   CacheManager? coverCache,
+  required MacOSAppUpdater macOSUpdater,
 }) => ProviderContainer(
   observers: [ProviderFailureLogger()],
   retry: (retryCount, error) => isConnectionError(error)
@@ -556,6 +572,7 @@ ProviderContainer _createSessionContainer(
     ),
     if (coverCache != null)
       coverCacheManagerProvider.overrideWithValue(coverCache),
+    macOSAppUpdaterProvider.overrideWithValue(macOSUpdater),
     authSessionTransitionProvider.overrideWith(
       (ref) => ref.read(accountSessionStorageProvider),
     ),
