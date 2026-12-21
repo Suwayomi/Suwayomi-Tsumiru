@@ -35,7 +35,7 @@ A release is **maintainer-initiated as a draft, then auto-published once every p
 | android | ubuntu-latest | 4 APKs (universal + arm64-v8a + armeabi-v7a + x86_64), debug-keystore signed via repo secrets so upgrades stay clean |
 | linux | ubuntu-latest | AppImage + `.zsync` (fastforge, then repacked by appimagetool with `gh-releases-zsync` update info) |
 | web | ubuntu-latest | `*-web.zip` |
-| macos | macos-latest | `.app` zip |
+| macos | macos-latest | `.app` zip (+ `appcast.xml` on stable tags once Sparkle is configured) |
 | ios | macos-latest | **unsigned** `.ipa` (no Apple Developer account; users re-sign via AltStore / SideStore / TrollStore) |
 | windows | **windows-2022** (pinned, not `latest`) | `*-windows-x64.zip` |
 
@@ -100,7 +100,7 @@ flutter build apk --debug  # local Android APK
 
 ## macOS Sparkle updates (app side)
 
-macOS in-app updates use Sparkle 2.10.1's standard UI. The framework comes from a local podspec (`macos/Sparkle.podspec`) pinning the official distribution archive by URL and SHA256 with App Sandbox kept enabled: CocoaPods trunk tops out at 2.9.6, so the podspec is what provides 2.10.1. The native controller (`MainFlutterWindow.swift`) starts only when the built `Info.plist` carries an HTTPS `SUFeedURL` and a base64 32-byte `SUPublicEDKey`; otherwise the GitHub update flow runs unchanged. `SUEnableAutomaticChecks` stays `NO` so Sparkle never schedules checks on its own; Dart pushes the **Check for updates on launch** setting over the `tsumiru/sparkle_updater` channel and the About screen tries the native check first with GitHub fallback. Feed activation, signing keys, the appcast and the release workflow are a later slice; local builds stay unconfigured with the empty defaults in `AppInfo.xcconfig`.
+macOS in-app updates use Sparkle 2.10.1's standard UI. The framework comes from a local podspec (`macos/Sparkle.podspec`) pinning the official distribution archive by URL and SHA256 with App Sandbox kept enabled: CocoaPods trunk tops out at 2.9.6, so the podspec is what provides 2.10.1. The native controller (`MainFlutterWindow.swift`) starts only when the built `Info.plist` carries an HTTPS `SUFeedURL` and a base64 32-byte `SUPublicEDKey`; otherwise the GitHub update flow runs unchanged. `SUEnableAutomaticChecks` stays `NO` so Sparkle never schedules checks on its own; Dart pushes the **Check for updates on launch** setting over the `tsumiru/sparkle_updater` channel and the About screen tries the native check first with GitHub fallback. Local builds stay unconfigured with the empty defaults in `AppInfo.xcconfig`. The release workflow activates the feed only when both `MACOS_SPARKLE_PRIVATE_KEY` (secret) and the `SPARKLE_PUBLIC_KEY` workflow env are non-empty: it writes them to the gitignored `macos/Flutter/ephemeral/Sparkle.xcconfig` (feed URL `https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest/download/appcast.xml`, `//` escaped as `/$()/`), fails the build if exactly one is set, and verifies `SUFeedURL` in the built `Info.plist` byte-for-byte. Signing preserves entitlements on nested `*.xpc`/`*.app` bundles and the main app (the entitlements file holds an unexpanded `$(PRODUCT_BUNDLE_IDENTIFIER)` only Xcode resolves). On stable release tags the workflow runs Sparkle's `generate_appcast` into `dist/appcast.xml` (uploaded with the other assets); elsewhere it only signs the zip and re-verifies the signature as a dry run. Without the secret everything stays inert.
 
 ## Google Play distribution mode
 

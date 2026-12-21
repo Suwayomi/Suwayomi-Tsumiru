@@ -54,7 +54,6 @@ class MacOSAppUpdater {
     try {
       await _channel.invokeMethod<void>('setAutomaticChecks', enabled);
     } on Exception {
-      // Best-effort: availability is unchanged when automatic checks fail.
     }
   }
 }
