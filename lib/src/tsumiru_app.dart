@@ -34,6 +34,7 @@ import 'utils/extensions/custom_extensions.dart';
 import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
+import 'utils/platform/supports_local_notifications.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'widgets/custom_circular_progress_indicator.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
@@ -50,9 +51,9 @@ class TsumiruApp extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final routes = ref.watch(routerConfigProvider);
 
-    // Initialization also drains a cold-start notification tap; Android settings are required.
+    // Initialization also drains a cold-start notification tap; Android and iOS settings are required.
     useEffect(() {
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      if (kIsWeb || !supportsLocalNotifications) {
         return null;
       }
       bool allowed(NotificationPayload payload) =>

@@ -125,7 +125,9 @@ Future<void> _startApp() async {
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
     Workmanager().initialize(notificationCallbackDispatcher);
   }
   if (isFlatpak) {

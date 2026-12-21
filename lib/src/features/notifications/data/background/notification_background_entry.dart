@@ -22,7 +22,9 @@ const kNewChapterFollowUpName = 'tsumiru.newChapterCheck.followup';
 void notificationCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     switch (task) {
+      // iOS passes the periodic unique name instead of the task name.
       case kNewChapterCheckTask:
+      case kNewChapterPeriodicName:
         return runNewChapterCheck();
       default:
         return true;

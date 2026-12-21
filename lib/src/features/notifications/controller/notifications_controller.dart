@@ -12,7 +12,7 @@ import 'package:workmanager/workmanager.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../utils/platform/is_android_native.dart';
+import '../../../utils/platform/supports_local_notifications.dart';
 import '../../account/domain/server_account_origin.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
@@ -229,9 +229,9 @@ class NotificationsController {
     await reconcileBackgroundSchedule();
   }
 
-  /// Requests Android notification permission before enabling and reconciling scheduling.
+  /// Requests notification permission before enabling and reconciling scheduling.
   Future<void> requestPermissionAndSync() async {
-    if (!isAndroidNative) return;
+    if (!supportsLocalNotifications) return;
     final service = LocalNotificationService();
     await service.init();
     await service.requestPermission();
@@ -240,7 +240,7 @@ class NotificationsController {
 
   /// Uses a separate unique-work name so manual checks cannot suppress periodic scheduling.
   Future<void> checkNow() async {
-    if (!isAndroidNative) return;
+    if (!supportsLocalNotifications) return;
     await sync();
     await Workmanager().registerOneOffTask(
       kNewChapterCheckNowName,

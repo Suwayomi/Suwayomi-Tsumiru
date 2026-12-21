@@ -9,8 +9,8 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../utils/platform/is_android_native.dart';
 import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/platform/supports_local_notifications.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/manage_users_screen.dart';
@@ -270,7 +270,7 @@ class _SettingsWindowPageListState
                             title: l.keyboardShortcuts,
                             location: const HotkeysSettingsRoute().location,
                           ),
-                        if (isAndroidNative)
+                        if (supportsLocalNotifications)
                           (
                             icon: FluentIcons.alert_24_regular,
                             title: l.notifications,
