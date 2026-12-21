@@ -196,9 +196,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                       child: CompactSwitchListTile(
                         title: Text(l10n.notificationsExtensionUpdates),
                         value: ref
-                            .watch(
-                              notificationsExtensionUpdatesEnabledProvider,
-                            )
+                            .watch(notificationsExtensionUpdatesEnabledProvider)
                             .ifNull(),
                         onChanged: (v) async {
                           ref
