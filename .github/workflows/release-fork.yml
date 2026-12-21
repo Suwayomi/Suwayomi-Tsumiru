@@ -36,8 +36,8 @@ on:
 
 env:
   pkg_name: tsumiru
-  # Sparkle public key (not secret); empty disables in-app updates.
-  SPARKLE_PUBLIC_KEY: ""
+  # Sparkle EdDSA public key (not secret).
+  SPARKLE_PUBLIC_KEY: "bdrSqdmfis1vnHIklj0BcRGmMCIDdhX9Yk+fyDslCuo="
 
 jobs:
   build:
