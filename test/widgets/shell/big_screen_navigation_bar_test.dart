@@ -16,6 +16,7 @@ import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/
 import 'package:tsumiru/src/features/offline/data/offline_nav_status.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
 import 'package:tsumiru/src/widgets/shell/big_screen_navigation_bar.dart';
 import 'package:tsumiru/src/widgets/shell/desktop_sidebar.dart';
@@ -92,6 +93,8 @@ double _sidebarWidth(WidgetTester tester) =>
 
 void main() {
   testWidgets('collapse, auto-collapse and accessible labels', (tester) async {
+    debugMacOSOverride = false;
+    addTearDown(() => debugMacOSOverride = null);
     SharedPreferences.setMockInitialValues(const {});
     final prefs = await SharedPreferences.getInstance();
     await _pump(tester, prefs);
