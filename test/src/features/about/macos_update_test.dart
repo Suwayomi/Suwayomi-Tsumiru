@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tsumiru/src/constants/app_distribution.dart';
 import 'package:tsumiru/src/features/about/data/about_repository.dart';
 import 'package:tsumiru/src/features/about/data/app_update.dart';
 import 'package:tsumiru/src/features/about/data/hosted_web_update.dart';
@@ -17,8 +18,6 @@ import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 
 const _channel = MethodChannel('tsumiru/sparkle_updater');
-
-const play = bool.fromEnvironment('TSUMIRU_GOOGLE_PLAY');
 
 class _CannedAboutRepository extends AboutRepository {
   _CannedAboutRepository({required super.client, required super.packageInfo});
@@ -134,6 +133,6 @@ void main() {
       expect(find.textContaining('v9.0.0'), findsWidgets);
       expect(find.byType(AlertDialog), findsOneWidget);
     },
-    skip: play,
+    skip: isGooglePlayBuild,
   );
 }

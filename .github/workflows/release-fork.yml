@@ -211,15 +211,13 @@ jobs:
         env:
           MACOS_SPARKLE_PRIVATE_KEY: ${{ secrets.MACOS_SPARKLE_PRIVATE_KEY }}
         run: |
-          if [ -n "$MACOS_SPARKLE_PRIVATE_KEY" ] && [ -n "$SPARKLE_PUBLIC_KEY" ]; then
+          if [ -n "$MACOS_SPARKLE_PRIVATE_KEY" ]; then
             # `//` starts a comment in xcconfig, so the feed URL's `https://` is escaped as `https:/$()/`.
             mkdir -p macos/Flutter/ephemeral
             printf 'SPARKLE_FEED_URL = %s\nSPARKLE_PUBLIC_KEY = %s\n' \
               'https:/$()/github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest/download/appcast.xml' \
               "$SPARKLE_PUBLIC_KEY" > macos/Flutter/ephemeral/Sparkle.xcconfig
-          elif [ -n "$MACOS_SPARKLE_PRIVATE_KEY" ] || [ -n "$SPARKLE_PUBLIC_KEY" ]; then
-            echo "::error::Exactly one of MACOS_SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY is set; configure both or neither"
-            exit 1
+            echo "SPARKLE_CONFIGURED=1" >> "$GITHUB_ENV"
           else
             echo "Sparkle feed not configured; macOS build ships without in-app updates"
           fi
@@ -349,7 +347,7 @@ jobs:
         run: |
           mkdir -p dist
           APP=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
-          if [ -n "$SPARKLE_PUBLIC_KEY" ]; then
+          if [ "${SPARKLE_CONFIGURED:-}" = 1 ]; then
             feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist")"
             want="https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest/download/appcast.xml"
             if [ "$feed" != "$want" ]; then
@@ -491,7 +489,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           umask 077
-          if [ -z "$MACOS_SPARKLE_PRIVATE_KEY" ] || [ -z "$SPARKLE_PUBLIC_KEY" ]; then
+          if [ "${SPARKLE_CONFIGURED:-}" != 1 ]; then
             echo "Sparkle not configured; skipping appcast"
             exit 0
           fi

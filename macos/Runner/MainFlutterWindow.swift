@@ -28,7 +28,6 @@ final class TsumiruSparkleUpdater {
     return true
   }
 
-  // A live controller owns the check even while busy.
   func checkForUpdates() -> Bool {
     guard let updater = controller?.updater else {
       return false
@@ -59,7 +58,6 @@ final class TsumiruSparkleUpdater {
     return true
   }
 
-  // App Store targets must drop the updater instead.
   private static func hasMacAppStoreReceipt() -> Bool {
     guard let receiptURL = Bundle.main.appStoreReceiptURL else {
       return false
