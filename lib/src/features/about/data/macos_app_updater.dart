@@ -53,7 +53,10 @@ class MacOSAppUpdater {
     if (!_available) return;
     try {
       await _channel.invokeMethod<void>('setAutomaticChecks', enabled);
-    } on Exception {
+    } on MissingPluginException {
+      _available = false;
+    } on PlatformException {
+      _available = false;
     }
   }
 }

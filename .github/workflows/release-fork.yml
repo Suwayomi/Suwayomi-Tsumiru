@@ -444,7 +444,14 @@ jobs:
               esac
               codesign --force --timestamp --options runtime --keychain "$KC" --sign "$SIGN_ID" "$item"
             done < <(find "$APP/Contents/Frameworks" -depth -print0)
-            codesign --force --timestamp --options runtime --preserve-metadata=entitlements --keychain "$KC" --sign "$SIGN_ID" "$APP"
+            # The Xcode-built app carries com.apple.security.get-task-allow, which
+            # notarization rejects. Strip it from the entitlements before
+            # re-signing (verified with `codesign -d --entitlements :-` on a
+            # release build with Sparkle 2.10.1).
+            ENTITLEMENTS="$RUNNER_TEMP/tsumiru-entitlements.plist"
+            codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"
+            /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.get-task-allow' "$ENTITLEMENTS" || true
+            codesign --force --timestamp --options runtime --entitlements "$ENTITLEMENTS" --keychain "$KC" --sign "$SIGN_ID" "$APP"
             codesign --verify --deep --strict --verbose=2 "$APP"
             ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
             printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 -D > "$P8"
@@ -510,16 +517,21 @@ jobs:
             dry_run=1
           fi
           if [ "$dry_run" -eq 1 ]; then
-            sig="$(printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" "$ZIP" --ed-key-file -)" || {
+            # sign_update --verify without a key fails ("Signing key not found"),
+            # so take the bare signature via -p (key on stdin) and verify with
+            # the key on stdin too.
+            sig="$(printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" -p "$ZIP" --ed-key-file -)" || {
               echo "::error::sign_update failed for $ZIP"
               exit 1
             }
-            ed_sig="$(printf '%s' "$sig" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')"
-            if [ -z "$ed_sig" ]; then
-              echo "::error::Could not parse a signature from sign_update output"
+            if [ -z "$sig" ]; then
+              echo "::error::sign_update produced an empty signature for $ZIP"
               exit 1
             fi
-            "$SPARKLE_BIN/sign_update" "$ZIP" --verify "$ed_sig"
+            printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" --verify --ed-key-file - "$ZIP" "$sig" || {
+              echo "::error::Sparkle signature verification failed for $ZIP"
+              exit 1
+            }
             echo "Sparkle signature verifies; appcast skipped (not a stable release)"
           else
             work="$(mktemp -d "$RUNNER_TEMP/sparkle-appcast.XXXXXX")"
@@ -528,6 +540,19 @@ jobs:
               --ed-key-file - \
               --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/" \
               -o dist/appcast.xml "$work"
+            # generate_appcast only warns (no nonzero exit) when the app's
+            # SUPublicEDKey doesn't match the signing key, writing an enclosure
+            # without sparkle:edSignature. Fail loudly instead.
+            zip_name="$(basename "$ZIP")"
+            expected_url="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$zip_name"
+            if ! grep -q 'sparkle:edSignature=' dist/appcast.xml; then
+              echo "::error::appcast.xml has no sparkle:edSignature; the signing key does not match the app's SUPublicEDKey"
+              exit 1
+            fi
+            if ! grep -qF "$expected_url" dist/appcast.xml; then
+              echo "::error::appcast.xml missing expected enclosure URL $expected_url"
+              exit 1
+            fi
           fi
 
       - name: Delete macOS signing keychain
@@ -537,6 +562,7 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/tsumiru-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/tsumiru-devid.p12"
           rm -f "$RUNNER_TEMP/tsumiru-notary-key.p8" || true
+          rm -f "$RUNNER_TEMP/tsumiru-entitlements.plist"
           rm -rf "$RUNNER_TEMP"/sparkle-appcast.* || true
 
       - name: Package iOS (unsigned IPA)
