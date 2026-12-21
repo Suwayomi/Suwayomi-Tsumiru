@@ -19,6 +19,8 @@ jobs:
         with:
           flutter-version-file: .fvmrc
           channel: stable
+          cache: true
+          pub-cache: true
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
       - run: flutter gen-l10n

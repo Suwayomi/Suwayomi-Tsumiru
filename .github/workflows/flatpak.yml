@@ -37,6 +37,7 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
+          pub-cache: true
       - name: Install Linux build deps
         run: |
           opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=25)
