@@ -78,7 +78,7 @@ List<int> _sorted(
 
 void main() {
   test(
-    'category WebUI options override globals and edits keep WebUI keys',
+    'category sort and filter settings from the WebUI apply, and edits write them back',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues({

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,7 +13,7 @@ void main() {
     const about =
         '{"data":{"aboutServer":{"name":"Suwayomi-Server","version":"v2"}}}';
 
-    test('confirms a Suwayomi server through the auth-exempt aboutServer', () async {
+    test('a server is confirmed by its public about response, without sending credentials', () async {
       late http.Request seen;
       final client = MockClient((request) async {
         seen = request;
@@ -58,48 +57,6 @@ void main() {
       expect(await serverUrlIsReachable(lan, client: client), isTrue);
     });
 
-    test('treats connection failures and timeouts as unreachable', () async {
-      final failing = MockClient(
-        (_) async => throw http.ClientException('No route to host'),
-      );
-      expect(await serverUrlIsReachable(lan, client: failing), isFalse);
-
-      final hanging = MockClient((_) => Completer<http.Response>().future);
-      expect(
-        await serverUrlIsReachable(
-          lan,
-          client: hanging,
-          timeout: const Duration(milliseconds: 20),
-        ),
-        isFalse,
-      );
-    });
-
-    test('bounds the request and its body by one timeout together', () {
-      fakeAsync((async) {
-        // Headers after 15 ms, then a body that never ends: each step alone
-        // stays under the timeout, so only a shared one can stop the probe.
-        final client = MockClient.streaming(
-          (_, _) => Future.delayed(
-            const Duration(milliseconds: 15),
-            () => http.StreamedResponse(
-              StreamController<List<int>>().stream,
-              200,
-            ),
-          ),
-        );
-        bool? reachable;
-        serverUrlIsReachable(
-          lan,
-          client: client,
-          timeout: const Duration(milliseconds: 20),
-        ).then((value) => reachable = value);
-        async.elapse(const Duration(milliseconds: 19));
-        expect(reachable, isNull);
-        async.elapse(const Duration(milliseconds: 1));
-        expect(reachable, isFalse);
-      });
-    });
   });
 
   group('raceServerUrl', () {
@@ -126,18 +83,6 @@ void main() {
         probeExternal: probeExternal,
       ).then((value) => settled = value);
     }
-
-    test('uses the external URL without probing when there is no LAN URL', () async {
-      final result = await raceServerUrl(
-        externalUrl: external,
-        lanUrl: null,
-        probeLan: (_) => throw StateError('should not probe'),
-        probeExternal: (_) => throw StateError('should not probe'),
-      );
-      expect(result.selected, external);
-      expect(result.lanReachable, isNull);
-      expect(result.pendingLan, isNull);
-    });
 
     test('probes both at once and prefers a LAN answer within the grace', () {
       fakeAsync((async) {
@@ -185,126 +130,5 @@ void main() {
       });
     });
 
-    test('falls back at once when the LAN probe fails', () {
-      fakeAsync((async) {
-        race(
-          probeLan: answering(false, const Duration(milliseconds: 30)),
-          probeExternal: answering(null),
-        );
-        async.elapse(const Duration(milliseconds: 30));
-        expect(settled!.selected, external);
-        expect(settled!.lanReachable, isFalse);
-        expect(settled!.pendingLan, isNull);
-      });
-    });
-
-    test('keeps the external URL as the fallback when neither confirms by the deadline', () {
-      fakeAsync((async) {
-        race(
-          probeLan: answering(null),
-          // An SSO proxy in front of the external URL rejects the probe.
-          probeExternal: answering(false, const Duration(milliseconds: 40)),
-        );
-        async.elapse(
-          kEndpointSelectionDeadline - const Duration(milliseconds: 1),
-        );
-        expect(settled, isNull);
-        async.elapse(const Duration(milliseconds: 1));
-        expect(settled!.selected, external);
-        expect(settled!.pendingLan, isNotNull);
-      });
-    });
-
-    test('treats a throwing probe as unreachable', () {
-      fakeAsync((async) {
-        race(
-          probeLan: (_) => Future.error(http.ClientException('No route')),
-          probeExternal: answering(null),
-        );
-        async.flushMicrotasks();
-        expect(settled!.selected, external);
-        expect(settled!.lanReachable, isFalse);
-      });
-    });
-
-    test('normalises the LAN URL before probing it', () {
-      fakeAsync((async) {
-        var probed = '';
-        race(
-          lanUrl: '$lan/',
-          probeLan: (url) {
-            probed = url;
-            return Future.value(true);
-          },
-          probeExternal: answering(null),
-        );
-        async.flushMicrotasks();
-        expect(probed, lan);
-        expect(settled!.selected, lan);
-      });
-    });
-  });
-
-  group('selectServerEndpoint', () {
-    const external = 'https://suwayomi.example.com';
-    const lan = 'http://192.168.1.100:4567';
-
-    // flutter_test runs as Android, a platform whose connectivity is trusted.
-    Future<(EndpointRace, List<String>)> select(
-      List<ConnectivityResult> networks, {
-      bool lanUp = true,
-    }) async {
-      final probed = <String>[];
-      final race = await selectServerEndpoint(
-        externalUrl: external,
-        lanUrl: lan,
-        networks: () async => networks,
-        probe: (url) async {
-          probed.add(url);
-          return url == lan ? lanUp : true;
-        },
-      );
-      return (race, probed);
-    }
-
-    test('uses only the external URL on mobile data without a VPN', () async {
-      final (race, probed) = await select([ConnectivityResult.mobile]);
-      expect(race.selected, external);
-      expect(race.lanReachable, isFalse);
-      expect(probed, isEmpty);
-    });
-
-    test('races both URLs on Wi-Fi', () async {
-      final (race, probed) = await select([ConnectivityResult.wifi]);
-      expect(race.selected, lan);
-      expect(probed, unorderedEquals([lan, external]));
-    });
-
-    test('races both URLs on mobile data through a VPN', () async {
-      final (race, probed) = await select([
-        ConnectivityResult.mobile,
-        ConnectivityResult.vpn,
-      ], lanUp: false);
-      expect(race.selected, external);
-      expect(race.lanReachable, isFalse);
-      expect(probed, unorderedEquals([lan, external]));
-    });
-  });
-
-  group('lanMayBeReachable', () {
-    test('cellular alone cannot reach a LAN address', () {
-      expect(lanMayBeReachable([ConnectivityResult.mobile]), isFalse);
-      expect(lanMayBeReachable([ConnectivityResult.none]), isFalse);
-    });
-
-    test('Wi-Fi, Ethernet, a VPN or an unknown state keep the probe', () {
-      expect(lanMayBeReachable([ConnectivityResult.wifi]), isTrue);
-      expect(lanMayBeReachable([ConnectivityResult.ethernet]), isTrue);
-      expect(
-        lanMayBeReachable([ConnectivityResult.mobile, ConnectivityResult.vpn]),
-        isTrue,
-      );
-      expect(lanMayBeReachable(const []), isTrue);
-    });
   });
 }

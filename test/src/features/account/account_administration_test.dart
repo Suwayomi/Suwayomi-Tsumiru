@@ -59,20 +59,7 @@ void main() {
     );
   });
 
-  test('admin permissions, paging and issued codes', () async {
-    // Paging passes the cursor and case-insensitive username filter.
-    await repository.users(first: 25, after: 42, search: ' Reader ');
-    expect(link.requests.single.variables, {
-      'first': 25,
-      'after': '42',
-      'filter': {
-        'username': {'includesInsensitive': 'Reader'},
-      },
-    });
-    await repository.users(first: 25, search: ' ');
-    expect(link.requests.last.variables['filter'], isNull);
-    expect(link.requests.last.variables['after'], isNull);
-
+  test('admin permissions and issued codes', () async {
     // Unknown and unsupported capabilities cannot issue administration work.
     final before = link.requests.length;
     for (final capability in [

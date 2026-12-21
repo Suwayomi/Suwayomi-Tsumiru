@@ -38,7 +38,7 @@ void main() {
   });
 
   test(
-    'committing B closes both old and newly captured work in activated A root',
+    'switching to account B stops work started for account A',
     () async {
       final capturedA = store.captureSession();
       expect(capturedA(), isTrue);

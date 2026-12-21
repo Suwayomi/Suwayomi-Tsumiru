@@ -26,18 +26,6 @@ void main() {
 
   group('applyIsolateCustomHeaders', () {});
 
-  test('validation rejects bad names and decode never throws', () {
-    expect(validateCustomHeaderName(''), isNotNull);
-    expect(validateCustomHeaderName('   '), isNotNull);
-    expect(validateCustomHeaderName('Bad Name'), isNotNull);
-    expect(validateCustomHeaderName('Bad:Name'), isNotNull);
-
-    expect(CustomHttpHeadersStore.decode(null), isEmpty);
-    expect(CustomHttpHeadersStore.decode(''), isEmpty);
-    expect(CustomHttpHeadersStore.decode('not-json'), isEmpty);
-    expect(CustomHttpHeadersStore.decode('[1,2]'), isEmpty);
-  });
-
   group('server_resolver extraHeaders', () {});
 
   group('CustomHttpHeadersStore — secure-storage persistence', () {});

@@ -120,7 +120,7 @@ void main() {
     final inCat23 = _manga(id: 12, categoryIds: [2, 3]);
     final noCat = _manga(id: 13);
 
-    test('include {2} keeps cat 2 and exclude {3} drops cat 3', () {
+    test('category include and exclude filters keep and drop the chosen categories', () {
       final includeIds = _filter(
         [inCat2, inCat3, inCat23, noCat],
         filterCategories: true,

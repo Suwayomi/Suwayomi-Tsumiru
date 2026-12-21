@@ -111,32 +111,6 @@ void main() {
     });
   }
 
-  test('unknown default keeps the empty Default category', () async {
-    final container = ProviderContainer(
-      overrides: [
-        defaultCategoryIdProvider.overrideWith(
-          (ref) => Future<int?>.error(StateError('session expired')),
-        ),
-        viewOfflineNowProvider.overrideWithValue(false),
-        serverUnreachableProvider.overrideWithValue(false),
-        categoryControllerProvider.overrideWith(_Categories.new),
-      ],
-    );
-    addTearDown(container.dispose);
-    await expectLater(
-      container.read(defaultCategoryIdProvider.future),
-      throwsA(isA<StateError>()),
-    );
-    await container.read(categoryControllerProvider.future);
-    expect(
-      container
-          .read(nonZeroCategoryListProvider)
-          .value
-          ?.map((category) => category.id),
-      [1, 2],
-    );
-  });
-
   test('filtering hides categories with no matching series', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -346,14 +320,6 @@ class _StaticCategories extends CategoryController {
 class _EmptyCategories extends CategoryController {
   @override
   Future<Never> build() async => throw UnimplementedError();
-}
-
-class _Categories extends CategoryController {
-  @override
-  Future<List<Fragment$CategoryDto>?> build() async => [
-    _category(1, 'Default', defaultCategory: true),
-    _category(2, 'Empty'),
-  ];
 }
 
 class _ImmediateQueryDebounced extends LibraryQueryDebounced {

@@ -78,7 +78,7 @@ void main() {
     expect(browserFollows, isTrue);
   });
 
-  test('CSRF login sends the form session and returns the rotated session', () async {
+  test('a login with a rotating form token keeps the new session', () async {
     final methods = <String>[];
     final mock = MockClient((request) async {
       methods.add(request.method);

@@ -18,7 +18,7 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 
 import '../../../helpers/offline_test_db.dart';
-import 'account_providers_test.dart' show FakeAccountRepository;
+import 'fake_account_repository.dart' show FakeAccountRepository;
 
 const _binding = AccountBinding(
   address: 'http://server',

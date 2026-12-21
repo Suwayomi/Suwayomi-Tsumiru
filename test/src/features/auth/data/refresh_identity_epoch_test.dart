@@ -139,7 +139,7 @@ void main() {
     debugResetAuthCoordinatorSingleFlight();
   });
 
-  test('new container refresh never joins retired account refresh', () async {
+  test("a refresh for the next account never waits on the previous account's refresh", () async {
     final oldRefresh = container
         .read(authCoordinatorProvider.notifier)
         .refreshUiAccessToken(gqlClient: client);
@@ -244,7 +244,7 @@ void main() {
   );
 
   group('endpoint handover', () {
-    test('a refresh due at launch waits for the first selection, so its '
+    test('a refresh due at launch waits for the server address to be chosen'
         'handover does not discard it', () async {
       final selection = container.read(firstEndpointSelectionProvider)
         ..announce();

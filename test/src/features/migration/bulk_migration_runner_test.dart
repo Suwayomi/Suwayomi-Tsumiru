@@ -300,7 +300,7 @@ void main() {
   });
 
   group('retryOne', () {
-    test('retry re-inspects a transient source chapter-load failure', () async {
+    test('a retry after a failed source load completes the migration', () async {
       var sourceCalls = 0;
       final repo = FakeMigrationRepository();
       final runner = makeRunner(
@@ -349,7 +349,7 @@ void main() {
   });
 
   group('recovery (simulated mid-batch kill)', () {
-    test('copied → resume revalidates with a fresh copy, then removes', () async {
+    test('an interrupted migration resumes, copies again and removes the source', () async {
       // Journal copy may predate newer reads; recovery recopies before removing.
       await journal.put(
         const MigrationJournalEntry(
