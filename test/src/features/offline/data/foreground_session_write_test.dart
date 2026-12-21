@@ -64,7 +64,7 @@ class _Preferred extends MangaPreferredScanlators {
 
 void main() {
   testWidgets(
-    'a write cannot acknowledge or write into B after switching from A',
+    'a change made before switching accounts is not saved to the new account',
     (tester) async {
       for (final operation in ['progress', 'bookmark', 'read batch']) {
         await tester.runAsync(() async {

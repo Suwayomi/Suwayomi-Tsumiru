@@ -39,7 +39,7 @@ void main() {
     ),
   );
 
-  test('secrets are sealed and a wrong key reads them as absent', () {
+  test('saved sign-in tokens are unreadable without the device key', () {
     final raw = jsonEncode(_record.toJson());
     expect(raw, isNot(contains('secret')));
     expect(raw, isNot(contains('c2VjcmV0')));

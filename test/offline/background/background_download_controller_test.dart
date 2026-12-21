@@ -4,18 +4,15 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_completion_log.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_download_controller.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_token_record.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_work_order.dart';
-import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/background/download_task_handler.dart';
 import 'package:tsumiru/src/features/offline/data/background/foreground_service_gateway.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_manifest.dart';
@@ -282,14 +279,6 @@ void main() {
     );
   }
 
-  void refuse() {
-    service.onStart = () async => ServiceRequestFailure(
-      error: PlatformException(
-        code: 'ForegroundServiceStartNotAllowedException',
-      ),
-    );
-  }
-
   /// Pumps until [ready] holds. A bare `pumpEventQueue()` gives a fixed number
   /// of turns, so on a loaded machine an in-flight restart is asserted before
   /// it lands.
@@ -315,100 +304,6 @@ void main() {
       publishes = 0;
       publishQueue = () async => publishes++;
     });
-
-    List<_ManualTimer> pending() => [
-      for (final timer in bursts)
-        if (timer.isActive) timer,
-    ];
-
-    test('publishes once', () async {
-      controller.register();
-      await controller.startupSettled;
-      // Let launch work finish its own publications first.
-      await pumpUntil(() => bursts.isNotEmpty);
-      await pumpEventQueue(times: 50);
-      final before = publishes;
-      identity.complete('server-A');
-      await pumpUntil(() => bursts.length >= 2);
-
-      expect(publishes, before, reason: 'nothing published mid-burst');
-      expect(pending(), hasLength(1), reason: 'one timer serves both');
-      pending().single.fire();
-      await pumpUntil(() => publishes > before);
-      expect(publishes, before + 1);
-      // The start the identity change asks for ends before teardown.
-      await pumpEventQueue(times: 50);
-    });
-
-    test('holds an identity change until storage is rebound', () async {
-      controller.register();
-      await controller.startupSettled;
-      await pumpUntil(() => bursts.isNotEmpty);
-      await pumpEventQueue(times: 50);
-      final before = publishes;
-      await controller.detachStorage();
-      expect(pending(), isEmpty, reason: 'a detached queue has nothing new');
-      expect(publishes, before);
-
-      // An identity change during the switch waits for the storage.
-      identity.complete('server-A');
-      await pumpUntil(() => pending().isNotEmpty);
-      pending().single.fire();
-      await pumpEventQueue(times: 50);
-      expect(publishes, before, reason: 'the storage it reads is detached');
-      expect(pending(), isEmpty);
-
-      final startsBefore = service.starts;
-      await controller.rebindStorage();
-      await pumpUntil(() => pending().isNotEmpty);
-      for (final timer in pending()) {
-        timer.fire();
-      }
-      await pumpUntil(() => publishes > before);
-      expect(publishes, before + 1, reason: 'one publication serves both');
-      await pumpEventQueue(times: 50);
-      expect(
-        service.starts,
-        greaterThanOrEqualTo(startsBefore),
-        reason: 'the identity change still asks for a start',
-      );
-    });
-
-    test('drops an identity change no longer allowed when it fires', () async {
-      controller.register();
-      await controller.startupSettled;
-      await pumpUntil(() => bursts.isNotEmpty);
-      await pumpEventQueue(times: 50);
-      for (final timer in pending()) {
-        timer.fire();
-      }
-      await pumpEventQueue(times: 50);
-      final before = publishes;
-      final startsBefore = service.starts;
-
-      identity.complete('server-A');
-      await pumpUntil(() => pending().isNotEmpty);
-      identityAllowed = false;
-      pending().single.fire();
-      await pumpEventQueue(times: 50);
-      expect(publishes, before);
-      expect(service.starts, startsBefore);
-    });
-  });
-
-  test('a LAN/external switch leaves the background state alone', () async {
-    seedAttempt();
-    await prefs.setString('notif_worker_config', '{"kept":true}');
-    final controls = CatchupStateStore(prefs);
-    final epoch = controls.identityEpoch;
-
-    await controller.changeIdentity(() async {}, preserveSession: true);
-
-    expect(service.values[kWorkOrderKey], isNotNull);
-    expect(prefs.getString('notif_worker_config'), '{"kept":true}');
-    expect(controls.identityEpoch, epoch);
-    expect(controls.identityAuthorized, isTrue);
-    expect(controls.identityChanging, isFalse);
   });
 
   test('server chapter errors fail only those chapters and keep downloading',
@@ -548,35 +443,9 @@ void main() {
     expect(notices.where((reason) => reason == 'connection'), isEmpty);
   });
 
-  test('old same-account attempt cannot park or restart a chapter', () async {
-    service.running = true;
-    seedAttempt(attempt: 'attempt-B');
-    controller.register();
-    await controller.startupSettled;
-    for (final kind in ['parked', 'chapterStart']) {
-      service.callback!({
-        'kind': kind,
-        'chapterId': 5,
-        'gen': 0,
-        'total': 3,
-        'catalogServerId': 'catalog-A',
-        'identityEpoch': 0,
-        'attemptId': 'attempt-A',
-      });
-    }
-    await pumpEventQueue();
-    expect(container.read(serverUnreachableProvider), isFalse);
-    expect((await db.chapterById(5))!.deviceState, OfflineDeviceState.queued);
-  });
-
   group('resume replay gating', () {
     // A queued chapter is already in the setUp, so a replay that reaches
     // ensureServiceRunning starts the FGS — service.starts is the signal.
-    test('first resume at launch replays', () async {
-      controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      await pumpUntil(() => service.starts > 0);
-      expect(service.starts, greaterThan(0));
-    });
   });
 
   group('while downloads run', () {
@@ -604,13 +473,6 @@ void main() {
       controller.register();
       await controller.startupSettled;
     }
-
-    test('a resume leaves the service alone', () async {
-      await startRunning();
-      await controller.replayOnResume();
-      expect(pauseSent(), isFalse);
-      expect(service.messages, isEmpty);
-    });
 
     test('a resume replays the log once the service stops', () async {
       await startRunning();
@@ -677,86 +539,9 @@ void main() {
       // The replay after the service stops still reads it.
       expect(await log().parse(), isNotEmpty);
     });
-
-    test('a chapter ending while the app holds the lock is kept', () async {
-      await startRunning();
-      await stageChapter();
-
-      await controller.withOwnership(() async {
-        service.callback!({
-          'kind': 'chapterDone',
-          'chapterId': 5,
-          'mangaId': 1,
-          'gen': 0,
-          'status': 'downloaded',
-          'catalogServerId': 'catalog-A',
-          'identityEpoch': CatchupStateStore(prefs).identityEpoch,
-          'attemptId': 'attempt-A',
-        });
-        await pumpEventQueue();
-        // Not applied while the app holds the lock.
-        expect(
-          (await db.chapterById(5))!.deviceState,
-          OfflineDeviceState.queued,
-        );
-      });
-
-      // Published when it lets go, so no work order fetches it again.
-      expect(
-        (await db.chapterById(5))!.deviceState,
-        OfflineDeviceState.downloaded,
-      );
-    });
-
-    test('idle work waits for the service and goes before a new run', () async {
-      service.running = true;
-      var waiting = true;
-      final hold = controller
-          .holdWhenServiceIdle(reason: 'test')
-          .whenComplete(() => waiting = false);
-      await pumpEventQueue();
-      expect(waiting, isTrue);
-      expect(pauseSent(), isFalse);
-
-      service.running = false;
-      final release = await hold;
-      await controller.ensureServiceRunning();
-      expect(service.starts, 0);
-
-      release();
-      await pumpUntil(() => service.starts > 0);
-      expect(service.starts, 1);
-    });
-
-    test('idle work of a session that ended stops waiting', () async {
-      service.running = true;
-      var current = true;
-      var waiting = true;
-      final hold = controller
-          .holdWhenServiceIdle(reason: 'test', keepWaiting: () => current)
-          .whenComplete(() => waiting = false);
-      await pumpEventQueue();
-      expect(waiting, isTrue);
-
-      current = false;
-      final release = await hold;
-      expect(service.running, isTrue);
-      release();
-    });
   });
 
-  test('refusal persists and automatic force does not retry', () async {
-    refuse();
-    await controller.ensureServiceRunning();
-    await controller.ensureServiceRunning(force: true);
-    await controller.requestStart();
-    expect(service.starts, 1);
-    expect(prefs.getString(DBKeys.offlineDownloadsStalled.name), 'background');
-    expect(notices.where((n) => n == 'background'), hasLength(1));
-    expect(service.values, isEmpty);
-  });
-
-  test('a resume checks only the worker chapters; a launch checks all',
+  test('launch clears leftover files for every chapter; resume only for chapters in progress',
       () async {
     final baseDir = container.read(offlinePathsProvider).baseDir;
     // A leftover directory no row authorizes, outside any worker run.

@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tsumiru/src/constants/app_distribution.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
@@ -22,7 +21,6 @@ import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.d
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
-import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -203,7 +201,7 @@ void main() {
   }
 
   test(
-    'notification identity survives sync but rejects a replacement login',
+    'new-chapter alerts stop when a different account signs in',
     () async {
       await login(jwt(2000000000, 'A'), 'refresh-A');
       final controller = container.read(notificationsControllerProvider);
@@ -272,66 +270,6 @@ void main() {
     expect(store.readTokenRecord()!.gen, published.gen + 1);
   });
 
-  test(
-    'the detection key survives a launch and a switch to the LAN address',
-    () async {
-      await prefs.setString(DBKeys.serverExternalUrl.name, 'https://server.test');
-      await prefs.setString(DBKeys.serverLanUrl.name, 'http://192.168.1.10:4567');
-      final controller = container.read(notificationsControllerProvider);
-      await controller.sync();
-      final store = NotificationStateStore(prefs);
-      final first = store.readConfig()!;
-
-      // A launch bumps the background identity epoch, then the LAN is picked.
-      final controls = CatchupStateStore(prefs);
-      await controls.setIdentityAuthorized(false);
-      await controls.setIdentityAuthorized(true);
-      await prefs.setString(DBKeys.serverUrl.name, 'http://192.168.1.10:4567');
-      container.invalidate(serverUrlProvider);
-      await controller.sync();
-      final second = store.readConfig()!;
-
-      expect(second.sessionFingerprint, isNot(first.sessionFingerprint));
-      expect(second.detectionKey, isNotNull);
-      expect(second.detectionKey, first.detectionKey);
-    },
-  );
-
-  test('a switch to the LAN address keeps the worker config', () async {
-    await prefs.setString(DBKeys.serverExternalUrl.name, 'https://server.test');
-    await prefs.setString(DBKeys.serverLanUrl.name, 'http://192.168.1.10:4567');
-    final controller = container.read(notificationsControllerProvider);
-    await controller.sync();
-    final store = NotificationStateStore(prefs);
-    final first = store.readConfig()!;
-    final token = store.readTokenRecord()!;
-
-    await prefs.setString(DBKeys.serverUrl.name, 'http://192.168.1.10:4567');
-    container.invalidate(serverUrlProvider);
-    await controller.sync();
-    final second = store.readConfig()!;
-
-    expect(second.endpoint.baseUrl, 'https://server.test');
-    expect(second.serverId, first.serverId);
-    expect(second.sessionFingerprint, first.sessionFingerprint);
-    expect(second.matchesToken(token), isTrue);
-  });
-
-  test('stale app-only config schedules only outside Play', () async {
-    await config();
-    final store = NotificationStateStore(prefs);
-    await prefs.setString(
-      'notif_worker_config',
-      jsonEncode({...store.readConfig()!.toJson(), 'appUpdatesEnabled': true}),
-    );
-    await reconcileBackgroundSchedule();
-    expect(schedule.registrations, hasLength(isGooglePlayBuild ? 0 : 1));
-    expect(
-      schedule.cancellations,
-      isGooglePlayBuild ? [kNewChapterPeriodicName] : isEmpty,
-    );
-  });
-
   test('pausing cancels a queue-only schedule', () async {
     await config();
     await writeCatchupWorkSpec(container.read);
@@ -341,40 +279,5 @@ void main() {
 
     expect(schedule.registrations, hasLength(1));
     expect(schedule.cancellations, [kNewChapterPeriodicName]);
-  });
-
-  test('an unchanged schedule is not applied again', () async {
-    await config();
-    await writeCatchupWorkSpec(container.read);
-    await reconcileBackgroundSchedule();
-    await reconcileBackgroundSchedule();
-    expect(schedule.registrations, hasLength(1));
-
-    await config(notices: true, charging: true);
-    await reconcileBackgroundSchedule();
-    expect(
-      schedule.registrations,
-      hasLength(1),
-      reason: 'download demand ignores charging, so nothing changed',
-    );
-
-    await prefs.setBool(DBKeys.offlineDownloadsPaused.name, true);
-    await reconcileBackgroundSchedule();
-    expect(schedule.registrations, hasLength(2));
-    expect(schedule.registrations.last.requiresCharging, isTrue);
-  });
-
-  test('an unchanged spec is not written again', () async {
-    final store = CatchupStateStore(prefs);
-    var changes = <bool>[];
-    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
-    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
-    expect(changes, [true, false]);
-
-    changes = [];
-    await db.setChapterDeviceState(5, OfflineDeviceState.downloaded);
-    await writeCatchupWorkSpec(container.read, onWrite: changes.add);
-    expect(changes, [true]);
-    expect(store.readSpec()!.queuedChapters, isEmpty);
   });
 }

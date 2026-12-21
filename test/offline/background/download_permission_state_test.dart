@@ -7,7 +7,7 @@ import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.d
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'a newer denial defeats an older grant and remains account scoped',
+    'a newer permission denial pauses downloads for that account only',
     () async {
       SharedPreferences.setMockInitialValues({});
       final state = CatchupStateStore(await SharedPreferences.getInstance());

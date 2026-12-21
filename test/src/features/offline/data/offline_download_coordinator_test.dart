@@ -164,7 +164,7 @@ void main() {
     },
   );
 
-  test('a generation bumped mid-download refuses the commit', () async {
+  test('a chapter deleted mid-download is not saved', () async {
     await seedChapter(1, 7, 2);
     // A delete-then-requeue while the download ran: the pages in staging belong
     // to a generation nobody is waiting for.

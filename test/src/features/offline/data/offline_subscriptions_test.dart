@@ -30,7 +30,7 @@ void main() {
     updatedAt: DateTime(2026),
   );
 
-  test('lists series with files OR a rule (union); excludes neither', () async {
+  test('the offline list shows series with downloads or a keep rule, not empty ones', () async {
     // m1: keep all + 2 downloaded (100B each) + 1 queued.
     await seedManga(1, 'Alpha');
     await db.setKeepRule(1, OfflineKeepRule.all, 3);

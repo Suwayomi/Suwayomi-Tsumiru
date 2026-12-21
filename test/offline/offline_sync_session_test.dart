@@ -38,7 +38,7 @@ void main() {
   tearDown(() => db.close());
 
   test(
-    'stale admission cannot alter manga, chapters, categories or library membership',
+    'a sync from a previous session does not change manga, chapters or categories',
     () async {
       var notifications = 0;
       final sync = OfflineSync(

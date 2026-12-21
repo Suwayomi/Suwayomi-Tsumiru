@@ -85,8 +85,7 @@ void main() {
 
   Future<Never> boom() async => throw const SocketException('unreachable');
 
-  test('pending category edits survive sync and offline reads, and only '
-      'unchanged edits clear after a push', () async {
+  test('offline category edits stay visible until they reach the server', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await db.upsertCategory(1, 'Reading', 0, isHidden: false);
     await db.mergePendingCategoryMeta(1, {

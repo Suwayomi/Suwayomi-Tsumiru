@@ -36,7 +36,7 @@ OfflineChapter _ch(int id, {bool isRead = false, String? readAt}) =>
 
 void main() {
   group('readChaptersInDeleteWindow', () {
-    test('window width and most-recently-read ordering', () {
+    test('delete-while-reading keeps the chapters you read most recently', () {
       final chapters = [
         _ch(1, isRead: true),
         _ch(2, isRead: true),

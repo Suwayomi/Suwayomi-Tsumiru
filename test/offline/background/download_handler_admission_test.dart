@@ -76,7 +76,7 @@ void main() {
   });
 
   test(
-    'preadmission adds merge saved work once across generations',
+    'a chapter queued twice in background downloads once',
     () async {
       for (final generation in [0, 1]) {
         final tmp = await Directory.systemTemp.createTemp('handler-admission-');

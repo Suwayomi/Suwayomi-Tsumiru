@@ -41,7 +41,7 @@ OfflineChapter dl(
 void main() {
   final now = DateTime(2026, 3, 1);
 
-  test('eviction spares pinned and session-read chapters', () {
+  test('cleanup never removes pinned or just-read chapters', () {
     final evicted = applySafetyNets(
       downloaded: [dl(1), dl(2)],
       desired: {1},
@@ -76,7 +76,7 @@ void main() {
   });
 
   test(
-    'storage cap evicts oldest non-pinned first; warns if only pinned remain',
+    'when storage is full, the oldest unpinned downloads go first',
     () {
       final nets = SafetyNetConfig(
         timeEvictEnabled: false,

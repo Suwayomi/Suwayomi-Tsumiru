@@ -46,8 +46,7 @@ void main() {
     }
   }
 
-  test('account paths reject traversal and invalid identifiers, and '
-      'symlinks are refused', () async {
+  test('account folders cannot be redirected outside offline storage', () async {
     for (final id in [
       '',
       '..',

@@ -11,7 +11,7 @@ typedef _Node = ({int mangaId, int fetchedAt});
 
 void main() {
   test(
-    'collects keep-rule manga newer than the watermark, stops at it',
+    'auto-download checks only series with new chapters since the last check',
     () async {
       final calls = <int>[];
       Future<List<_Node>?> fetch(int page) async {

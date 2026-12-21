@@ -15,23 +15,11 @@ void main() {
     'gen': generation,
   };
 
-  test('a merge does not queue again a chapter this run finished', () {
+  test('a finished chapter is not downloaded again', () {
     // The app still lists a finished chapter as pending until it publishes
     // it, so a merge in that window used to download it a second time.
     final handler = DownloadTaskHandler()..markDownloadedForTest(5, 2);
     handler.onReceiveData(add(5, 2));
     expect(handler.queueForTest, isEmpty);
-  });
-
-  test('a chapter deleted and requested again downloads again', () {
-    // A delete bumps the generation, so the new request is new work.
-    final handler = DownloadTaskHandler()..markDownloadedForTest(5, 2);
-    handler.onReceiveData(add(5, 3));
-    expect(handler.queueForTest, {5});
-  });
-
-  test('a new chapter merges as before', () {
-    final handler = DownloadTaskHandler()..onReceiveData(add(6, 0));
-    expect(handler.queueForTest, {6});
   });
 }

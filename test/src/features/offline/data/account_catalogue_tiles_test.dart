@@ -78,7 +78,7 @@ void main() {
     return result;
   }
 
-  test('identity mutation waits for an admitted removal', () async {
+  test('switching accounts waits until an account\'s removal finishes', () async {
     final repository = _Repository()
       ..started = Completer()
       ..release = Completer();

@@ -38,7 +38,7 @@ void main() {
     expect(store.written.length, 10);
   });
 
-  test('a cancel landing during the fetch prevents the page write', () async {
+  test('cancelling mid-download saves no pages', () async {
     final store = FakePageStore();
     var cancelled = false;
     final engine = ChapterDownloadEngine(
@@ -66,7 +66,7 @@ void main() {
   });
 
   test(
-    'terminal outcomes: dead auth fails and offline parks unretried',
+    'a failed sign-in stops the download; going offline pauses it without retries',
     () async {
       final engine = ChapterDownloadEngine(
         fetchPage: (url) async => throw const PageAuthException(),

@@ -16,7 +16,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'page requests and delayed bytes stay with their original session',
+    'page requests keep the session they started with',
     () async {
       FlutterSecureStorage.setMockInitialValues({
         'auth.ui.accessToken': 'A',

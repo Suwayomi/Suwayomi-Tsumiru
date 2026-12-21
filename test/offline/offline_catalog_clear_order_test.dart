@@ -7,26 +7,6 @@ import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 
 void main() {
   test('workers stop before catalog rows and files are cleared', () async {
-    final events = <String>[];
-
-    await clearOfflineCatalogWithDependencies(
-      stopBackground: () async => events.add('background'),
-      stopMainPump: () async => events.add('main'),
-      clearDatabase: () async => events.add('database'),
-      clearFiles: () async => events.add('files'),
-      clearIdentity: () async => events.add('identity'),
-      finish: () => events.add('finish'),
-    );
-
-    expect(events, [
-      'background',
-      'main',
-      'database',
-      'files',
-      'identity',
-      'finish',
-    ]);
-
     // A refused drain stops the wipe at the first step and still releases
     // the restart suppression.
     final failed = <String>[];

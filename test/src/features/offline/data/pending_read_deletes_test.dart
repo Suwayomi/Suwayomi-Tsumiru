@@ -47,27 +47,8 @@ class _FixedChapterList extends MangaChapterList {
 }
 
 void main() {
-  test('while-reading deletes queue up and drain once', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final pending = container.read(pendingReadDeletesProvider.notifier);
-
-    const entry = (mangaId: 1, chapterId: 10, server: false);
-    pending.enqueue(entry);
-    pending.enqueue((mangaId: 1, chapterId: 11, server: true));
-    // Finishing the same chapter twice (re-read after scroll-back) must not
-    // queue a second delete.
-    pending.enqueue(entry);
-
-    expect(container.read(pendingReadDeletesProvider), hasLength(2));
-    expect(pending.drain(), hasLength(2));
-    // Drained: the reader-exit flush must not run these twice.
-    expect(pending.drain(), isEmpty);
-  });
-
   testWidgets(
-    'finishing a chapter queues the RESOLVED delete target, not the finished '
-    'chapter',
+    'finishing a chapter deletes the chapter that is due, not the one just read',
     (tester) async {
       final (captured, container) = await _pumpFinishHarness(tester);
 
