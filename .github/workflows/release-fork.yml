@@ -92,6 +92,7 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
+          pub-cache: true
 
       - name: Set up Java (Android)
         if: matrix.target == 'android'
@@ -101,6 +102,7 @@ jobs:
           # AGP 9 lint calls Java 21 APIs; on 17 it dies with
           # NoSuchMethodError while analysing plugin sources.
           java-version: "21"
+          cache: gradle
 
       - name: Install Linux build deps
         if: matrix.target == 'linux'

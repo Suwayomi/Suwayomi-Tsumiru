@@ -6,6 +6,8 @@ name: PR checks
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 jobs:
   verify:
@@ -18,6 +20,8 @@ jobs:
         with:
           flutter-version-file: .fvmrc
           channel: stable
+          cache: true
+          pub-cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
@@ -37,10 +41,13 @@ jobs:
           # AGP 9 lint calls Java 21 APIs; on 17 it dies with
           # NoSuchMethodError while analysing plugin sources.
           java-version: "21"
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
           channel: stable
+          cache: true
+          pub-cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
