@@ -1204,6 +1204,7 @@ Future<void> _deleteChapterFromDeviceOwned({
   required BackgroundDownloadController? bgController,
   required int chapterId,
 }) async {
+  if (!await manager.store.isMediaAvailable()) return;
   // Bump before cancellation so re-queued work outranks all events from this download.
   final newGen = await db.bumpChapterGeneration(chapterId);
   if (bgController != null) {
@@ -1483,6 +1484,9 @@ Future<void> _detachKeepRuleOwned(
 ) async {
   if (!current()) return;
   if (!container.read(offlineActiveProvider)) return;
+  if (!await offlineMediaAvailable(container.read)) {
+    return;
+  }
   final db = container.read(offlineDatabaseProvider);
   final repo = container.read(offlineRepositoryProvider);
   for (final c in await db.chaptersForManga(mangaId)) {
@@ -1509,6 +1513,9 @@ Future<void> _detachKeepRuleOwned(
 Future<void> removeAllDownloadsFromDevice(WidgetRef ref) {
   final container = ProviderScope.containerOf(ref.context, listen: false);
   return _trackForegroundWrite(container.read, (current) async {
+    if (!await offlineMediaAvailable(container.read)) {
+      return;
+    }
     final db = container.read(offlineDatabaseProvider);
     final mangas = await db.libraryManga();
     if (!current()) return;
@@ -1547,6 +1554,9 @@ Future<void> _removeKeepRuleAndDeleteOwned(
 ) async {
   if (!current()) return;
   if (!container.read(offlineActiveProvider)) return;
+  if (!await offlineMediaAvailable(container.read)) {
+    return;
+  }
   final db = container.read(offlineDatabaseProvider);
   final repo = container.read(offlineRepositoryProvider);
   if (!current()) return;
@@ -1639,6 +1649,7 @@ Future<void> reconcileMangaCore({
   }
 
   await verifyCurrentPermission();
+  if (!await manager.store.isMediaAvailable()) return;
   final keepConfig = await repo.keepConfigFor(mangaId);
   final originalChapters = {
     for (final chapter in await db.chaptersForManga(mangaId))
@@ -1691,6 +1702,7 @@ Future<void> reconcileMangaCore({
           await coordinator.beginDelete(id);
           await ChapterFileLock.run(id, () async {
             await verifyCurrentPermission();
+            if (!await manager.store.isMediaAvailable()) return;
             final c = await currentEviction();
             if (c == null) return;
             final newGen = await db.bumpChapterGeneration(id);
@@ -1951,6 +1963,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
   final manager = container.read(offlineDownloadManagerProvider);
   final coordinator = container.read(offlineDownloadCoordinatorProvider);
   if (manager == null || coordinator == null) return;
+  if (!await manager.store.isMediaAvailable()) return;
   final db = container.read(offlineDatabaseProvider);
   final repo = container.read(offlineRepositoryProvider);
   final nets = container.read(safetyNetConfigProvider);

@@ -14,6 +14,7 @@ import '../../../../../features/offline/data/offline_cover_warmer.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
 import '../../../../../features/offline/data/offline_runtime_storage.dart';
+import '../../../../../features/offline/data/offline_storage_location.dart';
 import '../../../../../features/offline/data/offline_sync.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../utils/crash/diagnostics.dart';
@@ -105,8 +106,11 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     sync = next;
     if (next != null) startPostWork();
   });
+  ref.watch(offlineMediaStateProvider);
   final offlineFirst =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  final mediaAvailable =
+      offlineDb == null || await offlineMediaAvailable(ref.read);
   final fetchWatch = Stopwatch()..start();
   try {
     list = await libraryWithOfflineFallback(
@@ -118,7 +122,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
         return r;
       },
       db: offlineDb,
-      offlineEnabled: offlineDb != null,
+      offlineEnabled: offlineDb != null && mediaAvailable,
       offlineFirst: offlineFirst,
       // Defer reachability changes until after build; Riverpod forbids provider writes during build.
       onReachability: (reachable) {

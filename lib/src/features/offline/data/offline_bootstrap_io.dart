@@ -17,6 +17,7 @@ import 'account_storage_paths.dart';
 import 'account_storage_recovery.dart';
 import 'background/background_download_lock.dart';
 import 'offline_database.dart';
+import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
 import 'offline_page_store_io.dart';
 import 'offline_paths.dart';
@@ -142,7 +143,7 @@ openOfflineStorage({
       await vetOfflineStorage(path: baseDir, offlineRoot: root);
     }
     await Directory(baseDir).create(recursive: true);
-    final paths = OfflinePaths(baseDir);
+    final paths = resolveOfflinePaths(baseDir);
     // An unclaimed root catalogue may later be copied into account storage,
     // which expects a single file; every other catalogue stays where it is.
     final wal =

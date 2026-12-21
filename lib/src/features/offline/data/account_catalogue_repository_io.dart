@@ -16,6 +16,7 @@ import 'account_catalogue.dart';
 import 'account_storage_migration_io.dart';
 import 'account_storage_paths.dart';
 import 'background/background_download_lock.dart';
+import 'offline_media_storage.dart';
 
 Future<AccountCatalogueRepository> createAccountCatalogueRepository(
   SharedPreferences preferences,
@@ -124,6 +125,7 @@ class NativeAccountCatalogueRepository implements AccountCatalogueRepository {
   Future<List<AccountCatalogue>> list({String? activePath}) async {
     final accounts = p.join(root, 'accounts');
     if (!await _directory(root)) return [];
+    final media = resolveOfflineMediaState(root);
     final rootId = await rootAccountStorageId(root);
     final candidates = <FileSystemEntity>[
       if (rootId != null) Directory(root),
@@ -151,6 +153,15 @@ class NativeAccountCatalogueRepository implements AccountCatalogueRepository {
         var bytes = 0;
         for (final file in entries.whereType<File>()) {
           bytes += await file.length();
+        }
+        if (media.available && media.isExternal) {
+          bytes += await numericMangaTreeBytes(
+            mapMediaDir(
+              baseDir: directory.path,
+              internalOfflineRoot: root,
+              mediaRoot: media.mediaRoot,
+            ),
+          );
         }
         final metadata = _metadata('account.catalogue/$id');
         final cached = _metadata('account.current/$id');
@@ -193,6 +204,15 @@ class NativeAccountCatalogueRepository implements AccountCatalogueRepository {
           var bytes = 0;
           for (final file in files) {
             bytes += await file.length();
+          }
+          if (media.available && media.isExternal) {
+            bytes += await numericMangaTreeBytes(
+              mapMediaDir(
+                baseDir: nonAccount,
+                internalOfflineRoot: root,
+                mediaRoot: media.mediaRoot,
+              ),
+            );
           }
           if (files.isNotEmpty) {
             final id =
@@ -276,6 +296,19 @@ class NativeAccountCatalogueRepository implements AccountCatalogueRepository {
       }
       final entries = await _tree(target);
       if (!canRemove()) throw StateError('Authentication session changed');
+      final media = resolveOfflineMediaState(root);
+      if (!media.available) {
+        throw StateError('External storage is unavailable');
+      }
+      if (media.isExternal) {
+        await deleteNumericMangaDirs(
+          mapMediaDir(
+            baseDir: target,
+            internalOfflineRoot: root,
+            mediaRoot: media.mediaRoot,
+          ),
+        );
+      }
       if (!catalogue.isNonAccount) {
         await accountStorageCleared(
           offlineRoot: root,

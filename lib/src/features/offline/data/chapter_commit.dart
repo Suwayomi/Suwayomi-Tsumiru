@@ -49,6 +49,9 @@ enum ChapterCommitResult {
 
   /// Deleted or re-queued; staging is discarded.
   refused,
+
+  /// External storage is currently unavailable; staging stays intact.
+  storageUnavailable,
 }
 
 /// Publishes under the chapter lock; recovery adopts a rename interrupted before the catalog write.
@@ -74,6 +77,9 @@ Future<ChapterCommitResult> commitStagedChapterHoldingLock({
   required int mangaId,
   required int chapterId,
 }) async {
+  if (!await store.isMediaAvailable()) {
+    return ChapterCommitResult.storageUnavailable;
+  }
   final manifest = await store.readManifest(mangaId, chapterId);
   if (manifest == null) return ChapterCommitResult.noStaging;
 
@@ -115,8 +121,14 @@ Future<RecoveryStats> recoverChaptersOnDisk({
   if (onlyChapters != null && onlyChapters.isEmpty) {
     return (dirs: 0, checked: 0, listMs: 0);
   }
+  if (!await store.isMediaAvailable()) {
+    return (dirs: 0, checked: 0, listMs: 0);
+  }
   final watch = Stopwatch()..start();
   final dirs = await store.chaptersOnDisk();
+  if (!await store.isMediaAvailable()) {
+    return (dirs: 0, checked: 0, listMs: 0);
+  }
   final listMs = watch.elapsedMilliseconds;
   var checked = 0;
   for (final dir in dirs) {
@@ -124,9 +136,11 @@ Future<RecoveryStats> recoverChaptersOnDisk({
     checked++;
     try {
       await ChapterFileLock.run(dir.chapterId, () async {
+        if (!await store.isMediaAvailable()) return;
         final row = await db.chapterById(dir.chapterId);
         // Missing or deleted rows do not authorize resurrection.
         if (row == null || row.deviceState == OfflineDeviceState.none) {
+          if (!await store.isMediaAvailable()) return;
           await store.deleteChapter(dir.mangaId, dir.chapterId);
           return;
         }
@@ -163,6 +177,7 @@ Future<RecoveryStats> recoverChaptersOnDisk({
                 '${dir.chapterId} (generation ${committed.generation} '
                 'vs ${row.downloadGeneration})',
               );
+              if (!await store.isMediaAvailable()) return;
               await store.deleteCommitted(dir.mangaId, dir.chapterId);
               // A crash after the generation bump can leave a downloaded row without valid files.
               if (row.deviceState == OfflineDeviceState.downloaded) {
@@ -227,6 +242,7 @@ Future<void> _clearForRefetch(
   int mangaId,
   int chapterId,
 ) async {
+  if (!await store.isMediaAvailable()) return;
   await store.deleteChapter(mangaId, chapterId);
   await db.transaction(() async {
     await (db.delete(

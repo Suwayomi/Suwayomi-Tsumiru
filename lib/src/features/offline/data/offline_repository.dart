@@ -143,6 +143,12 @@ OfflinePageStore offlinePageStore(Ref ref) =>
     ref.watch(offlineRuntimeStorageProvider)?.store ??
     (throw StateError('Offline storage is unavailable'));
 
+Future<bool> offlineMediaAvailable(
+  T Function<T>(ProviderListenable<T>) read,
+) =>
+    read(offlineRuntimeStorageProvider)?.store.isMediaAvailable() ??
+    Future.value(true);
+
 @riverpod
 OfflineRepository offlineRepository(Ref ref) => OfflineRepository(
   db: ref.watch(offlineDatabaseProvider),
@@ -158,12 +164,14 @@ Future<List<String>?> repairDownloadedChapterPages({
   // Re-queueing must also trigger downloading rather than wait for unrelated work.
   void Function()? onRequeued,
 }) => ChapterFileLock.run(chapterId, () async {
+  if (!await store.isMediaAvailable()) return null;
   final ch = await db.chapterById(chapterId);
   if (ch == null || ch.deviceState != OfflineDeviceState.downloaded) {
     return null;
   }
 
   final committed = await store.committedPages(ch.mangaId, chapterId);
+  if (!await store.isMediaAvailable()) return null;
   // A positive pageCount makes a short directory incomplete; zero means unknown length.
   final short = ch.pageCount > 0 && committed.length < ch.pageCount;
   if (committed.isEmpty || short) {

@@ -72,6 +72,9 @@ class MangaWithId extends _$MangaWithId {
       deviceCopyOnDisk: offlineDb == null
           ? null
           : () async {
+              if (!await offlineMediaAvailable(ref.read)) {
+                return false;
+              }
               final chapters = await offlineDb.chaptersForManga(mangaId);
               return chapters.any(
                 (c) => c.deviceState == OfflineDeviceState.downloaded,

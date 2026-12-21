@@ -8,7 +8,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'account_storage_paths.dart';
 import 'chapter_manifest.dart';
+import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
 import 'offline_paths.dart';
 
@@ -34,16 +36,45 @@ class IoOfflinePageStore implements OfflinePageStore {
       Directory('${_finalDir(mangaId, chapterId).path}$_supersededSuffix');
 
   @override
+  Future<bool> isMediaAvailable() async {
+    final controlRoot = offlineControlRoot(paths.baseDir);
+    final state = resolveOfflineMediaState(controlRoot);
+    if (!state.available) return false;
+    final expectedMediaDir = mapMediaDir(
+      baseDir: paths.baseDir,
+      internalOfflineRoot: controlRoot,
+      mediaRoot: state.mediaRoot,
+    );
+    return p.equals(expectedMediaDir, paths.mediaDir);
+  }
+
+  Never _rethrowWriteError(FileSystemException error) {
+    final reason = classifyStorageWriteError(
+      error,
+      offlineControlRoot(paths.baseDir),
+    );
+    if (reason != null) throw OfflineStorageUnavailableException(reason);
+    throw error;
+  }
+
+  @override
   Future<void> beginChapter(
     int mangaId,
     int chapterId,
     ChapterManifest manifest,
   ) async {
-    await _staging(mangaId, chapterId).create(recursive: true);
-    // Sync the manifest: surviving pages cannot be verified without it after a crash.
-    await File(
-      paths.absolute(paths.stagingManifestRel(mangaId, chapterId)),
-    ).writeAsString(manifest.toJsonString(), flush: true);
+    if (!await isMediaAvailable()) {
+      throw const OfflineStorageUnavailableException('storage_missing');
+    }
+    try {
+      await _staging(mangaId, chapterId).create(recursive: true);
+      // Sync the manifest: surviving pages cannot be verified without it after a crash.
+      await File(
+        paths.absolute(paths.stagingManifestRel(mangaId, chapterId)),
+      ).writeAsString(manifest.toJsonString(), flush: true);
+    } on FileSystemException catch (e) {
+      _rethrowWriteError(e);
+    }
   }
 
   @override
@@ -107,14 +138,21 @@ class IoOfflinePageStore implements OfflinePageStore {
     List<int> bytes,
     String ext,
   ) async {
+    if (!await isMediaAvailable()) {
+      throw const OfflineStorageUnavailableException('storage_missing');
+    }
     final rel = paths.stagingPageRel(mangaId, chapterId, pageIndex, ext);
     final abs = paths.absolute(rel);
     final file = File(abs);
-    await file.parent.create(recursive: true);
-    // Rename completed writes so a crash leaves a sweepable .tmp rather than a truncated page.
-    final tmp = File('$abs$_pageTempSuffix');
-    await tmp.writeAsBytes(bytes);
-    await tmp.rename(abs);
+    try {
+      await file.parent.create(recursive: true);
+      // Rename completed writes so a crash leaves a sweepable .tmp rather than a truncated page.
+      final tmp = File('$abs$_pageTempSuffix');
+      await tmp.writeAsBytes(bytes);
+      await tmp.rename(abs);
+    } on FileSystemException catch (e) {
+      _rethrowWriteError(e);
+    }
     return (relPath: rel, bytes: bytes.length);
   }
 
@@ -165,9 +203,9 @@ class IoOfflinePageStore implements OfflinePageStore {
           int,
           ({int mangaId, bool hasFinal, bool hasStaging, bool hasSuperseded})
         >{};
-    final base = Directory(paths.baseDir);
-    if (!await base.exists()) return const [];
-    await for (final mangaEntity in base.list()) {
+    final media = Directory(paths.mediaDir);
+    if (!await media.exists()) return const [];
+    await for (final mangaEntity in media.list()) {
       if (mangaEntity is! Directory) continue;
       final mangaId = int.tryParse(p.basename(mangaEntity.path));
       if (mangaId == null) continue;
@@ -362,14 +400,10 @@ class IoOfflinePageStore implements OfflinePageStore {
 
   @override
   Future<void> clearAll() async {
-    final dir = Directory(paths.baseDir);
-    if (!await dir.exists()) return;
-    await for (final entity in dir.list()) {
-      final name = p.basename(entity.path);
-      if (entity is Directory &&
-          (name == 'covers' || int.tryParse(name) != null)) {
-        await entity.delete(recursive: true);
-      }
+    await deleteNumericMangaDirs(paths.mediaDir);
+    final covers = Directory(p.join(paths.baseDir, 'covers'));
+    if (await covers.exists()) {
+      await covers.delete(recursive: true);
     }
   }
 

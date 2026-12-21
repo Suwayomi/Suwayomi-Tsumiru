@@ -28,6 +28,7 @@ import '../../../offline/data/background/background_token_record.dart';
 import '../../../offline/data/background/catchup_download_executor.dart';
 import '../../../offline/data/background/catchup_work_spec.dart';
 import '../../../offline/data/background/record_seal.dart';
+import '../../../offline/data/offline_media_storage.dart';
 import '../../domain/new_chapter_detection.dart';
 import '../local_notification_service.dart';
 import '../notification_state_store.dart';
@@ -402,15 +403,18 @@ Future<bool> _runDownloadResolution(
   NotificationBackgroundClient client,
 ) async {
   final support = await getApplicationSupportDirectory();
+  final internalRoot = '${support.path}/offline';
+  if (!resolveOfflineMediaState(internalRoot).available) return true;
   final initialSpec = catchupStore.readSpec();
   if (initialSpec == null) return true;
-  final storagePath = initialSpec.storagePath('${support.path}/offline');
+  final storagePath = initialSpec.storagePath(internalRoot);
   final lock = BackgroundDownloadLock(File('$storagePath/.bg_lock'));
   if (!await lock.acquire('resolve')) return true;
   try {
     await catchupStore.reload();
     if (catchupStore.paused ||
         !catchupStore.matchesIdentity(config) ||
+        !resolveOfflineMediaState(internalRoot).available ||
         catchupStore.downloadPermissionPaused(config.catalogServerId!)) {
       return true;
     }

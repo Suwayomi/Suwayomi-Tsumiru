@@ -20,9 +20,9 @@ import '../../../notifications/data/background/notification_background_client.da
 import '../../../notifications/data/notification_state_store.dart';
 import '../chapter_manifest.dart';
 import '../offline_database.dart';
+import '../offline_media_storage.dart';
 import '../offline_page_store.dart';
 import '../offline_page_store_io.dart';
-import '../offline_paths.dart';
 import '../reconcile_logic.dart';
 import 'background_chapter_fetch.dart';
 import 'background_completion_log.dart';
@@ -93,14 +93,16 @@ Future<bool> runCatchupDownloads({
   }
 
   final support = await getApplicationSupportDirectory();
-  final paths = OfflinePaths(
-    spec.storagePath('${support.path}${Platform.pathSeparator}offline'),
-  );
-  final store = IoOfflinePageStore(paths);
-  final log = BackgroundCompletionLog(
-    File('${paths.baseDir}/.bg_completion.log'),
-  );
-  final lock = BackgroundDownloadLock(File('${paths.baseDir}/.bg_lock'));
+  final internalRoot = '${support.path}${Platform.pathSeparator}offline';
+  if (!resolveOfflineMediaState(internalRoot).available) {
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] offline-catchup: '
+      'run-skipped reason=storage-unavailable\n',
+    );
+    return true;
+  }
+  final storagePath = spec.storagePath(internalRoot);
+  final lock = BackgroundDownloadLock(File('$storagePath/.bg_lock'));
 
   // Do not interleave log writes with the foreground-service worker.
   if (!await lock.acquire('wm-catchup')) {
@@ -110,6 +112,11 @@ Future<bool> runCatchupDownloads({
     );
     return true;
   }
+  final paths = resolveOfflinePaths(storagePath);
+  final store = IoOfflinePageStore(paths);
+  final log = BackgroundCompletionLog(
+    File('${paths.baseDir}/.bg_completion.log'),
+  );
   var cancelled = false;
   Future<void>? controlCheck;
   Timer? controlTimer;
@@ -133,6 +140,7 @@ Future<bool> runCatchupDownloads({
         if (catchupStore.paused ||
             catchupStore.downloadPermissionPaused(spec!.serverId) ||
             !catchupStore.matchesIdentity(config) ||
+            !resolveOfflineMediaState(internalRoot).available ||
             latest == null ||
             latest.serverId != spec.serverId ||
             latest.accountScoped != spec.accountScoped ||
@@ -176,7 +184,8 @@ Future<bool> runCatchupDownloads({
     if (spec == null ||
         catchupStore.paused ||
         catchupStore.downloadPermissionPaused(spec.serverId) ||
-        !catchupStore.matchesIdentity(config)) {
+        !catchupStore.matchesIdentity(config) ||
+        !await store.isMediaAvailable()) {
       return true;
     }
     ledger = catchupStore.readLedger(spec.serverId);
@@ -206,20 +215,11 @@ Future<bool> runCatchupDownloads({
     var runBytes = 0;
     var storedBytes = 0;
     if (spec.storageCapEnabled) {
-      final root = Directory(paths.baseDir);
-      if (await root.exists()) {
-        await for (final item in root.list(
-          recursive: true,
-          followLinks: false,
-        )) {
-          if (cancelled) return true;
-          if (item is File &&
-              RegExp(r'[/\\][0-9]+[/\\]').hasMatch(item.path) &&
-              !item.path.contains('.superseded')) {
-            storedBytes += await item.length();
-          }
-        }
-      }
+      storedBytes = await numericMangaTreeBytes(
+        paths.mediaDir,
+        isCancelled: () => cancelled,
+      );
+      if (cancelled) return true;
     }
     Future<bool> capBlocked() async =>
         spec!.storageCapEnabled && storedBytes >= spec.storageCapBytes;
@@ -263,6 +263,10 @@ Future<bool> runCatchupDownloads({
           generation: generation,
           queued: queued,
           isCancelled: () => cancelled,
+          onStorageStop: () {
+            cancelled = true;
+            client.close();
+          },
         );
       } finally {
         if (capped) storedBytes += await chapterBytes(mangaId, row.id) - before;
@@ -880,6 +884,7 @@ Future<ChapterAttempt> _downloadOneChapter({
   required int generation,
   bool queued = false,
   bool Function()? isCancelled,
+  void Function()? onStorageStop,
 }) async {
   final urls = await resolveChapterPageUrls(
     target: target,
@@ -903,17 +908,22 @@ Future<ChapterAttempt> _downloadOneChapter({
   // Preserve spec generations and resume matching staging so interrupted runs can make progress.
   final existing = await store.readManifest(mangaId, row.id);
   var staged = const <int>{};
-  if (existing != null &&
-      existing.generation == generation &&
-      existing.coversSameIndices(indices)) {
-    staged = await store.stagedPageIndices(mangaId, row.id);
-  } else {
-    await store.deleteStaging(mangaId, row.id);
-    await store.beginChapter(
-      mangaId,
-      row.id,
-      ChapterManifest(generation: generation, indices: indices),
-    );
+  try {
+    if (existing != null &&
+        existing.generation == generation &&
+        existing.coversSameIndices(indices)) {
+      staged = await store.stagedPageIndices(mangaId, row.id);
+    } else {
+      await store.deleteStaging(mangaId, row.id);
+      await store.beginChapter(
+        mangaId,
+        row.id,
+        ChapterManifest(generation: generation, indices: indices),
+      );
+    }
+  } on OfflineStorageUnavailableException {
+    onStorageStop?.call();
+    return (bytes: 0, transient: true);
   }
 
   final engine = buildBackgroundEngine(
@@ -937,6 +947,9 @@ Future<ChapterAttempt> _downloadOneChapter({
   }
   if (outcome.error is AccountPermissionDenied) throw outcome.error!;
   if (!outcome.succeeded) {
+    if (isStorageStallReason(outcome.offlineReason)) {
+      onStorageStop?.call();
+    }
     return (bytes: 0, transient: outcome.offline || outcome.authFailed);
   }
   if (isCancelled?.call() ?? false) {

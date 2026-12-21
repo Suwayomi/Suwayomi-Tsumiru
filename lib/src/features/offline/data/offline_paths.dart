@@ -10,10 +10,14 @@ import 'chapter_manifest.dart';
 
 /// Persist forward-slash relative paths: iOS can change the app container path on restore.
 class OfflinePaths {
-  const OfflinePaths(this.baseDir);
+  const OfflinePaths(this.baseDir, {String? mediaDir})
+    : mediaDir = mediaDir ?? baseDir;
 
-  /// App-private storage, outside the OS cache directory.
+  /// App-private internal storage for SQLite, locks, logs, and markers.
   final String baseDir;
+
+  /// Volume directory holding numeric `<mangaId>/<chapterId>` page folders.
+  final String mediaDir;
 
   /// Contains only complete chapters, promoted from staging by a directory rename.
   String chapterDirRel(int mangaId, int chapterId) => '$mangaId/$chapterId';
@@ -40,6 +44,11 @@ class OfflinePaths {
 
   String coverRel(int mangaId, String ext) => 'covers/$mangaId.$ext';
 
-  String absolute(String relPath) =>
-      p.joinAll([baseDir, ...p.posix.split(relPath)]);
+  String absolute(String relPath) {
+    final parts = p.posix.split(relPath);
+    final root = parts.isNotEmpty && parts.first == 'covers'
+        ? baseDir
+        : mediaDir;
+    return p.joinAll([root, ...parts]);
+  }
 }

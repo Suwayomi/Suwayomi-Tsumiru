@@ -479,6 +479,7 @@ void main() {
         'backgroundCatchup',
         'backgroundCheckInterval',
         'backgroundFetchFiles',
+        'offlineStorageLocation',
       };
 
       List<SettingsSearchEntry> testableDownloadsEntries() =>

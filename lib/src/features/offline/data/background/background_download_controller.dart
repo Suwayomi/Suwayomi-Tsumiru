@@ -35,6 +35,7 @@ import '../chapter_commit.dart';
 import '../offline_database.dart';
 import '../offline_download_progress.dart';
 import '../offline_download_stall.dart';
+import '../offline_media_storage.dart';
 import '../offline_page_store.dart';
 import '../offline_paths.dart';
 import '../offline_repository.dart';
@@ -180,6 +181,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           'connection' => l10n.notificationDownloadsPausedNoServer,
           'background' => l10n.notificationDownloadsPausedBackground,
           'budget' => l10n.notificationDownloadsPausedBudget,
+          'storage_missing' => l10n.notificationDownloadsPausedStorageMissing,
+          'storage_full' => l10n.notificationDownloadsPausedStorageFull,
+          'storage_readonly' => l10n.notificationDownloadsPausedStorageReadOnly,
           _ => l10n.notificationDownloadsPausedService,
         },
         silent: silent,
@@ -202,6 +206,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (epoch != _restrictionEpoch) return true;
     if (_isPaused() || _suppressRestarts || pending.isEmpty) {
       await _clearStall();
+      return true;
+    }
+    if (!await _store.isMediaAvailable()) {
+      _ref.read(offlineDownloadRestrictionProvider.notifier).set(
+        'storage_missing',
+      );
+      await _publishStall('storage_missing');
       return true;
     }
     final connected = connections.any((r) => r != ConnectivityResult.none);
@@ -982,6 +993,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   /// without the lock. The full replay waits for the service to stop.
   Future<void> applyLoggedCompletions() async {
     if (!_isAndroid()) return;
+    if (!await _store.isMediaAvailable()) return;
     await _restoreActiveAttempt();
     final latest = <int, ChapterEntry>{};
     for (final entry in await _log.parse()) {
@@ -1107,6 +1119,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> _replay({bool Function()? isCurrent, bool scoped = false}) =>
       withOwnership(() async {
         if (isCurrent?.call() == false) return;
+        if (!await _store.isMediaAvailable()) return;
         _replayStarts++;
         await replayCompletionLog(
           db: _db,
@@ -1249,6 +1262,17 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       );
     } else {
       recordDiagnostic('[$ts] offline-fgs: parked (no chapter attributed)\n');
+    }
+
+    if (isStorageStallReason(reason)) {
+      _retryBlocked = true;
+      unawaited(
+        _ref
+            .read(offlineDownloadsStalledProvider.notifier)
+            .set(reason)
+            .then((_) => _refreshRestriction()),
+      );
+      return;
     }
 
     if (_parkedUntil?.isAfter(_now()) ?? false) return;
@@ -1482,6 +1506,12 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           if (_parkEpoch == epoch) _clearPark();
           _chapterParkAttempts.remove(chapterId);
           _commitFailures.remove(chapterId);
+        } else if (result == ChapterCommitResult.storageUnavailable) {
+          _onParked(
+            chapterId: chapterId,
+            mangaId: ch.mangaId,
+            reason: 'storage_missing',
+          );
         } else {
           // Refused commits preserve newer drift state; missing/incomplete staging must retry under a cap.
           if (ch.deviceState != OfflineDeviceState.none &&

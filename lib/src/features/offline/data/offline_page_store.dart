@@ -33,6 +33,8 @@ typedef StoredChapter = ({
 
 /// Pages remain in staging until a complete chapter is published by atomic rename.
 abstract class OfflinePageStore {
+  Future<bool> isMediaAvailable() async => true;
+
   /// Call before writing pages; replaces any existing staging manifest.
   Future<void> beginChapter(
     int mangaId,

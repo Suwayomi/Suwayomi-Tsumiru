@@ -47,7 +47,9 @@ class Chapter extends _$Chapter {
       // Complete device copies open immediately from the catalog, then refresh in background.
       deviceCopyOnDisk: db == null
           ? null
-          : () => chapterCompleteOnDevice(db, chapterId),
+          : () async =>
+                await offlineMediaAvailable(ref.read) &&
+                await chapterCompleteOnDevice(db, chapterId),
       onServerAnswer: (chapter) {
         if (!ref.mounted || buildId != _buildId) return;
         state = AsyncData(chapter);
@@ -60,7 +62,7 @@ class Chapter extends _$Chapter {
 Future<ChapterPagesDto?> chapterPages(Ref ref, {required int chapterId}) async {
   // Complete on-device downloads use file:// pages; otherwise fall back to the server.
   final offlineDb = ref.watch(offlineReadDatabaseProvider);
-  if (offlineDb != null) {
+  if (offlineDb != null && await offlineMediaAvailable(ref.read)) {
     var local = await ref
         .watch(offlineRepositoryProvider)
         .localChapterPages(chapterId);

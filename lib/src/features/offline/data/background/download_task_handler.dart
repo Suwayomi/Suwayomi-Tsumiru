@@ -23,9 +23,11 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/gateway_status.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
+import '../account_storage_paths.dart';
 import '../chapter_download_engine.dart';
 import '../chapter_manifest.dart';
 import '../offline_download_providers.dart' show pageImageExt;
+import '../offline_media_storage.dart';
 import '../offline_page_store_io.dart';
 import '../offline_paths.dart';
 import '../offline_server_identity.dart';
@@ -133,9 +135,14 @@ class DownloadTaskHandler extends TaskHandler {
     var order = _order!;
 
     // path_provider runs on the root isolate; the work order supplies its resolved path.
-    _paths = OfflinePaths(order.baseDir);
+    _paths = resolveOfflinePaths(order.baseDir);
     _store = IoOfflinePageStore(_paths);
     _log = BackgroundCompletionLog(File('${order.baseDir}/.bg_completion.log'));
+    if (!resolveOfflineMediaState(offlineControlRoot(order.baseDir)).available) {
+      _sendEvent({'kind': 'parked', 'reason': 'storage_missing'});
+      await FlutterForegroundTask.stopService();
+      return;
+    }
 
     _wifiOnly = order.wifiOnly;
 
@@ -323,6 +330,9 @@ class DownloadTaskHandler extends TaskHandler {
     BackgroundWorkOrder order, {
     bool admission = false,
   }) async {
+    if (!resolveOfflineMediaState(offlineControlRoot(order.baseDir)).available) {
+      return false;
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final controls = CatchupStateStore(prefs);
@@ -471,7 +481,18 @@ class DownloadTaskHandler extends TaskHandler {
 
     final generation = _genOf[chapterId] ?? 0;
     final indices = [for (var i = 0; i < urls.length; i++) i];
-    final staged = await _openStaging(mangaId, chapterId, indices, generation);
+    final Set<int> staged;
+    try {
+      staged = await _openStaging(mangaId, chapterId, indices, generation);
+    } on OfflineStorageUnavailableException catch (e) {
+      _sendEvent({
+        'kind': 'parked',
+        'chapterId': chapterId,
+        'mangaId': mangaId,
+        'reason': e.reason,
+      });
+      return true;
+    }
 
     final engine = _buildEngine();
     final pages = [

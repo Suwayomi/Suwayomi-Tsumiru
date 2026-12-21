@@ -30,6 +30,7 @@ import '../../offline/data/offline_download_providers.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../offline/data/offline_runtime_storage.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
+import '../../offline/data/offline_storage_location.dart';
 import '../../offline/data/server_reachability.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../domain/account_access.dart';
@@ -139,7 +140,13 @@ class AccountSessionStartup {
     _lifecycle = AppLifecycleListener(
       onPause: _snapshot,
       onHide: _snapshot,
-      onResume: _retryFailedLaunch,
+      onResume: () {
+        if (_current && isAndroidNative) {
+          container.invalidate(offlineMediaStateProvider);
+          container.invalidate(androidStorageVolumesProvider);
+        }
+        _retryFailedLaunch();
+      },
     );
     // Backgrounded, the subscription socket only pings to stay open once
     // nothing needs it; pausing it spares the radio.

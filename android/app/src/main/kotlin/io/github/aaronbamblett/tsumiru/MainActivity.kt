@@ -9,7 +9,11 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.os.storage.StorageManager
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -158,24 +162,66 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/storage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "listVolumes" -> {
+                        backgroundExecutor.execute {
+                            val volumes = listStorageVolumes()
+                            runOnUiThread { result.success(volumes) }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Copy a reader page image to the system clipboard (Komikku parity —
         // ClipData.newUri on a FileProvider content:// URI, no re-encode).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/clipboard")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "copyImage" -> {
-                        try {
-                            val path = call.argument<String>("path")!!
-                            val uri = FileProvider.getUriForFile(
-                                this, "$packageName.fileprovider", File(path)
-                            )
-                            val clip = ClipData.newUri(contentResolver, "image", uri)
-                            val cm = getSystemService(Context.CLIPBOARD_SERVICE)
-                                as ClipboardManager
-                            cm.setPrimaryClip(clip)
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("COPY_FAILED", e.message, null)
+                        val path = call.argument<String>("path")
+                        if (path == null) {
+                            result.error("COPY_FAILED", "Path is required", null)
+                            return@setMethodCallHandler
+                        }
+                        backgroundExecutor.execute {
+                            try {
+                                val source = File(path)
+                                val canonical = source.canonicalPath
+                                val underInternal =
+                                    canonical.startsWith("${filesDir.canonicalPath}${File.separator}") ||
+                                        canonical.startsWith("${cacheDir.canonicalPath}${File.separator}")
+                                val target = if (underInternal) {
+                                    source
+                                } else {
+                                    val shareDir = File(cacheDir, "clipboard_share")
+                                    if (shareDir.exists()) {
+                                        shareDir.listFiles()?.forEach { it.delete() }
+                                    } else {
+                                        shareDir.mkdirs()
+                                    }
+                                    val staged = File(shareDir, source.name)
+                                    source.copyTo(staged, overwrite = true)
+                                    staged
+                                }
+                                val uri = FileProvider.getUriForFile(
+                                    this, "$packageName.fileprovider", target
+                                )
+                                runOnUiThread {
+                                    try {
+                                        val clip = ClipData.newUri(contentResolver, "image", uri)
+                                        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                                            as ClipboardManager
+                                        cm.setPrimaryClip(clip)
+                                        result.success(true)
+                                    } catch (e: Exception) {
+                                        result.error("COPY_FAILED", e.message, null)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("COPY_FAILED", e.message, null) }
+                            }
                         }
                     }
                     else -> result.notImplemented()
@@ -239,6 +285,72 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
         pageStripDecoder?.destroy()
         pageStripDecoder = null
         super.onDestroy()
+    }
+
+    private fun listStorageVolumes(): List<Map<String, Any>> {
+        val volumes = mutableListOf<Map<String, Any>>()
+        val internalOffline = File(filesDir, "offline")
+        val internalStats = try {
+            StatFs(filesDir.path)
+        } catch (_: Throwable) {
+            null
+        }
+        volumes.add(
+            mapOf(
+                "id" to "internal",
+                "isExternal" to false,
+                "label" to "Internal storage",
+                "path" to internalOffline.absolutePath,
+                "freeBytes" to (internalStats?.availableBytes ?: 0L),
+                "totalBytes" to (internalStats?.totalBytes ?: 0L),
+            )
+        )
+        val storageManager =
+            getSystemService(Context.STORAGE_SERVICE) as? StorageManager ?: return volumes
+        val externalDirs = ContextCompat.getExternalFilesDirs(this, null)
+        for (i in 1 until externalDirs.size) {
+            val dir = externalDirs[i] ?: continue
+            if (Environment.getExternalStorageState(dir) != Environment.MEDIA_MOUNTED) {
+                continue
+            }
+            val volume = try {
+                storageManager.getStorageVolume(dir)
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            if (!volume.isRemovable || volume.isPrimary || volume.isEmulated) {
+                continue
+            }
+            if (!isWritableStorageDir(dir)) continue
+            val stats = try {
+                StatFs(dir.path)
+            } catch (_: Throwable) {
+                null
+            }
+            volumes.add(
+                mapOf(
+                    "id" to (volume.uuid ?: dir.absolutePath),
+                    "isExternal" to true,
+                    "label" to volume.getDescription(this),
+                    "path" to File(dir, "offline").absolutePath,
+                    "freeBytes" to (stats?.availableBytes ?: 0L),
+                    "totalBytes" to (stats?.totalBytes ?: 0L),
+                )
+            )
+        }
+        return volumes
+    }
+
+    private fun isWritableStorageDir(dir: File): Boolean {
+        return try {
+            if (!dir.exists() && !dir.mkdirs()) return false
+            val probe = File(dir, ".tsumiru-write-probe")
+            probe.writeText("ok")
+            probe.delete()
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun transcodeAvif(src: File, dst: File, maxPixels: Int): Boolean {
