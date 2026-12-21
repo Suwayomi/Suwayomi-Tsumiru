@@ -14,7 +14,7 @@ void main() {
   group('ReaderSetting<T>.resolve', () {
     const setting = ReaderSetting<double>(
       scope: ReaderSettingScope.perSeries,
-      perSeriesKey: MangaMetaKeys.readerPadding,
+      perSeriesKey: MangaMetaKeys.readerMode,
       fallback: 0.0,
     );
 

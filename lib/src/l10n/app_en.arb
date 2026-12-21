@@ -2601,6 +2601,14 @@
   "readerOverlay": "Reader initial overlay",
   "readerOverlaySubtitle": "Shows title and quick settings when opening a chapter",
   "readerPadding": "Reader padding",
+  "longStripSidePadding": "Side padding",
+  "@longStripSidePadding": {
+    "description": "Slider title text for Long strip side padding"
+  },
+  "longStripGapsSidePadding": "Side padding with gaps",
+  "@longStripGapsSidePadding": {
+    "description": "Slider title text for Long strip side padding with gaps"
+  },
   "readerFeedbackToasts": "Reading feedback toasts",
   "readerFeedbackToastsSubtitle": "Show messages like \"loading next chapter\" and \"no more chapters\"",
   "readerSwipeChapterToggle": "Swipe toggle",

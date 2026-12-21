@@ -52,6 +52,7 @@ import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
 import 'src/features/onboarding/data/server_resolver.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
+import 'src/features/settings/data/long_strip_padding_preference_migration.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'src/features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
@@ -200,6 +201,12 @@ Future<void> _startApp() async {
     await migrateReaderAnimationPreference(sharedPreferences);
   } catch (e, st) {
     debugPrint('reader animation merge migration failed: $e\n$st');
+  }
+
+  try {
+    await migrateLongStripPaddingPreference(sharedPreferences);
+  } catch (e, st) {
+    debugPrint('long strip padding migration failed: $e\n$st');
   }
 
   try {
