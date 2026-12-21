@@ -4,16 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:async';
-
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../../../../constants/app_constants.dart';
 import '../../../../../../constants/db_keys.dart';
+import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../widgets/slider_setting_tile/slider_setting_tile.dart';
@@ -27,59 +23,60 @@ class ReaderPaddingKey extends _$ReaderPaddingKey
   double? build() => initialize(DBKeys.readerPadding);
 }
 
-class ReaderPaddingSlider extends ConsumerWidget {
-  const ReaderPaddingSlider({super.key});
-
+@riverpod
+class LongStripPaddingKey extends _$LongStripPaddingKey
+    with SharedPreferenceClientMixin<double> {
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final double readerPadding =
-        ref.watch(readerPaddingKeyProvider) ?? DBKeys.readerPadding.initial;
-    return SliderSettingTile(
-      title: context.l10n.readerPadding,
-      value: readerPadding,
-      getSliderLabel: (val) => (val * 2.5).toStringAsFixed(2),
-      onChanged: ref.read(readerPaddingKeyProvider.notifier).update,
-      defaultValue: DBKeys.readerPadding.initial,
-      min: 0,
-      max: 0.4,
-    );
-  }
+  double? build() => initialize(DBKeys.longStripPadding);
 }
 
-class AsyncReaderPaddingSlider extends HookConsumerWidget {
-  const AsyncReaderPaddingSlider({
+@riverpod
+class LongStripGapsPaddingKey extends _$LongStripGapsPaddingKey
+    with SharedPreferenceClientMixin<double> {
+  @override
+  double? build() => initialize(DBKeys.longStripGapsPadding);
+}
+
+ProviderListenable<double?> sidePaddingProviderFor(ReaderMode mode) =>
+    switch (mode) {
+      ReaderMode.webtoon => longStripPaddingKeyProvider,
+      ReaderMode.continuousVertical => longStripGapsPaddingKeyProvider,
+      _ => readerPaddingKeyProvider,
+    };
+
+class ReaderPaddingSlider extends ConsumerWidget {
+  const ReaderPaddingSlider({
     super.key,
-    required this.onChanged,
-    required this.readerPadding,
+    this.mode = ReaderMode.singleHorizontalRTL,
   });
 
-  final ValueSetter<double> onChanged;
-  final ValueNotifier<double> readerPadding;
+  final ReaderMode mode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final debounce = useRef<Timer?>(null);
-    // The controlled slider needs this subscription to move its thumb during a drag.
-    final padding = useValueListenable(readerPadding);
-
-    final onDebounceChanged = useCallback<ValueSetter<double>>((
-      double paddingValue,
-    ) async {
-      readerPadding.value = (paddingValue);
-      final finalDebounce = debounce.value;
-      if ((finalDebounce?.isActive).ifNull()) {
-        finalDebounce?.cancel();
-      }
-      debounce.value = Timer(kDebounceDuration, () => onChanged(paddingValue));
-      return;
-    }, []);
+    final (:title, :defaultValue, :onChanged) = switch (mode) {
+      ReaderMode.webtoon => (
+        title: context.l10n.longStripSidePadding,
+        defaultValue: DBKeys.longStripPadding.initial as double,
+        onChanged: ref.read(longStripPaddingKeyProvider.notifier).update,
+      ),
+      ReaderMode.continuousVertical => (
+        title: context.l10n.longStripGapsSidePadding,
+        defaultValue: DBKeys.longStripGapsPadding.initial as double,
+        onChanged: ref.read(longStripGapsPaddingKeyProvider.notifier).update,
+      ),
+      _ => (
+        title: context.l10n.readerPadding,
+        defaultValue: DBKeys.readerPadding.initial as double,
+        onChanged: ref.read(readerPaddingKeyProvider.notifier).update,
+      ),
+    };
     return SliderSettingTile(
-      icon: FluentIcons.auto_fit_width_24_regular,
-      title: context.l10n.readerPadding,
-      value: padding,
+      title: title,
+      value: ref.watch(sidePaddingProviderFor(mode)) ?? defaultValue,
       getSliderLabel: (val) => (val * 2.5).toStringAsFixed(2),
-      onChanged: onDebounceChanged,
-      defaultValue: DBKeys.readerPadding.initial,
+      onChanged: onChanged,
+      defaultValue: defaultValue,
       min: 0,
       max: 0.4,
     );

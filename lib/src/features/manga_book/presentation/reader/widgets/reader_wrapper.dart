@@ -281,9 +281,6 @@ class ReaderWrapper extends HookConsumerWidget {
     final bool volumeTap = ref.watch(volumeTapProvider).ifNull();
     final bool volumeTapInvert = ref.watch(volumeTapInvertProvider).ifNull();
 
-    final double localMangaReaderPadding =
-        ref.watch(readerPaddingKeyProvider) ?? DBKeys.readerPadding.initial;
-
     final bool readerSwipeChapterToggle =
         ref.watch(swipeChapterToggleProvider) ?? DBKeys.swipeToggle.initial;
 
@@ -296,9 +293,6 @@ class ReaderWrapper extends HookConsumerWidget {
       sessionVisibility ?? ref.read(readerInitialOverlayProvider).ifNull(),
     );
     final utilsBarExpanded = useState(false);
-    final mangaReaderPadding = useState(
-      manga.metaData.readerPadding ?? localMangaReaderPadding,
-    );
 
     final mangaReaderMode =
         manga.metaData.readerMode ?? ReaderMode.defaultReader;
@@ -318,6 +312,9 @@ class ReaderWrapper extends HookConsumerWidget {
     );
     final resolvedReaderMode =
         effectiveReaderMode ?? settingsResolvedReaderMode;
+    final double readerPadding =
+        ref.watch(sidePaddingProviderFor(resolvedReaderMode)) ??
+        DBKeys.readerPadding.initial;
     final providerContainer = ProviderScope.containerOf(context, listen: false);
     final prefetchClosers = useRef(<int, List<VoidCallback>>{});
 
@@ -797,7 +794,7 @@ class ReaderWrapper extends HookConsumerWidget {
                           scrollDirection: scrollDirection,
                           mangaId: manga.id,
                           readerScanlatorGroup: readerScanlatorGroup ?? '',
-                          mangaReaderPadding: mangaReaderPadding.value,
+                          mangaReaderPadding: readerPadding,
                           onNext: onAdvanceNext,
                           onPrevious: onAdvancePrevious,
                           onNextBoundary: tryNextChapter,
@@ -873,7 +870,6 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
-                    readerPadding: mangaReaderPadding,
                   );
                   // The reader may have been closed while the sheet was open —
                   // the focus node is disposed by then, so guard before using it.

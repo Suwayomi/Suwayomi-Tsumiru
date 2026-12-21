@@ -478,13 +478,6 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
-    id: 'readerPadding',
-    title: (l) => l.readerPadding,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'readerPadding').push(c),
-    visible: (_, _) => true,
-  ),
-  SettingsSearchEntry(
     id: 'keepScreenOn',
     title: (l) => l.readerKeepScreenOn,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
@@ -583,6 +576,13 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     open: (c) =>
         const ReaderSettingsRoute(highlight: 'mouseScrollSpeed').push(c),
     visible: (_, _) => isKeyboardRuntime,
+  ),
+  SettingsSearchEntry(
+    id: 'readerPadding',
+    title: (l) => l.readerPadding,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
+    open: (c) => const ReaderSettingsRoute(highlight: 'readerPadding').push(c),
+    visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pagedTapZones',
@@ -761,6 +761,23 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
     open: (c) =>
         const ReaderSettingsRoute(highlight: 'longStripWidthLimit').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'longStripSidePadding',
+    title: (l) => l.longStripSidePadding,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'longStripSidePadding').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'longStripGapsSidePadding',
+    title: (l) => l.longStripGapsSidePadding,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
+    open: (c) => const ReaderSettingsRoute(
+      highlight: 'longStripGapsSidePadding',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(

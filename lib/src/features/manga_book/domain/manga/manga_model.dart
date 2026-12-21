@@ -87,11 +87,6 @@ abstract class MangaMeta with _$MangaMeta {
     @JsonKey(name: "flutter_readerNavigationLayout")
     ReaderNavigationLayout? readerNavigationLayout,
     @JsonKey(name: "flutter_readerMode") ReaderMode? readerMode,
-    @JsonKey(
-      name: "flutter_readerPadding",
-      fromJson: MangaMeta.fromJsonToDouble,
-    )
-    double? readerPadding,
     @JsonKey(name: "flutter_readerOrientation")
     ReaderOrientation? readerOrientation,
     @JsonKey(name: "flutter_readerTapInvert") TapInvert? readerTapInvert,
@@ -124,9 +119,6 @@ abstract class MangaMeta with _$MangaMeta {
   static bool? fromJsonToBool(dynamic val) => val != null && val is String
       ? val.toLowerCase().compareTo(true.toString()) == 0
       : null;
-
-  static double? fromJsonToDouble(dynamic val) =>
-      val != null && val is String ? double.parse(val) : null;
 
   static int? fromJsonToInt(dynamic val) =>
       val is String ? int.tryParse(val) : null;
@@ -232,7 +224,6 @@ enum MangaMetaKeys {
   invertTap("flutter_readerNavigationLayoutInvert"),
   readerNavigationLayout("flutter_readerNavigationLayout"),
   readerMode("flutter_readerMode"),
-  readerPadding("flutter_readerPadding"),
   readerOrientation("flutter_readerOrientation"),
   readerTapInvert("flutter_readerTapInvert"),
   offsetDoublePages("webUI_shouldOffsetDoubleSpreads"),

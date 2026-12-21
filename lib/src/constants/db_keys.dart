@@ -36,6 +36,8 @@ enum DBKeys {
   authCredentialsInvalidated(false),
   readerMode(ReaderMode.singleHorizontalRTL),
   readerPadding(0.0),
+  longStripPadding(0.0),
+  longStripGapsPadding(0.0),
   // Compensates for Flutter Linux's 53 px mouse-wheel step.
   readerMouseScrollSpeed(1.7),
   // Migration source for per-viewer navigation keys; not read directly.

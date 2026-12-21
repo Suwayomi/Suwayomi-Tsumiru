@@ -35,7 +35,6 @@ const _alwaysMetaKeys = {'flutter_rating', 'flutter_tags'};
 const _readerMetaKeys = {
   'flutter_readerMode',
   'flutter_readerNavigationLayout',
-  'flutter_readerPadding',
   'flutter_readerOrientation',
   'flutter_readerTapInvert',
   'flutter_chapterListMode',

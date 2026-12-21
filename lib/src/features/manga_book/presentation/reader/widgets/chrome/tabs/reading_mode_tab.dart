@@ -25,14 +25,9 @@ import '../../../utils/reader_mode_kind.dart';
 import 'int_slider_tile.dart';
 
 class ReadingModeTab extends ConsumerWidget {
-  const ReadingModeTab({
-    super.key,
-    required this.mangaId,
-    required this.readerPadding,
-  });
+  const ReadingModeTab({super.key, required this.mangaId});
 
   final int mangaId;
-  final ValueNotifier<double> readerPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -139,11 +134,6 @@ class ReadingModeTab extends ConsumerWidget {
             ],
           ),
         ],
-        AsyncReaderPaddingSlider(
-          readerPadding: readerPadding,
-          onChanged: (value) =>
-              model.setSidePadding(value, perSeries: perSeries),
-        ),
         if (resolvedMode == ReaderMode.continuousVertical)
           AsyncReaderPageGapSlider(
             value: settings.pageGap,
@@ -154,6 +144,7 @@ class ReadingModeTab extends ConsumerWidget {
               ? context.l10n.readerGroupWebtoonViewer
               : context.l10n.readerGroupPagerViewer,
         ),
+        ReaderPaddingSlider(mode: resolvedMode),
         AnimatedSwitcher(
           duration: context.reduceMotion
               ? Duration.zero
