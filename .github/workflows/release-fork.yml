@@ -362,13 +362,23 @@ jobs:
           done < <(find "$APP/Contents/Frameworks" -type f -print0)
           if [ -z "$MACOS_CERTIFICATE_P12_BASE64" ]; then
             case "$GITHUB_REF" in
-              refs/tags/v*)
+              refs/tags/*)
                 echo "::error::MACOS_CERTIFICATE_P12_BASE64 is not set; Developer ID signing is required for tagged releases"
                 exit 1
                 ;;
             esac
             echo "::warning::MACOS_CERTIFICATE_P12_BASE64 is not set; shipping an ad-hoc signed macOS build"
           else
+            umask 077
+            missing=""
+            [ -n "$MACOS_CERTIFICATE_PASSWORD" ] || missing="$missing MACOS_CERTIFICATE_PASSWORD"
+            [ -n "$APPLE_API_KEY_P8_BASE64" ] || missing="$missing APPLE_API_KEY_P8_BASE64"
+            [ -n "$APPLE_API_KEY_ID" ] || missing="$missing APPLE_API_KEY_ID"
+            [ -n "$APPLE_API_ISSUER_ID" ] || missing="$missing APPLE_API_ISSUER_ID"
+            if [ -n "$missing" ]; then
+              echo "::error::Missing required signing secrets:$missing"
+              exit 1
+            fi
             KC="$RUNNER_TEMP/tsumiru-signing.keychain-db"
             KCPW="$(uuidgen)"
             P12="$RUNNER_TEMP/tsumiru-devid.p12"
@@ -379,28 +389,20 @@ jobs:
             SIGN_ID="Developer ID Application: Aaron Bamblett (4752R726J6)"
             security create-keychain -p "$KCPW" "$KC"
             security unlock-keychain -p "$KCPW" "$KC"
-            security set-keychain-settings -t 3600 "$KC"
+            security set-keychain-settings "$KC"
             printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 -D > "$P12"
             security import "$P12" -k "$KC" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
             rm -f "$P12"
-            curl -fsSL -o "$CER" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+            curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 -o "$CER" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
             echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $CER" | shasum -a 256 -c || {
               echo "::error::DeveloperIDG2CA.cer SHA-256 mismatch; refusing to import"
               exit 1
             }
             security add-certificates -k "$KC" "$CER"
             security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC"
-            existing_keychains=()
-            while IFS= read -r kc_line; do
-              kc_line="${kc_line#"${kc_line%%[![:space:]]*}"}"
-              kc_line="${kc_line%\"}"
-              kc_line="${kc_line#\"}"
-              if [ -n "$kc_line" ]; then
-                existing_keychains+=("$kc_line")
-              fi
-            done < <(security list-keychains -d user)
-            security list-keychains -d user -s "$KC" "${existing_keychains[@]}"
+            security list-keychains -d user -s "$KC" "$HOME/Library/Keychains/login.keychain-db"
             while IFS= read -r -d '' item; do
+              [ -L "$item" ] && continue
               case "$item" in
                 *.framework|*.dylib) ;;
                 *)
@@ -419,14 +421,21 @@ jobs:
             notarize_status="$(plutil -extract status raw -o - "$SUBMIT_JSON" 2>/dev/null || true)"
             submission_id="$(plutil -extract id raw -o - "$SUBMIT_JSON" 2>/dev/null || true)"
             if [ "$submit_rc" -ne 0 ] || [ "$notarize_status" != "Accepted" ]; then
-              xcrun notarytool log "$submission_id" --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+              cat "$SUBMIT_JSON" || true
+              if [ -n "$submission_id" ]; then
+                xcrun notarytool log "$submission_id" --key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+              fi
               echo "::error::Notarization failed with status $notarize_status (submission $submission_id)"
               exit 1
             fi
             xcrun stapler staple "$APP"
             xcrun stapler validate "$APP"
-            assessment="$(spctl --assess --type execute -vv "$APP" 2>&1)" || true
+            spctl_rc=0; assessment="$(spctl --assess --type execute -vv "$APP" 2>&1)" || spctl_rc=$?
             echo "$assessment"
+            if [ "$spctl_rc" -ne 0 ]; then
+              echo "::error::Gatekeeper assessment failed with exit code $spctl_rc"
+              exit 1
+            fi
             case "$assessment" in
               *"source=Notarized Developer ID"*) ;;
               *)
@@ -442,6 +451,7 @@ jobs:
         shell: bash
         run: |
           security delete-keychain "$RUNNER_TEMP/tsumiru-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/tsumiru-devid.p12"
           rm -f "$RUNNER_TEMP/tsumiru-notary-key.p8" || true
 
       - name: Package iOS (unsigned IPA)
