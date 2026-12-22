@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
+import '../../../../utils/cover_decode_image.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../data/recommendations/recommendation_provider.dart';
@@ -73,8 +74,18 @@ class RecommendationCard extends HookConsumerWidget {
                   fit: StackFit.expand,
                   children: [
                     if (rec.coverUrl != null)
-                      Image.network(
-                        rec.coverUrl!,
+                      Image(
+                        image: CoverDecodeImage(
+                          NetworkImage(rec.coverUrl!),
+                          width: coverDecodeBucket(
+                            width,
+                            MediaQuery.devicePixelRatioOf(context),
+                          ),
+                          height: coverDecodeBucket(
+                            width * 1.5,
+                            MediaQuery.devicePixelRatioOf(context),
+                          ),
+                        ),
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
                             ColoredBox(color: cs.surfaceContainerHighest),

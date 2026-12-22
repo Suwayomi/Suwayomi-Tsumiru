@@ -310,6 +310,7 @@ class OfflineFilesView extends HookConsumerWidget {
                           fallbackImageUrl: s.manga.thumbnailUrl,
                           coverVersion: s.manga.coverVersion,
                           fallbackCoverVersion: s.manga.thumbnailUrlLastFetched,
+                          size: const Size(40, 56),
                           fit: BoxFit.cover,
                         ),
                       ),
@@ -854,6 +855,7 @@ class _OfflineDesktopRow extends HookWidget {
                       coverVersion: entry.manga.coverVersion,
                       fallbackCoverVersion:
                           entry.manga.thumbnailUrlLastFetched,
+                      size: const Size(36, 50),
                       fit: BoxFit.cover,
                     ),
                   ),
