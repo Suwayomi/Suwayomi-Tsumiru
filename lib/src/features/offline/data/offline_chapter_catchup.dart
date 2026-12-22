@@ -17,6 +17,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../library/data/library_first_load.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
@@ -142,7 +143,16 @@ void initChapterCatchUp(ProviderContainer container) {
     }
   });
   _subscriptions.add(downloadSubscription);
-  unawaited(runKeepRuleCatchUp(container));
+  // The library's query goes first: their scans slowed each other on the
+  // server. An update ending or a download drain still starts a pass at once.
+  final current = container
+      .read(authCredentialsStoreProvider.notifier)
+      .captureSession();
+  unawaited(
+    container.read(libraryFirstLoadProvider).wait().then((_) async {
+      if (current()) await runKeepRuleCatchUp(container);
+    }),
+  );
 }
 
 /// Reads the worker ledger under its lock with freshly reloaded preferences.
