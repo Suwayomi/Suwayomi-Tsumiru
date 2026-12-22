@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../library/data/library_first_load.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/manga_model.dart';
@@ -327,8 +328,11 @@ UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
 
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
-Future<UpdateProgressDto?> updateProgressSummary(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgress();
+Future<UpdateProgressDto?> updateProgressSummary(Ref ref) async {
+  final repository = ref.watch(updatesRepositoryProvider);
+  await afterLibraryFirstLoad(ref);
+  return repository.updateProgress();
+}
 
 @riverpod
 Future<String?> libraryLastUpdated(Ref ref) =>

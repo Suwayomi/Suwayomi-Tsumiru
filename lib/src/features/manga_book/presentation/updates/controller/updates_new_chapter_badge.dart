@@ -11,6 +11,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../auth/data/auth_state.dart';
+import '../../../../library/data/library_first_load.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
@@ -164,6 +165,7 @@ Future<int> updatesNewChapterCount(Ref ref) async {
       }
       return 0;
     }
+    await afterLibraryFirstLoad(ref);
     final watermark = await repository.watermark();
     if (watermark == null) {
       await repository.markSeen();

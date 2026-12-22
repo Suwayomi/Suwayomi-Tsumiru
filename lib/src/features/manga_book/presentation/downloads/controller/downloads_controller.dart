@@ -6,6 +6,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/domain/account_access.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
+import '../../../../library/data/library_first_load.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/downloads/graphql/__generated__/fragment.graphql.dart';
@@ -18,8 +19,11 @@ Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
     ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
 
 @riverpod
-Future<DownloadStatusDto?> downloadStatus(Ref ref) =>
-    ref.watch(downloadsRepositoryProvider).getDownloadStatus();
+Future<DownloadStatusDto?> downloadStatus(Ref ref) async {
+  final repository = ref.watch(downloadsRepositoryProvider);
+  await afterLibraryFirstLoad(ref);
+  return repository.getDownloadStatus();
+}
 
 @riverpod
 class DownloadsMap extends _$DownloadsMap {
