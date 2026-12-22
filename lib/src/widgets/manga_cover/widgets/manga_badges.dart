@@ -249,28 +249,26 @@ class MangaBadgesRow extends ConsumerWidget {
       }
     }
     if (left.isEmpty && right.isEmpty) return const SizedBox.shrink();
-    final ageOnRight = ageSide == BadgeSide.right;
 
     final leftStrip = _BadgeStrip(
       segments: left,
       side: BadgeSide.left,
       height: height,
-      keepCorner: ageSide == BadgeSide.left,
     );
     final rightStrip = _BadgeStrip(
       segments: right,
       side: BadgeSide.right,
       height: height,
-      keepCorner: ageOnRight || left.isEmpty,
+      keepCorner: left.isEmpty,
     );
 
-    return Padding(
-      padding: padding ?? KEdgeInsets.a8.size,
-      // List rows provide unbounded width; fall back to a min-width badge row.
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (!constraints.hasBoundedWidth) {
-            return Row(
+    // List rows provide unbounded width; fall back to a min-width badge row.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedWidth) {
+          return Padding(
+            padding: padding ?? KEdgeInsets.a8.size,
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               textDirection: _kPhysical,
               children: [
@@ -279,16 +277,21 @@ class MangaBadgesRow extends ConsumerWidget {
                   const SizedBox(width: 4),
                 if (right.isNotEmpty) rightStrip,
               ],
-            );
-          }
-          final width = constraints.maxWidth;
-          final cornerRoom = _kCornerBadgeRoom * _badgeTextScale(context);
-          final leftMax = right.isEmpty
-              ? width
-              : ageOnRight
-              ? min(width / 2, max(width - 4 - cornerRoom, 0.0))
-              : min(width - 4, max(width / 2, cornerRoom));
-          return Row(
+            ),
+          );
+        }
+        final width = constraints.maxWidth;
+        // Narrow covers keep a tighter inset so both corner badges fit.
+        final inset =
+            padding ??
+            (width < 100 ? const EdgeInsets.all(4) : KEdgeInsets.a8.size);
+        final cornerRoom = _kCornerBadgeRoom * _badgeTextScale(context);
+        final leftMax = right.isEmpty
+            ? width
+            : min(width - 4, max(width / 2, cornerRoom));
+        return Padding(
+          padding: inset,
+          child: Row(
             textDirection: _kPhysical,
             children: [
               if (left.isNotEmpty)
@@ -305,9 +308,9 @@ class MangaBadgesRow extends ConsumerWidget {
                   ),
                 ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

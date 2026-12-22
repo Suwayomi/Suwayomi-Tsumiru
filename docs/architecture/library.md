@@ -91,8 +91,11 @@ chapter upload once it reaches `noNewChaptersThresholdMonths` (1, 3 or 6, defaul
 Completed, cancelled, on-hiatus and local series never show it.
 
 `badgeOrder` and `badgeRightSide` hold the badge layout. When a cover is too narrow,
-`MangaBadgesRow` drops whole badges starting furthest from their corner. The
-no-new-chapters badge always takes the corner of its side, so it is dropped last.
+`MangaBadgesRow` drops whole badges starting furthest from their corner. Each side
+keeps its own corner badge, and the no-new-chapters badge is pinned to the corner
+of its side, so on the right it outlives the other right badges. When both corner
+badges cannot fit whole, the right one disappears; the left corner badge is never
+pushed out.
 
 ## Grouping
 
