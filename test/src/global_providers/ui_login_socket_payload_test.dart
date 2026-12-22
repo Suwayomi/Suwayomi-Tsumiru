@@ -9,7 +9,7 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 
 void main() {
   test(
-    'a session change before or during the read aborts the connect',
+    'socket auth payload fails when the session changes before or while reading the token',
     () async {
       await expectLater(
         uiLoginSocketPayload(

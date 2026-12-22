@@ -49,7 +49,7 @@ void main() {
   });
 
   group('matchChapterState — monotonicity (never rewind/un-read)', () {
-    test('several source chapters on one target take the max position', () {
+    test('several source chapters on one target keep the furthest read position', () {
       final r = matchChapterState(
         source: [
           ch(id: 1, number: 5, lastPage: 3),

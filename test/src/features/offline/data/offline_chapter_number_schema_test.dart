@@ -25,7 +25,7 @@ void main() {
     });
     tearDown(() => tmp.delete(recursive: true));
 
-    test('adds the columns, preserves rows, lands on version 22', () async {
+    test('upgrading a v8 offline database keeps existing chapter rows and adds new columns and category tables', () async {
       final dbPath = p.join(tmp.path, 'test.db');
 
       // Build a genuine v8 file: the chapters table WITHOUT the new columns,

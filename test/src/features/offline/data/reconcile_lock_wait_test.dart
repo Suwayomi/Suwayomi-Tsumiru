@@ -182,7 +182,7 @@ void main() {
     }))!;
   }
 
-  testWidgets('a chapter read elsewhere is evicted once the lock is held', (
+  testWidgets('a chapter read on another device is removed once cleanup runs', (
     tester,
   ) async {
     expect(
@@ -192,7 +192,7 @@ void main() {
   });
 
   testWidgets(
-    'a chapter opened while the reconcile waits for the lock is kept',
+    'a chapter opened during cleanup is not removed',
     (tester) async {
       expect(
         await reconcileWhileWaiting(tester, openInReader: true),
@@ -202,7 +202,7 @@ void main() {
     },
   );
 
-  testWidgets('the launch reconcile evicts by rule once the lock is held', (
+  testWidgets('at launch, cleanup removes chapters by the keep rule', (
     tester,
   ) async {
     expect(
@@ -212,7 +212,7 @@ void main() {
   });
 
   testWidgets(
-    'a chapter opened while the launch reconcile waits for the lock is kept',
+    'a chapter opened during launch cleanup is not removed',
     (tester) async {
       expect(
         await reconcileWhileWaiting(tester, openInReader: true, atLaunch: true),

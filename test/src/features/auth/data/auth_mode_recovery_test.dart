@@ -28,7 +28,7 @@ import 'package:tsumiru/src/utils/network/graphql_errors.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('masked NONE recovery preserves the current credentials', () async {
+  test('an auth failure keeps saved credentials and requests UI sign-in even when the server reports no login', () async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({
       DBKeys.authType.name: AuthType.uiLogin.index,
@@ -242,7 +242,7 @@ void main() {
     expect(dropdown.initialValue, AuthType.uiLogin);
   });
 
-  testWidgets('server switch probes the new server for first sign-in', (
+  testWidgets('an auth failure while signed out shows the first sign-in prompt instead of session expired', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});

@@ -165,7 +165,7 @@ void main() {
   tearDown(() => container.dispose());
 
   test(
-    'delayed library from previous account cannot mirror prune or warm covers',
+    'a slow library from the previous account does not change this account\'s data',
     () async {
       container.listen(libraryMangaListProvider, (_, _) {});
       final pending = container.read(libraryMangaListProvider.future);

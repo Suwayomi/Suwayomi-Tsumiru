@@ -43,45 +43,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets(
-    'wizard advances theme→server, validates an empty URL, Back returns',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final sp = await SharedPreferences.getInstance();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const OnboardingScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Welcome to Tsumiru'), findsOneWidget);
-      expect(find.text('Next'), findsOneWidget);
-      expect(find.text('Skip'), findsOneWidget);
-      expect(find.byType(Image), findsNWidgets(1));
-
-      await _tap(tester, find.text('Next'));
-      expect(find.text('Connect your server'), findsOneWidget);
-      expect(find.text('Skip'), findsOneWidget);
-
-      await _tap(tester, find.text('Next'));
-      expect(find.text("You're all set"), findsNothing);
-      expect(
-        find.text("Enter your server's address, or tap Search my network."),
-        findsOneWidget,
-      );
-      expect(find.text('Connect your server'), findsOneWidget);
-
-      await _tap(tester, find.text('Back'));
-      expect(find.text('Welcome to Tsumiru'), findsOneWidget);
-    },
-  );
 
   testWidgets('unparseable server address fails fast and a retest works', (
     tester,

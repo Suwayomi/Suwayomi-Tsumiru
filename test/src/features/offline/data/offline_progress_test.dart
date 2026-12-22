@@ -29,7 +29,7 @@ void main() {
       );
 
   test(
-    'setChapterProgress records progress + marks dirty; clear clears it',
+    'reading progress is saved and waits to sync',
     () async {
       await seed(5);
       await db.setChapterProgress(5, lastPageRead: 20, isRead: false);

@@ -24,7 +24,7 @@ class _Support extends PathProviderPlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'partial recovery merges real catalogues and reopens with preserved reset',
+    'an interrupted storage move can be finished without losing progress choices',
     () async {
       final support = await Directory.systemTemp.createTemp(
         'recovery-journey-',

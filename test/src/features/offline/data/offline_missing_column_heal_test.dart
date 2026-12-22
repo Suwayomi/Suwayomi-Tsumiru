@@ -51,8 +51,7 @@ void main() {
     await db.close();
   }
 
-  test('an existing catalogue missing declared columns is healed on open, '
-      'with the default category backfilled', () async {
+  test('an older offline database opens without losing its categories', () async {
     await seedDeviceLikeCatalogue();
     lines.clear();
 

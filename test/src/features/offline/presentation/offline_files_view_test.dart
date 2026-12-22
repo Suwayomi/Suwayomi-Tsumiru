@@ -24,7 +24,7 @@ class _RecordingRecovery extends AccountSessionStorage {
 
 void main() {
   testWidgets(
-    'progress conflict requires a choice and retries with that choice',
+    'a reading progress conflict needs your choice before saving',
     (tester) async {
       final saved = <Map<int, bool>>[];
       final container = ProviderContainer(

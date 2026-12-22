@@ -25,8 +25,7 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
-  test('keep-rule, pinned, downloadedAt and readStateManual persist '
-      'across close/reopen', () async {
+  test('download settings and pins survive restarting the app', () async {
     final dbPath = p.join(tmp.path, 'test.db');
 
     // Open, populate, close.
@@ -95,7 +94,7 @@ void main() {
     }
   });
 
-  test('upgrades are idempotent and v18 columns land on a v17 file', () async {
+  test('upgrading an older offline database keeps its data', () async {
     // Idempotence: a fresh DB whose recorded version was pushed back to 1
     // (column present, old version — the state an intermediate build can
     // leave) must reopen without re-adding columns.

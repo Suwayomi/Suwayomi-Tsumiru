@@ -113,7 +113,7 @@ void main() {
   });
 
   test(
-    'permission denial is terminal without spending retries on later wakes',
+    'a permission denial stops the queue without using up retries',
     () async {
       attempt = (_) async => throw const AccountPermissionDenied(
         Enum$UserPermission.DOWNLOAD_CHAPTERS,

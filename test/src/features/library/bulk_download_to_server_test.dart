@@ -26,7 +26,7 @@ void main() {
       expect(ids, [2, 4]);
     });
 
-    test('next and unread use preferred releases, All retains every group', () {
+    test('bulk download picks the preferred scanlator, and All keeps every group', () {
       final chapters = [
         for (var number = 1; number <= 7; number++) ...[
           ch(

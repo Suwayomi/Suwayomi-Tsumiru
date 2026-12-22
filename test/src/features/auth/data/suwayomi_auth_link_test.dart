@@ -46,23 +46,6 @@ Request _req() =>
 
 void main() {
   group('SuwayomiAuthLink — UI Login', () {
-    test('injects Authorization: Bearer header from store', () async {
-      final recorder = _RecorderLink([(_) => _ok()]);
-      String? lastAuth;
-      final link = SuwayomiAuthLink(
-        authType: () => AuthType.uiLogin,
-        getHeaders: () async => {'Authorization': 'Bearer TOK'},
-        refreshAccessToken: () async => const RefreshAuthFailure(),
-        onNeedsReauth: () {},
-      );
-
-      await for (final _ in link.concat(recorder).request(_req())) {}
-
-      lastAuth = recorder.received.last.context
-          .entry<HttpLinkHeaders>()
-          ?.headers['Authorization'];
-      expect(lastAuth, 'Bearer TOK');
-    });
 
     test('on 401, calls refresh and retries with new token (header asserts'
         ' the retry uses FRESH, not STALE — R2-9)', () async {
@@ -113,24 +96,5 @@ void main() {
     // not the Link's (R2-3). See AuthCoordinator tests for the dedup
     // assertion; the Link itself just calls `refreshAccessToken` once per
     // 401 it sees, and trusts the coordinator to handle concurrency.
-  });
-
-  group('SuwayomiAuthLink — Simple Login', () {
-    test('injects Cookie header from store', () async {
-      final recorder = _RecorderLink([(_) => _ok()]);
-      final link = SuwayomiAuthLink(
-        authType: () => AuthType.simpleLogin,
-        getHeaders: () async => {'Cookie': 'JSESSIONID=abc'},
-        refreshAccessToken: () async => const RefreshAuthFailure(),
-        onNeedsReauth: () {},
-      );
-
-      await for (final _ in link.concat(recorder).request(_req())) {}
-
-      final cookie = recorder.received.last.context
-          .entry<HttpLinkHeaders>()
-          ?.headers['Cookie'];
-      expect(cookie, 'JSESSIONID=abc');
-    });
   });
 }

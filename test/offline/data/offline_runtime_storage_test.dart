@@ -33,7 +33,7 @@ void main() {
     );
   }
 
-  test('drains A writes before B opens and restores A on return', () async {
+  test('switching accounts keeps each account\'s offline data separate', () async {
     await runtime.replace(drain: () async {}, open: () => open('A'));
     final a = container.read(offlineRuntimeStorageProvider)!;
     final writing = Completer<void>();

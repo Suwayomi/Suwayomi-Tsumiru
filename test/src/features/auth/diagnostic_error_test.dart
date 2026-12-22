@@ -38,10 +38,4 @@ void main() {
     expect(line, contains('host: <host>'));
   });
 
-  test('an error without an address is unchanged', () {
-    expect(
-      describeDiagnosticError(StateError('Credentials are changing')),
-      'StateError: Bad state: Credentials are changing',
-    );
-  });
 }

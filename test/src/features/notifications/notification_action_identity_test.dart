@@ -62,7 +62,7 @@ void main() {
     sessionFingerprint: notificationIdentityFingerprint(record),
   );
 
-  test('ownership proof covers config, payload, outbox and session tags', () async {
+  test("notifications from one account never match another account's session", () async {
     const endpoint = NotificationEndpoint(
       baseUrl: 'https://server',
       addPort: false,

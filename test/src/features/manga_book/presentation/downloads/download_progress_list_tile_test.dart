@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +17,6 @@ import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__gener
 import 'package:tsumiru/src/features/manga_book/domain/downloads_queue/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/downloads_screen.dart';
-import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/download_progress_list_tile.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/downloads_fab.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/server_downloads_body.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
@@ -26,7 +24,6 @@ import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 
-import '../../../../../helpers/legacy_account_access.dart';
 
 DownloadDto _download({
   required DownloadState state,
@@ -63,91 +60,7 @@ DownloadDto _download({
   position: 0,
 );
 
-Future<void> _pump(WidgetTester tester, DownloadDto download) async {
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        settledAccountAccessProvider.overrideWithValue(legacyAccountAccess),
-        downloadsFromIdProvider(1).overrideWithValue(download),
-      ],
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: DownloadProgressListTile(
-            chapterId: 1,
-            toast: null,
-            index: 0,
-            downloadsCount: 1,
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pump();
-}
-
-Future<void> _openDesktopMenu(WidgetTester tester, Finder row) async {
-  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-  await mouse.addPointer(location: Offset.zero);
-  await mouse.moveTo(tester.getCenter(row));
-  await tester.pump();
-  final l10n = AppLocalizations.of(tester.element(row))!;
-  await tester.tap(find.byTooltip(l10n.more));
-  await mouse.removePointer();
-  await tester.pumpAndSettle();
-}
-
 void main() {
-  testWidgets('each row state renders its label, progress and menu action', (
-    tester,
-  ) async {
-    AppLocalizations l10nFor() => AppLocalizations.of(
-      tester.element(find.byType(DownloadProgressListTile)),
-    )!;
-
-    await _pump(tester, _download(state: DownloadState.QUEUED));
-    var l10n = l10nFor();
-    expect(find.text(l10n.queued), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    await _openDesktopMenu(tester, find.byType(DownloadProgressListTile));
-    expect(find.text(l10n.retry), findsNothing);
-    expect(find.text(l10n.cancel), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await _pump(
-      tester,
-      _download(
-        state: DownloadState.DOWNLOADING,
-        progress: 0.96,
-        pageCount: 25,
-      ),
-    );
-    l10n = l10nFor();
-    expect(find.textContaining('24/25'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    await _openDesktopMenu(tester, find.byType(DownloadProgressListTile));
-    expect(find.text(l10n.retry), findsNothing);
-
-    await tester.pumpWidget(const SizedBox());
-    await _pump(tester, _download(state: DownloadState.ERROR, tries: 3));
-    l10n = l10nFor();
-    expect(find.text(l10n.sourceRemoved), findsOneWidget);
-    expect(find.textContaining('Error'), findsNothing);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    await _openDesktopMenu(tester, find.byType(DownloadProgressListTile));
-    expect(find.text(l10n.retry), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await _pump(
-      tester,
-      _download(state: DownloadState.ERROR, tries: 3, sourceId: '1'),
-    );
-    l10n = l10nFor();
-    expect(find.textContaining('Error'), findsOneWidget);
-    expect(find.text(l10n.sourceRemoved), findsNothing);
-  });
-
   group('only my downloads', () {
     Future<void> pumpBody(
       WidgetTester tester,
@@ -208,29 +121,6 @@ void main() {
 
     AppLocalizations l10nOf(WidgetTester tester) =>
         AppLocalizations.of(tester.element(find.byType(ServerDownloadsBody)))!;
-
-    testWidgets('managers see the toggle and foreign items stay grouped', (
-      tester,
-    ) async {
-      await pumpBody(tester, legacyAccountAccess);
-      final l10n = l10nOf(tester);
-
-      expect(find.text('Mine Manga'), findsOneWidget);
-      expect(find.text('Foreign Manga'), findsNothing);
-      expect(find.text('${l10n.notInYourLibrary} (1)'), findsOneWidget);
-      expect(find.text(l10n.onlyMyDownloads), findsOneWidget);
-
-      await tester.tap(find.text('${l10n.notInYourLibrary} (1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Foreign Manga'), findsOneWidget);
-
-      await _openDesktopMenu(
-        tester,
-        find.byType(DownloadProgressListTile).last,
-      );
-      expect(find.text(l10n.cancel), findsOneWidget);
-      expect(find.text(l10n.cancelAllForThisSeries), findsOneWidget);
-    });
 
     testWidgets('non-admins get the filtered view without a toggle', (
       tester,

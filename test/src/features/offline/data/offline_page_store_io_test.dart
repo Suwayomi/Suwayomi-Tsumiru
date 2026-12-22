@@ -35,7 +35,7 @@ void main() {
   });
 
   test(
-    'a page lands in staging, and only a commit makes it readable',
+    'a partly downloaded chapter is not shown until all pages arrive',
     () async {
       await store.beginChapter(
         552,
@@ -79,7 +79,7 @@ void main() {
   );
 
   test(
-    'a set-aside copy is restored, and a live chapter is never overwritten',
+    'an old copy is restored only when no newer copy exists',
     () async {
       await store.beginChapter(
         9,
@@ -190,7 +190,7 @@ void main() {
   );
 
   test(
-    'missing card blocks recovery, repair, and deletes while preserving DB state',
+    'an ejected SD card keeps downloads listed and removes nothing',
     () async {
       final internalRoot = p.join(tmp.path, 'offline');
       final cardRoot = p.join(tmp.path, 'card', 'offline');
@@ -279,7 +279,7 @@ void main() {
   );
 
   test(
-    'switching storage clears downloads across catalogues, wipes destination leftovers, and keeps progress and keep rules',
+    'switching storage clears downloads but keeps reading progress and keep rules',
     () async {
       final internalRoot = p.join(tmp.path, 'offline');
       final cardRoot = p.join(tmp.path, 'card', 'offline');

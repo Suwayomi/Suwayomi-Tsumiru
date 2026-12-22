@@ -144,7 +144,7 @@ void main() {
   );
 
   test(
-    'an independent stale credential writer cannot resurrect a consumed OAuth request',
+    'a used tracker login request cannot be revived by an old credential write',
     () async {
       final a = await engine();
       await begin(a.handler);

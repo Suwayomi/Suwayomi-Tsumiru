@@ -46,8 +46,7 @@ void main() {
   }
 
   group('OfflineSync mirrors the manga\'s sort axis for the keep-window', () {
-    test('the alphabetical flag wins over the webUI_sortBy it leaves in '
-        'place, so downloads follow the order the reader shows', () async {
+    test('offline downloads follow the alphabetical sort the reader uses', () async {
       expect(
         await mirroredAxis({
           'flutter_chapterSortIsAlphabetical': 'true',

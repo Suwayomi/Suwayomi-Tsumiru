@@ -5,7 +5,7 @@ import 'package:tsumiru/src/features/auth/data/auth_coordinator.dart';
 import 'package:tsumiru/src/utils/network/graphql_errors.dart';
 
 void main() {
-  test('authentication status excludes permission and server errors', () {
+  test('only a 401 sends the user to sign in', () {
     for (final status in [401, 403, 500, 503]) {
       final error = OperationException(
         linkException: HttpLinkServerException(
@@ -37,7 +37,7 @@ void main() {
     // A reverse proxy answering for a dead upstream is a connection loss.
     // gql_http_link wraps httpResponseDecoder throws in HttpLinkParserException
     // (a SIBLING of ServerException) — pin the real chain.
-    test('gateway statuses through the real parser chain fall back', () {
+    test('gateway statuses count as the server being unreachable', () {
       for (final status in [502, 503, 504, 521, 524]) {
         final e = OperationException(
           linkException: HttpLinkParserException(

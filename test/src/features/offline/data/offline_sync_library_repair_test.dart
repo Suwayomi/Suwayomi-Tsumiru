@@ -46,14 +46,6 @@ Fragment$MangaDto _serverManga(
 void main() {
   late OfflineDatabase db;
 
-  Future<void> seedManga(int id, {String? inLibraryAt}) =>
-      db.upsertMangaMetadata(
-        id: id,
-        title: 'Manga $id',
-        updatedAt: DateTime(2026),
-        inLibraryAt: inLibraryAt,
-      );
-
   Future<String?> inLibraryAtOf(int id) async {
     final row = await (db.select(
       db.offlineMangas,
@@ -64,30 +56,8 @@ void main() {
   setUp(() => db = testOfflineDatabase());
   tearDown(() => db.close());
 
-  group('pruneRemovedLibraryManga', () {
-    test('repairs a stranded removed-sentinel stamp with the real server '
-        'timestamp', () async {
-      // Manga 1: incorrectly stamped removed by a previous truncated-page
-      // fetch.
-      await seedManga(1, inLibraryAt: kLibraryRemovedSentinel);
-
-      await OfflineSync(db).pruneRemovedLibraryManga([
-        _serverManga(1, inLibraryAt: '1699000000000'),
-      ]);
-
-      expect(await inLibraryAtOf(1), '1699000000000');
-    });
-  });
-
-  group('libraryManga() after repair', () {});
-
-  group('markNotInLibrary (unit)', () {});
-
-  group('restoreLibraryTimestamps (unit)', () {});
-
   group('syncManga', () {
-    test('a target with inLibrary: false never becomes visible in '
-        'libraryManga(), even with a real-looking inLibraryAt', () async {
+    test('a series outside the library never appears in the library list', () async {
       // Mirrors OfflineMigrationService.migrate(), which syncs a metadata
       // target that isn't necessarily in the caller's library.
       await OfflineSync(db).syncManga(

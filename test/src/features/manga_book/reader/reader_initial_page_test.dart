@@ -52,7 +52,7 @@ void main() {
       expect(index, 4);
     });
 
-    test('clamps stale progress to the loaded pages', () {
+    test('stale saved progress opens on the last page that exists', () {
       final index = readerInitialPageIndex(
         chapter: _chapter(lastPageRead: 99),
         chapterPages: _pages(loadedCount: 3),

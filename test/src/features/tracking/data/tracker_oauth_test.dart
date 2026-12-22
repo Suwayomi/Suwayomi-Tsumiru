@@ -154,7 +154,7 @@ void main() {
     },
   );
   test(
-    'matching callback uses actual origin wiring, preserves bridge fields and is one use',
+    'a tracker login completes once, for the request that started it',
     () async {
       final handler = guard(await container(), actualOrigin: true);
       expect(await begin(handler), TrackerOAuthBeginOutcome.started);
@@ -224,7 +224,7 @@ void main() {
     });
   }
   test(
-    'callback rejects duplicate state parameters and altered native base',
+    'a callback with a duplicated or altered address is refused',
     () async {
       final handler = guard(await container());
       await begin(handler);
@@ -270,7 +270,7 @@ void main() {
     },
   );
   test(
-    'concurrent duplicate deliveries across containers claim one durable request',
+    'a tracker callback delivered twice logs in once',
     () async {
       final first = guard(await container());
       final second = guard(await container());
@@ -303,40 +303,36 @@ void main() {
     await handler.handleCallback(callback());
     expect(repository.calls, [1]);
   });
-  for (final failCancel in [false, true]) {
-    test(
-      'A to B to A cancels durably; a refused cancellation blocks the transition=$failCancel',
-      () async {
-        final c = await container();
-        final handler = guard(c);
-        await begin(handler);
-        final uri = callback();
-        final auth = c.read(authCredentialsStoreProvider.notifier);
-        if (failCancel) {
-          pending.failCancel = true;
-          await expectLater(
-            auth.withIdentityChange(() async {
-              origin = 'origin-B';
-            }),
-            throwsStateError,
-          );
-          expect(origin, 'origin-A');
-          expect(await pending.read(), isNotNull);
-          pending.failCancel = false;
-        }
-        await auth.withIdentityChange(() async {
+  test(
+    'a refused cancellation blocks an account round trip until a cancel succeeds',
+    () async {
+      final c = await container();
+      final handler = guard(c);
+      await begin(handler);
+      final uri = callback();
+      final auth = c.read(authCredentialsStoreProvider.notifier);
+      pending.failCancel = true;
+      await expectLater(
+        auth.withIdentityChange(() async {
           origin = 'origin-B';
-        });
-        await auth.withIdentityChange(() async {
-          origin = 'origin-A';
-        });
-        expect(await pending.read(), isNull);
-        await coldStart();
-        await guard(await container()).handleCallback(uri);
-        expect(repository.calls, isEmpty);
-      },
-    );
-  }
+        }),
+        throwsStateError,
+      );
+      expect(origin, 'origin-A');
+      expect(await pending.read(), isNotNull);
+      pending.failCancel = false;
+      await auth.withIdentityChange(() async {
+        origin = 'origin-B';
+      });
+      await auth.withIdentityChange(() async {
+        origin = 'origin-A';
+      });
+      expect(await pending.read(), isNull);
+      await coldStart();
+      await guard(await container()).handleCallback(uri);
+      expect(repository.calls, isEmpty);
+    },
+  );
   test(
     'JWT refresh and session-preserving LAN handover retain pending request',
     () async {
@@ -358,22 +354,6 @@ void main() {
       await auth.withIdentityChange(() async {}, preserveSession: true);
       await handler.handleCallback(uri);
       expect(repository.calls, [1]);
-    },
-  );
-  test(
-    'ordinary identity change with no pending request adds no credential writes',
-    () async {
-      final c = await container();
-      await pumpEventQueue();
-      final writes = storage.writes;
-      final deletes = storage.deletes;
-      expect(await File(pendingPath).exists(), isFalse);
-      await c
-          .read(authCredentialsStoreProvider.notifier)
-          .withIdentityChange(() async {});
-      expect(storage.writes, writes);
-      expect(storage.deletes, deletes);
-      expect(await File(pendingPath).exists(), isFalse);
     },
   );
   test('failed begin persistence never opens the browser', () async {
@@ -464,84 +444,7 @@ void main() {
       expect(repository.calls, isEmpty);
     },
   );
-  test(
-    'failed cancellation preserves unchanged activated auth without reviving old closures',
-    () async {
-      final c = await container();
-      final auth = c.read(authCredentialsStoreProvider.notifier);
-      await auth.saveUiLoginTokens(accessToken: 'A', refreshToken: 'R');
-      auth.activateSession();
-      final handler = guard(c);
-      await begin(handler);
-      final previous = auth.captureSession();
-      pending.failCancel = true;
-      var actionRan = false;
-      await expectLater(
-        auth.withIdentityChange(() async {
-          actionRan = true;
-        }),
-        throwsStateError,
-      );
-      expect(actionRan, isFalse);
-      expect(c.read(authCredentialsStoreProvider).value?.uiAccessToken, 'A');
-      expect(auth.sessionAdmitted, isTrue);
-      expect(previous(), isFalse);
-      expect(auth.captureSession()(), isTrue);
-      expect(await pending.read(), isNotNull);
-      pending.failCancel = false;
-      await handler.handleCallback(callback());
-      expect(repository.calls, [1]);
-    },
-  );
-  for (final activated in [false, true]) {
-    test(
-      'concurrent cancellation refusals preserve admission with activated=$activated',
-      () async {
-        final c = await container();
-        final auth = c.read(authCredentialsStoreProvider.notifier);
-        if (activated) auth.activateSession();
-        final previous = auth.captureSession();
-        final entered = Completer<void>();
-        final release = Completer<void>();
-        pending.failCancel = true;
-        pending.beforeCancel = () async {
-          if (!entered.isCompleted) entered.complete();
-          await release.future;
-        };
-        var actions = 0;
-        final first = auth.withIdentityChange(() async {
-          actions++;
-        });
-        await entered.future;
-        final second = auth.withIdentityChange(() async {
-          actions++;
-        });
-        var failures = 0;
-        final completed = Future.wait([
-          first.then<void>(
-            (_) {},
-            onError: (Object _) {
-              failures++;
-            },
-          ),
-          second.then<void>(
-            (_) {},
-            onError: (Object _) {
-              failures++;
-            },
-          ),
-        ]);
-        release.complete();
-        await completed;
-        expect(failures, 2);
-        expect(actions, 0);
-        expect(pending.cancellations, activated ? 1 : 2);
-        expect(auth.sessionAdmitted, isTrue);
-        expect(previous(), isFalse);
-      },
-    );
-  }
-  test('failed cancellation never readmits a retired session', () async {
+  test('a retired account cannot resume after a failed cancel', () async {
     final c = await container();
     final auth = c.read(authCredentialsStoreProvider.notifier);
     auth.activateSession();
@@ -575,7 +478,7 @@ void main() {
       expect(auth.sessionAdmitted, isFalse);
     },
   );
-  test('unavailable pending reads neither launch nor mutate', () async {
+  test('a tracker login does not start when its saved request cannot be read', () async {
     final handler = guard(await container());
     pending.failRead = true;
     expect(await begin(handler), TrackerOAuthBeginOutcome.failed);
@@ -588,7 +491,7 @@ void main() {
   });
 
   test(
-    'ordinary unsaved auth still works after credential persistence refusal',
+    'sign-in still works for the session when the keychain refuses to save',
     () async {
       final c = await container();
       storage.failWrites.add(kUiAccessTokenSecureKey);

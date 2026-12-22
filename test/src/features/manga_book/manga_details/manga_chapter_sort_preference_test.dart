@@ -94,9 +94,7 @@ Future<ProviderContainer> _containerFor(
 
 void main() {
   group('MangaChapterSortPreference — per-manga, not global', () {
-    test('two manga with different webUI_sortBy meta resolve to different '
-        'ChapterSort values, independently of each other and of the app-wide '
-        'default', () async {
+    test('each manga keeps its own chapter sort from the WebUI', () async {
       final repo = _RecordingRepo();
       final c = await _containerFor(repo, {
         1: {'webUI_sortBy': 'uploadedAt'},
@@ -115,8 +113,7 @@ void main() {
   });
 
   group('MangaChapterSortDirectionPreference — per-manga, not global', () {
-    test('update writes the exact WebUI wire string, inverted: ascending is '
-        'webUI_reverse "false", descending is "true"', () async {
+    test('ascending and descending chapter order are saved for the WebUI', () async {
       final repo = _RecordingRepo();
       final c = await _containerFor(repo, {1: {}});
       final notifier = c.read(

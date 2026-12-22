@@ -31,7 +31,7 @@ ChapterDto _ch(int id) => Fragment$ChapterDto(
 
 void main() {
   group('DeleteChaptersSettings.fromMeta', () {
-    test('parses the webUI_ global-meta keys and rejects bad values', () {
+    test('delete-chapter settings saved by the WebUI are read, and bad values fall back to defaults', () {
       final parsed = DeleteChaptersSettings.fromMeta(const {
         kDeleteChaptersManuallyMarkedReadKey: 'true',
         kDeleteChaptersWhileReadingKey: '2',
@@ -72,7 +72,7 @@ void main() {
     // Descending display order (newest first): reading forward = decreasing idx.
     final desc = [_ch(5), _ch(4), _ch(3), _ch(2), _ch(1)];
 
-    test('both reading orders target N-1 behind, or nothing at slot 0', () {
+    test('delete-while-reading picks the target chapter N-1 behind in either reading order', () {
       expect(chapterIdToDeleteWhileReading(asc, true, 3, 0), isNull);
       expect(chapterIdToDeleteWhileReading(desc, false, 3, 0), isNull);
 

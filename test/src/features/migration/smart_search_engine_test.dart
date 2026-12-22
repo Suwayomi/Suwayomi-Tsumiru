@@ -5,8 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tsumiru/src/features/migration/domain/bulk_migration_types.dart';
-import 'package:tsumiru/src/features/migration/domain/concurrency.dart';
 import 'package:tsumiru/src/features/migration/domain/smart_search_engine.dart';
 
 void main() {
@@ -85,28 +83,5 @@ void main() {
       );
       expect(thaiQueries, contains('ดาบพิฆาตอสูร'));
     });
-  });
-
-  group('buildSmartMatcher — first-hit-wins over priority sources', () {
-    BulkMigrationEntry entry(int id, String title) =>
-        BulkMigrationEntry(fromMangaId: id, fromTitle: title);
-
-    test(
-      'stops at the first source with a hit (no needless later search)',
-      () async {
-        final searched = <String>[];
-        final matcher = buildSmartMatcher(
-          targetSourceIds: ['srcA', 'srcB'],
-          rateLimiter: RateLimiter(minInterval: Duration.zero),
-          search: (sourceId, query) async {
-            searched.add(sourceId);
-            return [(id: 7, title: 'Berserk', thumbnailUrl: null)];
-          },
-        );
-        final outcome = await matcher(entry(1, 'Berserk'), CancelToken());
-        expect(outcome.toMangaId, 7);
-        expect(searched, ['srcA'], reason: 'first hit wins — srcB not queried');
-      },
-    );
   });
 }

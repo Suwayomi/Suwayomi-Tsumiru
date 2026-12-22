@@ -37,8 +37,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  test('serverInstanceId returns the cached id instantly for a known address, '
-      'without waiting on the network (offline-first, #145 fix)', () async {
+  test('cached server identity resolves immediately while background verification hangs', () async {
     const address = 'http://host:4567';
     SharedPreferences.setMockInitialValues({
       DBKeys.offlineLastServerId.name: 'cached-id',

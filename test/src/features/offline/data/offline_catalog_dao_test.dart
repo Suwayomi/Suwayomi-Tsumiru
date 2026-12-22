@@ -32,7 +32,7 @@ void main() {
     updatedAt: DateTime.utc(2026),
   );
 
-  test('metadata re-sync PRESERVES device-managed chapter fields', () async {
+  test('syncing chapter details keeps downloads and file sizes', () async {
     await seedChapter();
     // Device marks it downloaded with a byte size.
     await db.setChapterDeviceState(

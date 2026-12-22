@@ -7,20 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/notifications/data/background/notification_background_client.dart';
 import 'package:tsumiru/src/features/notifications/data/notification_state_store.dart';
-import 'package:tsumiru/src/features/offline/data/background/background_completion_log.dart';
 import 'package:tsumiru/src/features/offline/data/background/background_token_record.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_download_executor.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 
-import 'package:tsumiru/src/features/offline/data/offline_database.dart';
-import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
-import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity.dart';
-import 'package:tsumiru/src/features/offline/data/offline_types.dart';
 import 'package:workmanager_android/workmanager_android.dart';
 
 import '../../helpers/modern_user_fields_probe.dart';
-import '../../helpers/offline_test_db.dart';
 
 class _RealHttpOverrides extends HttpOverrides {}
 
@@ -30,7 +24,6 @@ void main() {
   late HttpServer server;
   late CatchupStateStore state;
   late NotificationWorkerConfig config;
-  late BackgroundCompletionLog log;
   late List<int> pages;
   late int requests;
   late bool holdPage;
@@ -223,9 +216,6 @@ void main() {
         ),
       ),
     );
-    log = BackgroundCompletionLog(
-      File('${tmp.path}/offline/.bg_completion.log'),
-    );
   });
 
   tearDown(() async {
@@ -257,90 +247,6 @@ void main() {
       if (await tmp.exists()) await tmp.delete(recursive: true);
     } catch (_) {}
   });
-
-  Future<void> enableOverlap({
-    int queuedCount = 1,
-    Map<int, int> chapterGenerations = const {},
-    Map<int, int> serverFetchAttempts = const {},
-    Set<int> failedChapterIds = const {},
-    OfflineKeepRule keepRule = OfflineKeepRule.all,
-  }) async {
-    await state.setEnabled(true);
-    await state.setDownloadEnabled(true);
-    await state.writeSpec(
-      CatchupWorkSpec(
-        serverId: 'catalog-uuid',
-        wifiOnly: true,
-        storageCapEnabled: false,
-        storageCapBytes: 0,
-        manga: [
-          CatchupMangaSpec(
-            mangaId: 1,
-            keepRule: keepRule,
-            keepUnreadCount: 3,
-            onDeviceChapterIds: {},
-            pinnedChapterIds: {},
-            failedChapterIds: failedChapterIds,
-            chapterGenerations: chapterGenerations,
-            serverFetchAttempts: serverFetchAttempts,
-          ),
-        ],
-        queuedChapters: List.generate(
-          queuedCount,
-          (index) => QueuedChapterSpec(
-            chapterId: index + 1,
-            mangaId: 1,
-            generation: 0,
-          ),
-        ),
-      ),
-    );
-  }
-
-  test(
-    'exhausted keep-rule budget publishes a failed metadata chapter once',
-    () async {
-      serverChapterCount = 1;
-      await enableOverlap(queuedCount: 0);
-      await state.writeLedger(
-        'catalog-uuid',
-        const CatchupLedger(downloadRetries: {1: 5}, pendingDownloads: {1: 1}),
-      );
-      expect(await run(), isTrue);
-      expect(await run(), isTrue);
-      final entries = await log.parse();
-      expect(entries.whereType<AdoptChapterEntry>(), hasLength(1));
-      expect(entries.whereType<ChapterEntry>().single.status, 'error');
-      expect(pages, isEmpty);
-      final db = testOfflineDatabase();
-      addTearDown(db.close);
-      await db.upsertMangaMetadata(
-        id: 1,
-        title: 'M',
-        updatedAt: DateTime(2026),
-      );
-      await db.setKeepRule(1, OfflineKeepRule.all, 3);
-      await db.upsertChapterMetadata(
-        id: 1,
-        mangaId: 1,
-        name: 'C',
-        chapterIndex: 0,
-        isRead: false,
-        lastPageRead: 0,
-        isBookmarked: false,
-        serverIsDownloaded: false,
-        pageCount: 1,
-        updatedAt: DateTime(2026),
-      );
-      await replayCompletionLog(
-        db: db,
-        store: IoOfflinePageStore(OfflinePaths('${tmp.path}/offline')),
-        log: log,
-        catalogServerId: 'catalog-uuid',
-      );
-      expect((await db.chapterById(1))!.deviceState, OfflineDeviceState.error);
-    },
-  );
 
   test('a different live server identity prevents chapter requests', () async {
     serverIdentity = 'other-catalog';

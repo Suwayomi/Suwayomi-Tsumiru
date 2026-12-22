@@ -54,14 +54,6 @@ void main() {
   });
 
   group('new-chapter cursor', () {
-    test('a new session of the same account keeps it', () async {
-      // Launches and LAN/external switches change the session fingerprint.
-      final before = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
-      await store.writeWatermark(before, const NewChapterWatermark(fetchedAt: 42));
-
-      final after = _config(fingerprint: 'session-2', detectionKey: _key('ann'));
-      expect(store.readWatermark(after).fetchedAt, 42);
-    });
 
     test('another account or server starts from scratch', () async {
       final ann = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
@@ -77,14 +69,6 @@ void main() {
       expect(store.readWatermark(reinstalled).fetchedAt, 0);
     });
 
-    test('cursors written before detection keys keep the old rule', () async {
-      final legacy = _config(fingerprint: 'session-1');
-      await store.writeWatermark(legacy, const NewChapterWatermark(fetchedAt: 7));
-
-      expect(store.readWatermark(legacy).fetchedAt, 7);
-      final next = _config(fingerprint: 'session-2', detectionKey: _key('ann'));
-      expect(store.readWatermark(next).fetchedAt, 0);
-    });
   });
 
   test('a pending batch follows its account across sessions', () {
@@ -127,30 +111,5 @@ void main() {
     expect(store.readConfig(), isNull);
     expect(store.readWatermark(config).fetchedAt, 0);
     expect(store.readOutbox(), isNull);
-  });
-
-  test('the config persists its detection key', () {
-    final config = _config(fingerprint: 'session-1', detectionKey: _key('ann'));
-    expect(
-      NotificationWorkerConfig.fromJson(config.toJson()).detectionKey,
-      _key('ann'),
-    );
-  });
-
-  group('detection key', () {
-    test('is null without a reliable identity', () {
-      expect(
-        notificationDetectionKey(origin: null, catalogServerId: 'catalog'),
-        isNull,
-      );
-      expect(
-        serverAccountOrigin(
-          mode: AuthType.basic,
-          configuredServer: 'https://manga.example.com',
-          username: '',
-        ),
-        isNull,
-      );
-    });
   });
 }

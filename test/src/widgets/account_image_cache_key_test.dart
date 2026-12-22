@@ -27,8 +27,7 @@ AuthCredentialsState _credentials(String account, String token) =>
 void main() {
   const url = 'http://server/api/v1/manga/1/thumbnail';
 
-  test('separates accounts and session generations, and rotation does not '
-      'change the key', () {
+  test('image cache keys separate accounts and session epochs without embedding tokens', () {
     final store = _Store();
     String key(String account, AuthCredentialsStore owner) =>
         accountImageCacheKey(

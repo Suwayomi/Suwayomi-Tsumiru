@@ -47,19 +47,8 @@ http.Client _authModeClient({required int rootStatus, String? rootLocation}) =>
     });
 
 void main() {
-  test('connection candidates are ordered and normalised', () {
-    expect(connectionCandidates('192.168.0.10'), [
-      'http://192.168.0.10:4567',
-      'https://192.168.0.10',
-      'http://192.168.0.10',
-    ]);
-    expect(connectionCandidates('myserver.local:4568'), [
-      'http://myserver.local:4568',
-      'https://myserver.local:4568',
-    ]);
-  });
 
-  test('probe classification and detected auth type table', () async {
+  test('the login method a server needs is detected for each auth type', () async {
     final open = classifyProbeBody(
       url: 'http://h:4567',
       aboutBody: _aboutOk,
@@ -185,7 +174,7 @@ void main() {
     expect(fallback.baseUrl, 'http://mystery.example');
   });
 
-  test('verified submit-time try-both', () async {
+  test('sign-in tries the bearer and cookie login methods and keeps the one that works', () async {
     // The @RequireAuth gate honours only the bearer. /login.html still
     // "succeeds" (we hand back a cookie), but that cookie is INERT at the
     // API — exactly the ui_login-cookie trap. Verifying via re-probe

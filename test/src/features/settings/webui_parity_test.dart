@@ -128,7 +128,7 @@ void main() {
   );
 
   testWidgets(
-    'stable backup picker and existing flags survive unsupported user settings',
+    'backups still work when the server lacks user-settings backup',
     (tester) async {
       final link = _Link((request) {
         switch (_name(request)) {

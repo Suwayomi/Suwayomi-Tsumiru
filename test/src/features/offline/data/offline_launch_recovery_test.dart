@@ -90,7 +90,7 @@ void main() {
   }
 
   test(
-    'launch adopts a chapter whose commit landed but was never recorded',
+    'a download finished just before a crash is kept, not downloaded again',
     () async {
       await seedChapter(1, 7);
       await db.setChapterDeviceState(1, OfflineDeviceState.downloading);
@@ -140,7 +140,7 @@ void main() {
   );
 
   test(
-    'launch sweeps a crashed delete and restores a set-aside copy',
+    'after a crash, the only saved copy of a chapter is restored',
     () async {
       await seedChapter(1, 7);
       await db.setChapterDeviceState(1, OfflineDeviceState.none);

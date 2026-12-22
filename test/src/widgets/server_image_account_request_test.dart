@@ -93,7 +93,7 @@ Future<File> _prefetch(CacheManager cache, WidgetRef ref, String url) {
 
 void main() {
   testWidgets(
-    'prefetch and rendering share stable account keys, and never cross accounts',
+    'page images are never shared between accounts',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

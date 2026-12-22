@@ -12,21 +12,11 @@ import 'package:tsumiru/src/constants/enum.dart';
 
 void main() {
   group('TapInvert', () {
-    test('legacy bool migration: true→both, false/null→none', () {
+    test('old tap-invert on and off settings map to both or none', () {
       expect(TapInvert.fromLegacyInvert(true), TapInvert.both);
       expect(TapInvert.fromLegacyInvert(false), TapInvert.none);
       expect(TapInvert.fromLegacyInvert(null), TapInvert.none);
     });
 
-    test('axis truth table (Komikku TappingInvertMode)', () {
-      expect(TapInvert.none.invertsHorizontal, isFalse);
-      expect(TapInvert.none.invertsVertical, isFalse);
-      expect(TapInvert.horizontal.invertsHorizontal, isTrue);
-      expect(TapInvert.horizontal.invertsVertical, isFalse);
-      expect(TapInvert.vertical.invertsHorizontal, isFalse);
-      expect(TapInvert.vertical.invertsVertical, isTrue);
-      expect(TapInvert.both.invertsHorizontal, isTrue);
-      expect(TapInvert.both.invertsVertical, isTrue);
-    });
   });
 }

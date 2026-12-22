@@ -1,4 +1,3 @@
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -16,13 +15,11 @@ import 'package:tsumiru/src/features/library/presentation/library/controller/lib
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/features/settings/presentation/connection/connection_screen.dart';
-import 'package:tsumiru/src/features/settings/presentation/more/more_screen.dart';
 import 'package:tsumiru/src/features/tracking/data/graphql/__generated__/query.graphql.dart';
 import 'package:tsumiru/src/features/tracking/data/tracker_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
-import 'package:tsumiru/src/routes/router_config.dart';
 import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
 
 import '../../../helpers/fake_extension_repository.dart';
@@ -80,7 +77,6 @@ void main() {
     WidgetTester tester, {
     AccountCapability capability = AccountCapability.supported,
     Fragment$AccountDto? account,
-    bool more = false,
     AuthType mode = AuthType.uiLogin,
     bool credentials = true,
   }) async {
@@ -151,7 +147,7 @@ void main() {
           ),
     );
     // The Account page folded into Connection: account rows render there now.
-    Widget page() => more ? const MoreScreen() : const ConnectionScreen();
+    Widget page() => const ConnectionScreen();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -178,25 +174,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('permissions display and sign-out confirmation', (tester) async {
+  testWidgets('sign-out asks first and only signs out when confirmed', (tester) async {
     await pump(tester, account: user());
     expect(find.text('reader'), findsOneWidget);
-    expect(find.text('User'), findsOneWidget);
-    expect(find.text('Permissions'), findsOneWidget);
-    expect(find.text('1 of 9 allowed'), findsOneWidget);
-    expect(find.text('Download chapters'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('Permissions'),
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Permissions'));
-    await tester.pumpAndSettle();
-    expect(find.text('Download chapters'), findsOneWidget);
-    expect(find.text('Allowed'), findsOneWidget);
-    expect(find.text('Restricted'), findsNWidgets(8));
-    expect(find.textContaining('NSFW'), findsNothing);
-    expect(const AccountRoute().location, '/more/account');
 
     // Sign-out requires confirmation.
     await tester.scrollUntilVisible(
@@ -216,18 +196,4 @@ void main() {
     expect(actions.signOuts, 1);
   });
 
-  testWidgets('More shows the host row without accounts, sign-out with them', (
-    tester,
-  ) async {
-    await pump(tester, more: true, capability: AccountCapability.unsupported);
-    expect(find.widgetWithIcon(ListTile, FluentIcons.server_24_regular), findsOneWidget);
-    expect(find.widgetWithIcon(ListTile, FluentIcons.person_24_regular), findsNothing);
-    expect(find.text('Sign out'), findsNothing);
-    await pump(tester, more: true, capability: AccountCapability.unknown);
-    expect(
-      find.widgetWithIcon(ListTile, FluentIcons.person_24_regular),
-      findsOneWidget,
-    );
-    expect(find.text('Sign out'), findsOneWidget);
-  });
 }

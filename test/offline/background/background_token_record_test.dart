@@ -77,7 +77,7 @@ void main() {
   });
 
   test(
-    'same endpoint account replacement is rejected before refresh',
+    'background work refuses to refresh another account\'s session',
     () async {
       var calls = 0;
       final broker = TokenBroker(

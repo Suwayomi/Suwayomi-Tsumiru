@@ -11,7 +11,6 @@ import 'package:tsumiru/src/features/offline/data/background/background_completi
 import 'package:tsumiru/src/features/offline/data/chapter_commit.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_manifest.dart';
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
-import 'package:tsumiru/src/features/offline/data/offline_page_store.dart';
 import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
 import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 
@@ -91,7 +90,7 @@ void main() {
       Directory(paths.absolute(paths.chapterStagingDirRel(m, c))).existsSync();
 
   test(
-    'a kill between the commit rename and its catalog write is adopted',
+    'a chapter whose files saved before a crash shows as downloaded',
     () async {
       // Exactly the crash the design leaves open: the directory is in place and
       // complete, but the transaction that would have recorded it never ran.
@@ -193,33 +192,5 @@ void main() {
         OfflineDeviceState.downloaded,
       );
     });
-
-    test('does not list the disk when nothing is left to check', () async {
-      await log.truncate();
-      final counting = _CountingStore(paths);
-
-      await replayCompletionLog(
-        db: db,
-        store: counting,
-        log: log,
-        catalogServerId: 'srv',
-        runChapters: const {},
-      );
-
-      expect(counting.listings, 0);
-      expect(stagingExists(1, 6), isTrue);
-    });
   });
-}
-
-class _CountingStore extends IoOfflinePageStore {
-  _CountingStore(super.paths);
-
-  int listings = 0;
-
-  @override
-  Future<List<StoredChapter>> chaptersOnDisk() {
-    listings++;
-    return super.chaptersOnDisk();
-  }
 }

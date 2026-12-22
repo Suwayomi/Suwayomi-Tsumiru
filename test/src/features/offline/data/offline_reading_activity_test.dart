@@ -50,7 +50,7 @@ void main() {
     updatedAt: DateTime(2026),
   );
 
-  test('an offline read stamps Last Read and queues a dirty push', () async {
+  test('reading offline records the last-read time and queues the change for sync', () async {
     await seedChapter(10);
     await db.setChapterProgress(10, lastPageRead: 5);
     final row = await db.chapterById(10);

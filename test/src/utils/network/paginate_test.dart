@@ -26,7 +26,7 @@ void main() {
     return (fetch: fetch, cursors: cursors);
   }
 
-  test('concatenates pages in cursor order and checks the total', () async {
+  test('collectAllPages returns all pages in cursor order', () async {
     final single = pager([
       (nodes: [1, 2, 3], hasNextPage: false, endCursor: null, totalCount: 3),
     ]);

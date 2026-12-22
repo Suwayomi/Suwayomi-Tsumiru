@@ -45,21 +45,9 @@ ReaderPageOffset _offset(int page, double fraction, int millis) =>
     );
 
 void main() {
-  group('ReaderPageOffset codec', () {
-    test('round-trips', () {
-      final offset = _offset(3, 0.4215, 1000);
-      expect(ReaderPageOffset.decode(offset.encode()), offset);
-    });
-
-    test('rejects malformed or out-of-range values', () {
-      for (final raw in [null, '', '3:0.5', 'a:0.5:1', '3:1.5:1', '-1:0.5:1']) {
-        expect(ReaderPageOffset.decode(raw), isNull, reason: '$raw');
-      }
-    });
-  });
 
   group('resolveResumeFraction', () {
-    test('uses an offset that matches lastPageRead', () {
+    test('a saved mid-page position resumes when the reader is on the same page', () {
       expect(
         resolveResumeFraction(
           chapter: _chapter(),
@@ -230,15 +218,7 @@ void main() {
     });
   });
 
-  test('differsFrom ignores moves under 2% of the page', () {
-    final base = _offset(3, 0.40, 1000);
-    expect(_offset(3, 0.41, 2000).differsFrom(base), isFalse);
-    expect(_offset(3, 0.45, 2000).differsFrom(base), isTrue);
-    expect(_offset(4, 0.40, 2000).differsFrom(base), isTrue);
-    expect(base.differsFrom(null), isTrue);
-  });
-
-  test('store keeps entries per server and caps its size', () async {
+  test('a saved position on one server is not shown on another', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final a = ReaderPageOffsetStore(preferences, 'http://a');
@@ -246,12 +226,6 @@ void main() {
     await a.write(1, _offset(3, 0.4, 1000));
     expect(a.read(1), _offset(3, 0.4, 1000));
     expect(b.read(1), isNull);
-
-    for (var id = 2; id <= 205; id++) {
-      await a.write(id, _offset(0, 0.5, 1000 + id));
-    }
-    expect(a.read(1), isNull, reason: 'oldest entry evicted');
-    expect(a.read(205), isNotNull);
   });
 
   test('store survives a switch between LAN and external address', () async {

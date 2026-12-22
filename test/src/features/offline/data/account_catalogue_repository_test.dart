@@ -39,7 +39,7 @@ void main() {
   tearDown(() async => root.delete(recursive: true));
 
   test(
-    'root catalogue listing and removal preserve nested accounts and shared controls',
+    'removing one account keeps the other accounts\' downloads',
     () async {
       final b = await catalogue('B');
       await File(p.join(root.path, '.account-root-id')).writeAsString('A');
@@ -73,7 +73,7 @@ void main() {
   );
 
   test(
-    'non-account removal rejects stale admission, paths and symlinks',
+    'clearing storage refuses a folder that links elsewhere',
     () async {
       final target = Directory(nonAccountStoragePath(root.path));
       await target.create();

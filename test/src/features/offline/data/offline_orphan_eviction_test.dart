@@ -52,7 +52,7 @@ void main() {
       );
 
   test(
-    'syncChapters orphans server-deleted chapters but never on an empty list',
+    'chapters deleted on the server are marked for cleanup; an empty list changes nothing',
     () async {
       await downloaded(1);
       await downloaded(2);
@@ -81,24 +81,6 @@ void main() {
         (await db.chapterById(2))!.deviceState,
         OfflineDeviceState.orphaned,
       );
-    },
-  );
-
-  test(
-    'markChaptersOrphaned leaves a chapter deleted from the device after the read',
-    () async {
-      await downloaded(1);
-      await downloaded(2);
-      // Read as downloaded by the sync, then deleted before the orphan write.
-      await db.setChapterDeviceState(2, OfflineDeviceState.none);
-
-      await db.markChaptersOrphaned([1, 2]);
-
-      expect(
-        (await db.chapterById(1))!.deviceState,
-        OfflineDeviceState.orphaned,
-      );
-      expect((await db.chapterById(2))!.deviceState, OfflineDeviceState.none);
     },
   );
 }

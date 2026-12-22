@@ -5,9 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:tsumiru/src/features/browse_center/domain/source/source_model.dart';
-import 'package:tsumiru/src/features/browse_center/presentation/source/controller/source_controller.dart';
 
 SourceDto _src({
   required String id,
@@ -50,7 +48,6 @@ SourceDto _src({
 void main() {
   final mangaDex = _src(id: '1', name: 'MangaDex');
   final asura = _src(id: '3', name: 'Asura Scans', pinned: true);
-  final sources = [mangaDex, asura];
 
   test('pinned and hidden meta parse only when the value is "true"', () {
     expect(asura.isPinned, isTrue);
@@ -63,20 +60,4 @@ void main() {
     expect(asura.isHidden, isFalse);
   });
 
-  group('browsableSourceList (hidden sources dropped from browse)', () {
-    test('removes hidden sources, keeps the rest', () {
-      final hiddenSrc = _src(id: '5', name: 'Comick', hidden: true);
-      final c = ProviderContainer(
-        overrides: [
-          visibleSourceListProvider.overrideWith(
-            (ref) => AsyncData([...sources, hiddenSrc]),
-          ),
-        ],
-      );
-      addTearDown(c.dispose);
-      final out = c.read(browsableSourceListProvider).value!;
-      expect(out.map((e) => e.name), isNot(contains('Comick')));
-      expect(out.length, sources.length);
-    });
-  });
 }

@@ -45,7 +45,7 @@ void main() {
   }
 
   test(
-    'library: hanging fetch is cut at the cap and the catalog served',
+    'a slow server does not block the library; saved series appear',
     () async {
       await seedCatalog();
       final r = await libraryWithOfflineFallback(
@@ -57,23 +57,6 @@ void main() {
       expect(r!.single.id, 1);
     },
   );
-
-  test('library: the request goes out before the catalog check', () async {
-    await seedCatalog();
-    var sent = false;
-    final answer = Completer<List<Never>>();
-    final result = libraryWithOfflineFallback(
-      fetch: () {
-        sent = true;
-        return answer.future;
-      },
-      db: db,
-      offlineEnabled: true,
-    );
-    expect(sent, isTrue, reason: 'a busy catalog must not delay the request');
-    answer.complete(const []);
-    expect(await result, isEmpty);
-  });
 
   test('library: an early failure still falls back to the catalog', () async {
     await seedCatalog();

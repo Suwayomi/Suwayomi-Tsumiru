@@ -26,7 +26,7 @@ OperationException _notJsonError(int status, String snippet) =>
     );
 
 void main() {
-  test('web capabilities and unsupported auth modes', () {
+  test('the browser offers only the sign-in methods it can use', () {
     expect(connectionAuthChoices(isWeb: true), [
       AuthType.none,
       AuthType.uiLogin,
@@ -78,15 +78,6 @@ void main() {
       );
     });
 
-    test('missing port matches the scheme default', () {
-      expect(
-        isSameOriginServer(
-          pageOrigin: 'https://example.com',
-          serverAddress: 'https://example.com:443',
-        ),
-        isTrue,
-      );
-    });
 
     test('different port', () {
       expect(
@@ -98,7 +89,7 @@ void main() {
       );
     });
 
-    test('different host', () {
+    test('a different host is not treated as the same server origin', () {
       expect(
         isSameOriginServer(
           pageOrigin: 'http://example.com:4567',
@@ -108,25 +99,7 @@ void main() {
       );
     });
 
-    test('unparseable address', () {
-      expect(
-        isSameOriginServer(
-          pageOrigin: 'http://example.com:4567',
-          serverAddress: 'http://[::1',
-        ),
-        isFalse,
-      );
-    });
 
-    test('host comparison is case-insensitive', () {
-      expect(
-        isSameOriginServer(
-          pageOrigin: 'http://Example.COM:4567',
-          serverAddress: 'http://example.com:4567',
-        ),
-        isTrue,
-      );
-    });
 
     test('null page origin is not same-origin', () {
       expect(

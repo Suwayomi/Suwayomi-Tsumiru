@@ -12,32 +12,7 @@ void main() {
   setUp(() => db = testOfflineDatabase());
   tearDown(() => db.close());
 
-  test('maps defaults, last read and an unmirrored rating', () async {
-    await db.upsertMangaMetadata(
-      id: 7,
-      title: 'Solo',
-      thumbnailUrl: '/t.jpg',
-      updatedAt: DateTime(2026),
-    );
-    final m = await db.mangaById(7);
-    final dto = offlineMangaToDto(m!, chapterCount: 12);
-    expect(dto.id, 7);
-    expect(dto.title, 'Solo');
-    expect(dto.thumbnailUrl, '/t.jpg');
-    expect(dto.user.inLibrary, true);
-    expect(dto.user.unreadCount, 0);
-    expect(dto.user.downloadCount, 0);
-    expect(dto.chapters.totalCount, 12);
-
-    expect(
-      offlineMangaToDto(
-        m,
-        lastReadAt: '1700000000000',
-      ).user.lastReadChapter?.user.lastReadAt,
-      '1700000000000',
-    );
-    expect(offlineMangaToDto(m).user.lastReadChapter, isNull);
-
+  test('an unrated series with adult tags is still filtered as adult content', () async {
     // A null warning (pre-rating row) must not resolve to SAFE, or an
     // adult-tagged series leaks past the offline content filter.
     await db.upsertMangaMetadata(

@@ -43,7 +43,7 @@ void main() {
   Future<Never> serverError() async => throw Exception('HTTP 500');
 
   test(
-    'library: falls back to the downloaded catalog when fetch throws',
+    'the offline library shows downloaded series with categories and the continue point',
     () async {
       await db.upsertCategory(1, 'Reading', 0, isHidden: false);
       await db.upsertCategory(2, 'Plan to read', 1, isHidden: false);
@@ -118,8 +118,7 @@ void main() {
     },
   );
 
-  test('library: rethrows a server error rather than masking it with the '
-      'catalog', () async {
+  test('a server error is shown, not hidden by offline data', () async {
     await db.upsertMangaMetadata(id: 1, title: 'A', updatedAt: DateTime(2026));
     expect(
       libraryWithOfflineFallback(

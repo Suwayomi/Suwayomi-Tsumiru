@@ -30,7 +30,7 @@ void main() {
     expect(filtersToWebUi(changes), search['filters']);
   });
 
-  test('Legacy position/group entries decode and mismatched paths are rejected', () {
+  test('older saved searches still load and mismatched ones are rejected', () {
     final changes = filtersFromWebUi([
       {'type': 'textState', 'position': 0, 'state': 'pirates'},
       {'type': 'triState', 'position': 1, 'group': 2, 'state': 'INCLUDE'},

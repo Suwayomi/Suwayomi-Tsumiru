@@ -54,7 +54,7 @@ class _DelayedRepository extends MangaBookRepository {
 
 void main() {
   test(
-    'account replacement discards refresh and skips follow-up source fetch',
+    'switching accounts mid-refresh does not replace the chapter list',
     () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

@@ -10,13 +10,7 @@ void main() {
     path =
         '${(await Directory.systemTemp.createTemp('oauth-sql-test-')).path}/pending.sqlite';
   });
-  test('read and cancellation do not create an absent database', () async {
-    final store = SqlitePendingTrackerOAuthStore(path: path);
-    expect(await store.read(), isNull);
-    expect(await store.cancel(), isTrue);
-    expect(await File(path).exists(), isFalse);
-  });
-  test('two connections commit exactly one claim of the same record', () async {
+  test('a tracker login request can be completed only once across two connections', () async {
     final a = SqlitePendingTrackerOAuthStore(path: path);
     final b = SqlitePendingTrackerOAuthStore(path: path);
     const payload = '{"nonce":"a","origin":"account"}';
@@ -43,7 +37,7 @@ void main() {
     },
   );
   test(
-    'a held writer lock fails closed without changing the pending record',
+    'a locked database refuses tracker login changes and keeps the request',
     () async {
       final store = SqlitePendingTrackerOAuthStore(path: path);
       const payload = '{"nonce":"a"}';

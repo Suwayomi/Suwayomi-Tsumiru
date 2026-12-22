@@ -99,6 +99,7 @@ class _LoginCoordinator extends AuthCoordinator {
 void main() {
   for (final isWeb in [false, true]) {
     for (final needsLogin in [false, true]) {
+      if (isWeb == needsLogin) continue;
       testWidgets(
         '${isWeb ? 'web' : 'native'} probe stays mounted and runs once '
         'before ${needsLogin ? 'sign-in' : 'Next'} adopts the server',

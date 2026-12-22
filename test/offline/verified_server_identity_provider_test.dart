@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
@@ -27,7 +25,6 @@ class _Fixture {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
-          if (offline) throw const SocketException('offline');
           yield Response(
             response: const {},
             data: {
@@ -68,7 +65,6 @@ class _Fixture {
   late final _IdentityRepository repository;
   late final ProviderContainer container;
   int userId = 1;
-  bool offline = false;
 
   static AccountBinding binding(String account, int userId) => AccountBinding(
     address: address,
@@ -96,17 +92,6 @@ class _Fixture {
     await fixture.container.read(authCredentialsStoreProvider.future);
     return fixture;
   }
-
-  Future<void> switchToB() async {
-    userId = 2;
-    await container
-        .read(authCredentialsStoreProvider.notifier)
-        .saveUiLoginTokens(
-          accessToken: 'B-access',
-          refreshToken: 'B-refresh',
-          binding: binding('B', 2),
-        );
-  }
 }
 
 void main() {
@@ -116,7 +101,7 @@ void main() {
   setUp(() async => fixture = await _Fixture.create());
   tearDown(() => fixture.container.dispose());
 
-  test('matching authorises and each mismatch revokes', () async {
+  test('offline access is granted only when the server matches the saved one', () async {
     expect(
       await fixture.container.read(verifiedServerInstanceIdProvider.future),
       'catalog-A',
@@ -160,7 +145,7 @@ void main() {
     }
   });
 
-  test('verified through the LAN, the identity address is recorded', () async {
+  test('verifying over the LAN records the external address', () async {
     fixture.container.dispose();
     fixture = await _Fixture.create(active: _Fixture.lan);
     expect(
@@ -174,7 +159,7 @@ void main() {
     );
   });
 
-  test('a launch hold lasts until the server is verified', () async {
+  test('offline work waits until the server is verified after launch', () async {
     final controls = CatchupStateStore(fixture.preferences);
     await controls.setIdentityAuthorized(true);
     final epoch = controls.identityEpoch;
@@ -191,7 +176,7 @@ void main() {
     expect(controls.identityEpoch, epoch);
   });
 
-  test('a failed verification keeps the hold and revokes', () async {
+  test('a failed server check keeps offline work paused', () async {
     final controls = CatchupStateStore(fixture.preferences);
     await controls.setIdentityAuthorized(true);
     final epoch = controls.identityEpoch;

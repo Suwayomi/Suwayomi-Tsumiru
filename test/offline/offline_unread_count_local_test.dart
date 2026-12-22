@@ -74,7 +74,7 @@ void main() {
     // Started is chapter total minus unread, so an uncorrected aggregate makes
     // a series you just finished a chapter of read as "not started".
     test(
-      'finishing, un-reading and a stale down-sync all correct the count',
+      'unread counts stay right after reading, un-reading and a stale sync',
       () async {
         await db.setChapterReadState(1, true);
         expect(await unreadAsShown(), 2);
@@ -128,7 +128,7 @@ void main() {
     // First mirror of a partly-read series: baselines initialize to the
     // server state, so mirroring must not invent a correction per read
     // chapter regardless of whether the aggregate landed first.
-    test('a first mirror of read chapters creates no correction', () async {
+    test('the first sync does not change unread counts', () async {
       await db.upsertMangaMetadata(
         id: 1,
         title: 'Solo Leveling',
@@ -160,20 +160,5 @@ void main() {
     // the row must settle to it immediately — merely clearing the dirty flag
     // leaves isRead disagreeing with the baseline forever, and the correction
     // keeps arguing for a change that lost.
-
-    // Partial mirrors: only some chapters are on the device, so the local read
-    // count is not comparable to the server's total. These pin where the
-    // correction is exact and where it deliberately under-corrects.
-    group('partial mirror', () {
-      // The case Started actually depends on: the server knows of no reads, so
-      // one offline read has to register even though most chapters are absent.
-
-      // With the server already aware of more reads than the device mirrors,
-      // an absolute local count could not prove another — the per-chapter
-      // baseline makes it exact.
-    });
-
-    // A row mirrored before totalChapters existed stores zero. Clamping against
-    // that raw zero forced unread to zero, making the series look fully read.
   });
 }

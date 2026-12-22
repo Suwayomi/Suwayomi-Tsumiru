@@ -13,7 +13,7 @@ import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
-import 'account_providers_test.dart' show FakeAccountRepository;
+import 'fake_account_repository.dart' show FakeAccountRepository;
 
 final _offlineProvider = NotifierProvider<_OfflineToggle, bool>(
   _OfflineToggle.new,

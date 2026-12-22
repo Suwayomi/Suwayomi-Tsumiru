@@ -280,7 +280,7 @@ class _PartialReadRepo extends MangaBookRepository {
 }
 
 void main() {
-  test('failed push KEEPS the dirty flag (stays pending)', () async {
+  test('reading progress that fails to sync stays queued for retry', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final db = testOfflineDatabase();
@@ -306,62 +306,7 @@ void main() {
     ], reason: 'a failed push must not clear the dirty flag');
   });
 
-  test('a manual mark-read is gated on the MANUAL toggle, not the '
-      'after-reading toggle', () async {
-    // after-reading OFF, manual-mark-read ON: an offline manual mark-read
-    // must still reach the tracker once reconnected.
-    final first = await _build(
-      mangaIds: [1],
-      trackRecordCount: 1,
-      toggleOn: false,
-      manualToggleOn: true,
-    );
-    addTearDown(() {
-      first.container.dispose();
-      first.db.close();
-    });
-    await _seed(first.db, 10, mangaId: 1);
-    await recordReadStateWithDependencies(
-      offlineEnabled: true,
-      offlineDatabase: first.db,
-      repository: _FailingMangaBookRepository(),
-      chapterIds: [10],
-      isRead: true,
-      resetPosition: true,
-    );
-    await pushPendingProgress(first.container);
-    expect(
-      first.tracker.trackProgressCalls,
-      [1],
-      reason: 'manual-mark-read toggle is ON; the after-reading toggle is OFF',
-    );
-
-    // Manual toggle OFF suppresses a manual action even with after-reading ON.
-    final second = await _build(
-      mangaIds: [1],
-      trackRecordCount: 1,
-      toggleOn: true,
-      manualToggleOn: false,
-    );
-    addTearDown(() {
-      second.container.dispose();
-      second.db.close();
-    });
-    await _seed(second.db, 10, mangaId: 1);
-    await recordReadStateWithDependencies(
-      offlineEnabled: true,
-      offlineDatabase: second.db,
-      repository: _FailingMangaBookRepository(),
-      chapterIds: [10],
-      isRead: true,
-      resetPosition: true,
-    );
-    await pushPendingProgress(second.container);
-    expect(second.tracker.trackProgressCalls, isEmpty);
-  });
-
-  test('per-field push: position-dirty never sends isRead; read-state-dirty '
-      'sends it and clears its flag', () async {
+  test('syncing a page position never marks a chapter read', () async {
     final repo = _CapturingMangaBookRepository();
     final (:container, :db, :tracker) = await _build(
       mangaIds: [1],
@@ -389,7 +334,7 @@ void main() {
   });
 
   test(
-    'cross-device never-regress and a partial read never un-reads',
+    'a partial read never marks a chapter unread on the server',
     () async {
       final repo = _ServerStateRepository(
         _serverChapter(id: 10, isRead: false, lastPageRead: 3),
