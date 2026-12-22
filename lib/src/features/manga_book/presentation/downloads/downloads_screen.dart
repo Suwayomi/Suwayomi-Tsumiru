@@ -22,6 +22,7 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
+import '../../../local_server/data/local_server_controller.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_settings_providers.dart';
 import '../../../offline/presentation/offline_files_view.dart';
@@ -102,7 +103,8 @@ class DownloadsScreen extends HookConsumerWidget {
       keys: [context.reduceMotion],
     );
     useListenable(tabController);
-    final onDeviceTab = tabController.index == 1;
+    final showOnDevice = !ref.watch(localServerEnabledProvider);
+    final onDeviceTab = showOnDevice && tabController.index == 1;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -255,9 +257,11 @@ class DownloadsScreen extends HookConsumerWidget {
                   : persistentBox
                   ? PhoneSearchBoxBottom(
                       origin: PhoneSearchOrigin.plain,
-                      below: tabBar,
+                      below: showOnDevice ? tabBar : null,
                     )
-                  : tabBar,
+                  : showOnDevice
+                  ? tabBar
+                  : null,
               actions: actions,
       ),
       // Unknown run state offers Resume: starting an already-running downloader is a no-op.
@@ -272,7 +276,12 @@ class DownloadsScreen extends HookConsumerWidget {
                   )
                 : null),
       // Desktop has no page app bar to host these tabs.
-      body: topBar || desktop
+      body: !showOnDevice
+          ? _ServerDownloads(
+              downloadsChapterIds: downloadsChapterIds,
+              queueStatus: queueStatus,
+            )
+          : topBar || desktop
           ? Column(
               children: [
                 if (desktop) viewSwitch else tabBar,

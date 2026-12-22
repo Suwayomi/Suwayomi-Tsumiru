@@ -16,6 +16,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
+import '../../../../offline/data/offline_repository.dart';
 import '../../../../tracking/data/tracker_repository.dart';
 import '../../../domain/library_group.dart';
 import '../controller/library_controller.dart';
@@ -533,11 +534,12 @@ class _BadgesColumn extends ConsumerWidget {
           provider: downloadedBadgeProvider,
           onChanged: ref.read(downloadedBadgeProvider.notifier).update,
         ),
-        _PanelCheckRow(
-          title: context.l10n.onDevice,
-          provider: onDeviceBadgeProvider,
-          onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-        ),
+        if (ref.watch(offlineEnabledProvider))
+          _PanelCheckRow(
+            title: context.l10n.onDevice,
+            provider: onDeviceBadgeProvider,
+            onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+          ),
         _PanelCheckRow(
           title: context.l10n.readProgressBar,
           provider: readProgressBarProvider,

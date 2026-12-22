@@ -13,6 +13,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../offline/data/offline_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import 'chapter_bulk_actions.dart';
@@ -114,21 +115,22 @@ class MultiChaptersActionsBottomAppBar extends HookConsumerWidget {
                   refresh: refresh,
                 ),
         ),
-        IconButton(
-          tooltip: canDownload
-              ? context.l10n.keepOffline
-              : context.l10n.accountPermissionDenied,
-          icon: const Icon(FluentIcons.arrow_circle_down_24_regular),
-          onPressed: !canDownload
-              // Download first: clearing selection disposes this bar mid-loop.
-              ? null
-              : () => keepChaptersOffline(
-                  context: context,
-                  ref: ref,
-                  chapters: selected,
-                  refresh: refresh,
-                ),
-        ),
+        if (ref.watch(offlineEnabledProvider))
+          IconButton(
+            tooltip: canDownload
+                ? context.l10n.keepOffline
+                : context.l10n.accountPermissionDenied,
+            icon: const Icon(FluentIcons.arrow_circle_down_24_regular),
+            onPressed: !canDownload
+                // Download first: clearing selection disposes this bar mid-loop.
+                ? null
+                : () => keepChaptersOffline(
+                    context: context,
+                    ref: ref,
+                    chapters: selected,
+                    refresh: refresh,
+                  ),
+          ),
         IconButton(
           tooltip: canDownload
               ? context.l10n.downloads

@@ -1,6 +1,9 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../local_server/data/local_server_controller.dart';
+
+const kLocalSignedOutPrefKey = 'local.auth.signedOut';
 
 final signedOutProvider = NotifierProvider<SignedOut, bool>(SignedOut.new);
 
@@ -9,7 +12,8 @@ class SignedOut extends Notifier<bool> {
 
   @override
   bool build() {
-    _key = 'auth.signedOut';
+    final local = ref.watch(localServerEnabledProvider);
+    _key = local ? kLocalSignedOutPrefKey : 'auth.signedOut';
     return ref.watch(sharedPreferencesProvider).getBool(_key) ?? false;
   }
 

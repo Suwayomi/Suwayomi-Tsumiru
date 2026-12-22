@@ -28,6 +28,7 @@ import '../features/auth/data/auth_state.dart';
 import '../features/auth/data/custom_headers_store.dart';
 import '../features/auth/data/jwt_utils.dart';
 import '../features/auth/data/suwayomi_auth_link.dart';
+import '../features/local_server/data/local_server_controller.dart';
 import '../features/offline/data/server_reachability.dart';
 import '../features/settings/presentation/general/timeout_settings/timeout_settings_section.dart';
 import '../features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
@@ -109,6 +110,7 @@ final unauthenticatedGraphQlClientProvider = Provider<GraphQLClient>((ref) {
   // Like the main client, a LAN/external switch does not rebuild this one:
   // rebuilding closed its HTTP client and cut requests in flight, such as a
   // sign-in or a session adoption. Only the configured addresses rebuild it.
+  ref.watch(localServerActiveUrlProvider);
   ref.watch(serverExternalUrlProvider);
   ref.watch(serverLanUrlProvider);
   final port = ref.watch(serverPortProvider);
@@ -137,6 +139,10 @@ final unauthenticatedGraphQlClientProvider = Provider<GraphQLClient>((ref) {
   );
 });
 
+bool _localServerNotReady(Ref ref) =>
+    ref.read(localServerEnabledProvider) &&
+    !ref.read(localServerStateProvider).isRunning;
+
 Link _sessionLink(bool Function() isCurrentSession) => Link.function((
   request, [
   forward,
@@ -151,6 +157,7 @@ Link _sessionLink(bool Function() isCurrentSession) => Link.function((
 final _legacyUserFieldsDetectionProvider =
     Provider.autoDispose<LegacyUserFieldsDetection>((ref) {
       // The server, not the address it is reached through, decides its fields.
+      ref.watch(localServerActiveUrlProvider);
       ref.watch(serverExternalUrlProvider);
       ref.watch(serverLanUrlProvider);
       ref.watch(serverPortProvider);
@@ -183,6 +190,7 @@ GraphQLClient graphQlClient(Ref ref) {
   // not rebuild this client: every provider using it would refetch, and the
   // screens would fall back to loading. Requests read the active address when
   // they are sent instead; only a change of configured addresses rebuilds.
+  ref.watch(localServerActiveUrlProvider);
   ref.watch(serverExternalUrlProvider);
   ref.watch(serverLanUrlProvider);
   final port = ref.watch(serverPortProvider);
@@ -246,6 +254,7 @@ GraphQLClient graphQlClient(Ref ref) {
   if (authType == AuthType.basic) {
     final AuthLink authLink = AuthLink(
       getToken: () async {
+        if (_localServerNotReady(ref)) return null;
         final stored = await ref.read(credentialsProvider.future);
         return stored.isNotBlank ? stored : null;
       },
@@ -258,6 +267,7 @@ GraphQLClient graphQlClient(Ref ref) {
       isCurrentSession: isCurrentSession,
       authType: () => authType,
       getHeaders: () async {
+        if (_localServerNotReady(ref)) return null;
         final Map<String, String>? base;
         if (authType == AuthType.uiLogin) {
           final token = await ref
@@ -279,6 +289,11 @@ GraphQLClient graphQlClient(Ref ref) {
         return applyCustomHeaders(Map<String, String>.from(base), custom);
       },
       refreshAccessToken: () async {
+        if (_localServerNotReady(ref)) {
+          return RefreshOutcome.transientFailure(
+            StateError('Local server is not running'),
+          );
+        }
         // simple_login short-circuits before this ui_login-only refresh callback.
         if (authType != AuthType.uiLogin) {
           return const RefreshAuthFailure();
@@ -306,6 +321,7 @@ GraphQLClient graphQlClient(Ref ref) {
             .refreshUiAccessToken(gqlClient: rawClient, trigger: 'auth-link');
       },
       onNeedsReauth: () {
+        if (_localServerNotReady(ref)) return;
         if (ref.read(hasStoredCredentialsProvider)) {
           ref.read(needsReauthProvider.notifier).set(true);
         }
@@ -325,7 +341,7 @@ GraphQLClient graphQlClient(Ref ref) {
               ) ==
               true) {
             Future(() {
-              if (ref.mounted && isCurrentSession()) {
+              if (ref.mounted && isCurrentSession() && !_localServerNotReady(ref)) {
                 ref
                     .read(authModeReconcilerProvider)
                     .reconcile(authFailure: true);
@@ -513,7 +529,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
         );
       },
       readToken: () async {
-        if (!ref.mounted) {
+        if (!ref.mounted || _localServerNotReady(ref)) {
           _wsAuthLog('connect-token skipped=provider-disposed');
           return null;
         }
@@ -534,12 +550,14 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
         ref.invalidateSelf();
       },
     );
-  } else if (authType == AuthType.simpleLogin) {
+  } else if (authType == AuthType.simpleLogin && !_localServerNotReady(ref)) {
     final cookie = socketCookie;
     handshakeHeaders = (cookie == null || cookie.isEmpty)
         ? null
         : {'Cookie': cookie};
-  } else if (authType == AuthType.basic && credentials.isNotBlank) {
+  } else if (authType == AuthType.basic &&
+      credentials.isNotBlank &&
+      !_localServerNotReady(ref)) {
     handshakeHeaders = {'Authorization': credentials!};
   }
   // Reverse-proxy access headers must also authorize the WebSocket upgrade.
@@ -652,7 +670,13 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
 class AuthTypeKey extends _$AuthTypeKey
     with SharedPreferenceEnumClientMixin<AuthType> {
   @override
-  AuthType? build() => initialize(DBKeys.authType, enumList: AuthType.values);
+  AuthType? build() {
+    final local = ref.watch(localServerEnabledProvider);
+    return initialize(
+      local ? DBKeys.localServerAuthType : DBKeys.authType,
+      enumList: AuthType.values,
+    );
+  }
 }
 
 @riverpod

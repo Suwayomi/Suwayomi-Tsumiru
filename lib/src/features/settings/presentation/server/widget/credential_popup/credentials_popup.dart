@@ -21,6 +21,7 @@ import '../../../../../../features/auth/data/credential_snapshot.dart';
 import '../../../../../../features/auth/data/secure_credentials_provider.dart';
 import '../../../../../../features/auth/presentation/auth_failure_text.dart';
 import '../../../../../../features/auth/presentation/sign_in_action.dart';
+import '../../../../../../features/local_server/data/local_server_controller.dart';
 import '../../../../../../global_providers/global_providers.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/popup_widgets/pop_button.dart';
@@ -34,8 +35,13 @@ part 'credentials_popup.g.dart';
 class Credentials extends _$Credentials {
   @override
   Future<String?> build() async {
+    final localServer = ref.watch(localServerEnabledProvider);
     final prefs = ref.read(sharedPreferencesProvider);
-    final vault = credentialSnapshot(ref.read(secureStorageProvider), prefs);
+    final vault = credentialSnapshot(
+      ref.read(secureStorageProvider),
+      prefs,
+      localServer: localServer,
+    );
     await vault.ensureLoaded(prefs);
     return vault[kBasicCredentialsKey];
   }
@@ -49,7 +55,11 @@ class Credentials extends _$Credentials {
       final credentials = ref.read(authCredentialsStoreProvider.notifier);
       if (epoch != credentials.serverEpoch) return;
       final prefs = ref.read(sharedPreferencesProvider);
-      final vault = credentialSnapshot(ref.read(secureStorageProvider), prefs);
+      final vault = credentialSnapshot(
+        ref.read(secureStorageProvider),
+        prefs,
+        localServer: ref.read(localServerEnabledProvider),
+      );
       await vault.update({kBasicCredentialsKey: value}, prefs);
       if (epoch != credentials.serverEpoch) {
         // A server switch must not retain the previous server's Basic credential.

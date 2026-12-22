@@ -14,6 +14,7 @@ import '../../../../utils/platform/supports_local_notifications.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/manage_users_screen.dart';
+import '../../../local_server/data/local_server_controller.dart';
 import '../../search/settings_search_registry.dart';
 import '../general/general_screen.dart';
 import '../server/server_opds_screen.dart';
@@ -378,6 +379,7 @@ class _ServerTabs extends ConsumerWidget {
     final l = context.l10n;
     final access = ref.watch(settledAccountAccessProvider);
     final manage = access.allows(Enum$UserPermission.MANAGE_SETTINGS);
+    final localServerOn = ref.watch(localServerEnabledProvider);
     final tabs = <({String title, String location})>[
       if (access.canManageUsers)
         (title: l.serverUsers, location: const ManageUsersRoute().location),
@@ -385,7 +387,7 @@ class _ServerTabs extends ConsumerWidget {
         (title: l.serverSignIn, location: const ServerSignInRoute().location),
       if (manage)
         (title: l.network, location: const ServerNetworkRoute().location),
-      if (manage)
+      if (manage && !localServerOn)
         (
           title: l.webInterface,
           location: const ServerWebInterfaceRoute().location,

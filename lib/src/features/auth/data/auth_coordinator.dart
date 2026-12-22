@@ -24,6 +24,7 @@ import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/account_session_repository.dart';
 import '../../account/domain/account_binding.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../offline/data/offline_server_identity.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
 import '../../onboarding/data/server_resolver.dart'
@@ -250,12 +251,22 @@ class AuthCoordinator extends _$AuthCoordinator {
 
   @override
   void build() {
+    ref.listen<AuthType?>(authTypeKeyProvider, (_, next) {
+      if ((next ?? DBKeys.authType.initial) != AuthType.uiLogin) {
+        _cancelProactiveRefresh();
+      }
+    });
     ref.listen<AsyncValue<AuthCredentialsState>>(authCredentialsStoreProvider, (
       prev,
       next,
     ) {
       final state = next.value;
       if (state == null) return;
+      if ((ref.read(authTypeKeyProvider) ?? DBKeys.authType.initial) !=
+          AuthType.uiLogin) {
+        _cancelProactiveRefresh();
+        return;
+      }
       if (!ref.read(authCredentialsStoreProvider.notifier).sessionAdmitted) {
         _cancelProactiveRefresh();
         return;
@@ -644,6 +655,18 @@ class AuthCoordinator extends _$AuthCoordinator {
   Future<RefreshOutcome> _refreshUiAccessTokenImpl(
     GraphQLClient gqlClient,
   ) async {
+    if (ref.read(localServerEnabledProvider) &&
+        !ref.read(localServerStateProvider).isRunning) {
+      return RefreshOutcome.transientFailure(
+        StateError('Local server is not running'),
+      );
+    }
+    if ((ref.read(authTypeKeyProvider) ?? DBKeys.authType.initial) !=
+        AuthType.uiLogin) {
+      return RefreshOutcome.transientFailure(
+        StateError('UI Login is not the active auth mode'),
+      );
+    }
     final store = ref.read(authCredentialsStoreProvider.notifier);
     final startEpoch = store.serverEpoch;
     if (store.identityChanging || !store.sessionAdmitted) {
@@ -753,6 +776,10 @@ class AuthCoordinator extends _$AuthCoordinator {
     Duration leadTime = proactiveRefreshLead,
     String trigger = 'other',
   }) async {
+    if (ref.read(localServerEnabledProvider) &&
+        !ref.read(localServerStateProvider).isRunning) {
+      return null;
+    }
     if ((ref.read(authTypeKeyProvider) ?? DBKeys.authType.initial) !=
         AuthType.uiLogin) {
       return null;
@@ -774,6 +801,10 @@ class AuthCoordinator extends _$AuthCoordinator {
     required GraphQLClient Function() gqlClient,
     required String trigger,
   }) async {
+    if (ref.read(localServerEnabledProvider) &&
+        !ref.read(localServerStateProvider).isRunning) {
+      return null;
+    }
     if ((ref.read(authTypeKeyProvider) ?? DBKeys.authType.initial) !=
         AuthType.uiLogin) {
       return null;

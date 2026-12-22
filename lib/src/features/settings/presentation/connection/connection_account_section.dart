@@ -20,6 +20,7 @@ import '../../../account/presentation/account_password_dialog.dart';
 import '../../../account/presentation/account_permission_labels.dart';
 import '../../../account/presentation/sign_out_action.dart';
 import '../../../auth/data/auth_session_status.dart';
+import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../server/widget/credential_popup/login_credentials_popup.dart';
 import 'inline_auth_section.dart';
@@ -69,45 +70,51 @@ class ConnectionAccountSection extends ConsumerWidget {
                   title: Text(account.username),
                   subtitle: Text(roles ?? context.l10n.accountRoleUnknown),
                 ),
-                ListTile(
-                  title: Text(context.l10n.accountChangePassword),
-                  enabled: canChangePassword,
-                  onTap: !canChangePassword
-                      ? null
-                      : () => showDialog<void>(
-                          context: context,
-                          builder: (_) => AccountPasswordDialog(
-                            onSubmit: actions.changePassword,
-                          ),
-                          animationStyle: context.motionStyle,
-                        ),
-                ),
-                FluentExpansionTile(
-                  title: Text(context.l10n.accountPermissions),
-                  subtitle: Text(
-                    !verified
-                        ? context.l10n.accountPermissionsUnavailable
-                        : allowedCount == permissions.length
-                        ? context.l10n.accountPermissionsFullAccess
-                        : context.l10n.accountPermissionsSummary(
-                            allowedCount,
-                            permissions.length,
+                SettingsHighlightTarget(
+                  id: 'accountChangePassword',
+                  child: ListTile(
+                    title: Text(context.l10n.accountChangePassword),
+                    enabled: canChangePassword,
+                    onTap: !canChangePassword
+                        ? null
+                        : () => showDialog<void>(
+                            context: context,
+                            builder: (_) => AccountPasswordDialog(
+                              onSubmit: actions.changePassword,
+                            ),
+                            animationStyle: context.motionStyle,
                           ),
                   ),
-                  children: [
-                    for (final entry in permissions.entries)
-                      ListTile(
-                        dense: true,
-                        title: Text(entry.value),
-                        trailing: Text(
-                          !verified
-                              ? context.l10n.accountPermissionsUnavailable
-                              : access.allows(entry.key)
-                              ? context.l10n.accountPermissionAllowed
-                              : context.l10n.accountPermissionRestricted,
+                ),
+                SettingsHighlightTarget(
+                  id: 'accountPermissions',
+                  child: FluentExpansionTile(
+                    title: Text(context.l10n.accountPermissions),
+                    subtitle: Text(
+                      !verified
+                          ? context.l10n.accountPermissionsUnavailable
+                          : allowedCount == permissions.length
+                          ? context.l10n.accountPermissionsFullAccess
+                          : context.l10n.accountPermissionsSummary(
+                              allowedCount,
+                              permissions.length,
+                            ),
+                    ),
+                    children: [
+                      for (final entry in permissions.entries)
+                        ListTile(
+                          dense: true,
+                          title: Text(entry.value),
+                          trailing: Text(
+                            !verified
+                                ? context.l10n.accountPermissionsUnavailable
+                                : access.allows(entry.key)
+                                ? context.l10n.accountPermissionAllowed
+                                : context.l10n.accountPermissionRestricted,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
               if (!hosted) ...[
@@ -121,12 +128,15 @@ class ConnectionAccountSection extends ConsumerWidget {
         SettingsGroupCard(
           children: [
             if (hasCredentials)
-              ListTile(
-                title: Text(
-                  context.l10n.accountSignOut,
-                  style: TextStyle(color: context.theme.colorScheme.error),
+              SettingsHighlightTarget(
+                id: 'accountSignOut',
+                child: ListTile(
+                  title: Text(
+                    context.l10n.accountSignOut,
+                    style: TextStyle(color: context.theme.colorScheme.error),
+                  ),
+                  onTap: () => confirmAndSignOutAccount(context, ref),
                 ),
-                onTap: () => confirmAndSignOutAccount(context, ref),
               )
             else
               ListTile(

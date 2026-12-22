@@ -17,6 +17,7 @@ import '../../../../widgets/touch_tab_pager.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/domain/category/category_model.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../../local_server/data/local_server_controller.dart';
 import '../../../offline/presentation/offline_settings_screen.dart';
 import '../../controller/server_controller.dart';
 import '../../data/user_settings.dart';
@@ -28,15 +29,40 @@ import 'data/downloads_settings_repository.dart';
 import 'widgets/auto_download_categories_dialog.dart';
 
 /// [initialTab]: 0 for Server, 1 for On device; out-of-range values select Server.
-class DownloadsSettingsScreen extends StatelessWidget {
+class DownloadsSettingsScreen extends ConsumerWidget {
   const DownloadsSettingsScreen({super.key, this.initialTab = 0});
 
   final int initialTab;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.downloads);
+    final showOnDevice = !ref.watch(localServerEnabledProvider);
+    final tileTheme = ListTileThemeData(
+      subtitleTextStyle: TextStyle(
+        color: context.theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (!showOnDevice) {
+      return titleTopBarSlot(
+        topBar: topBar,
+        leading: detailNavigationBackButton(context),
+        title: title,
+        child: ListTileTheme(
+          data: tileTheme,
+          child: Scaffold(
+            appBar: topBar
+                ? null
+                : AppBar(
+                    leading: detailNavigationBackButton(context),
+                    title: title,
+                  ),
+            body: const _ServerDownloadsTab(),
+          ),
+        ),
+      );
+    }
     final tabBar = TabBar(
       tabs: [
         Tab(text: context.l10n.downloadsServerTab),
@@ -50,11 +76,7 @@ class DownloadsSettingsScreen extends StatelessWidget {
           ? Duration.zero
           : kTabScrollDuration,
       child: ListTileTheme(
-        data: ListTileThemeData(
-          subtitleTextStyle: TextStyle(
-            color: context.theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+        data: tileTheme,
         child: Scaffold(
           appBar: topBar
               ? null
@@ -163,6 +185,7 @@ class _ServerDownloadsTab extends ConsumerWidget {
                               context.l10n.downloadLocation,
                             ),
                             value: downloadsSettingsDto.downloadsPath,
+                            pickDirectory: ref.watch(localServerEnabledProvider),
                             onChanged: canManage
                                 ? repository.updateDownloadsLocation
                                 : null,

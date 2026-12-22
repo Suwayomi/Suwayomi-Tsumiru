@@ -18,6 +18,7 @@ import '../constants/enum.dart';
 import '../features/auth/data/auth_coordinator.dart';
 import '../features/auth/data/auth_credentials_store.dart';
 import '../features/auth/data/custom_headers_store.dart';
+import '../features/local_server/data/local_server_controller.dart';
 import '../features/manga_book/presentation/reader/crop/cropped_image_provider.dart';
 import '../features/offline/data/offline_image_provider.dart';
 import '../features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
@@ -390,7 +391,18 @@ class ServerImage extends HookConsumerWidget {
       ),
     );
     final credentials = ref.read(authCredentialsStoreProvider).value;
-    final uiAccessTokenSnapshot = credentials?.uiAccessToken;
+    final authStore = ref.read(authCredentialsStoreProvider.notifier);
+    final localServerOn = ref.watch(localServerEnabledProvider);
+    final localServerRunning = localServerOn
+        ? ref.watch(localServerStateProvider.select((s) => s.isRunning))
+        : true;
+    final allowCredentials =
+        authStore.sessionAdmitted &&
+        !(credentials?.sessionChanging ?? false) &&
+        localServerRunning;
+    final uiAccessTokenSnapshot = allowCredentials
+        ? credentials?.uiAccessToken
+        : null;
 
     final serverUrl = ref.watch(serverUrlProvider);
     final serverPort = ref.watch(serverPortProvider);
@@ -432,7 +444,7 @@ class ServerImage extends HookConsumerWidget {
     }
 
     Map<String, String>? httpHeaders;
-    final requestAuthType = external ? null : authType;
+    final requestAuthType = external || !allowCredentials ? null : authType;
     if (requestAuthType == AuthType.basic && basicToken != null) {
       httpHeaders = {"Authorization": basicToken};
     } else if (requestAuthType == AuthType.simpleLogin) {
@@ -830,6 +842,14 @@ serverImageRequest(
   final authType = ref.read(authTypeKeyProvider);
   final basicToken = ref.read(credentialsProvider).value;
   final creds = ref.read(authCredentialsStoreProvider).value;
+  final authStore = ref.read(authCredentialsStoreProvider.notifier);
+  final localNotReady =
+      ref.read(localServerEnabledProvider) &&
+      !ref.read(localServerStateProvider).isRunning;
+  final allowCredentials =
+      authStore.sessionAdmitted &&
+      !(creds?.sessionChanging ?? false) &&
+      !localNotReady;
 
   final serverUrl = ref.read(serverUrlProvider);
   final serverPort = ref.read(serverPortProvider);
@@ -858,9 +878,9 @@ serverImageRequest(
   }
 
   Map<String, String>? headers;
-  if (authType == AuthType.basic && basicToken != null) {
+  if (allowCredentials && authType == AuthType.basic && basicToken != null) {
     headers = {"Authorization": basicToken};
-  } else if (authType == AuthType.simpleLogin) {
+  } else if (allowCredentials && authType == AuthType.simpleLogin) {
     headers = creds?.simpleLoginCookieHeader;
   }
   final customHeaders = ref.read(customHttpHeadersProvider).value ?? const {};
@@ -871,7 +891,9 @@ serverImageRequest(
     );
   }
 
-  final uiToken = authType == AuthType.uiLogin ? creds?.uiAccessToken : null;
+  final uiToken = allowCredentials && authType == AuthType.uiLogin
+      ? creds?.uiAccessToken
+      : null;
   headers = withUiLoginImageAuth(headers, uiToken);
   final fetchUrl = uiLoginImageUrl(rawUrl, uiToken);
   final cacheKey = accountImageCacheKey(

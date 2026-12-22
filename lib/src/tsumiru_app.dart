@@ -17,6 +17,7 @@ import 'constants/app_constants.dart';
 import 'constants/app_sizes.dart';
 import 'constants/app_theme.dart';
 import 'features/auth/presentation/reauth_banner.dart';
+import 'features/local_server/presentation/local_server_startup_gate.dart';
 import 'features/notifications/controller/notifications_controller.dart';
 import 'features/notifications/data/background/notification_worker.dart';
 import 'features/notifications/data/local_notification_service.dart';
@@ -145,6 +146,7 @@ class TsumiruApp extends HookConsumerWidget {
                       ),
                     ),
                   ),
+                  const LocalServerStartupGate(),
                   if (sessionChanging)
                     const Scaffold(
                       body: Center(child: BusyCircularProgressIndicator()),

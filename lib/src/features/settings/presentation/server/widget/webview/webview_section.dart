@@ -6,9 +6,11 @@ import '../../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
+import '../../../../../../utils/platform/is_flatpak.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../account/data/account_providers.dart';
+import '../../../../../local_server/data/local_server_controller.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import 'data/webview_repository.dart';
@@ -27,14 +29,16 @@ class WebViewSection extends HookConsumerWidget {
     final clearing = useState(false);
     final data = settings.value;
     final canClear = clearSupport.value ?? false;
-    if (data == null && !canClear) return const SizedBox.shrink();
+    final hideKcefSwitch = isFlatpak && ref.watch(localServerEnabledProvider);
+    final showKcefSwitch = data != null && !hideKcefSwitch;
+    if (!showKcefSwitch && !canClear) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SettingsGroupHeading(label: context.l10n.kcefWebView),
         SettingsGroupCard(
           children: [
-            if (data != null)
+            if (showKcefSwitch)
               SettingsHighlightTarget(
                 id: 'webview',
                 child: CompactSwitchListTile(

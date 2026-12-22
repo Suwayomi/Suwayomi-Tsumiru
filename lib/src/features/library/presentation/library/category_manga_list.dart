@@ -172,6 +172,7 @@ class CategoryMangaList extends HookConsumerWidget {
                     },
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
+                    showKeepOffline: ref.watch(offlineEnabledProvider),
                     onKeepOffline: !canDownload || !ref.watch(offlineEnabledProvider)
                         ? null
                         : () => keepLibraryMangasOffline(
@@ -346,6 +347,7 @@ class _SelectionBar extends StatelessWidget {
     required this.onClear,
     required this.onMarkRead,
     required this.onMarkUnread,
+    required this.showKeepOffline,
     required this.onKeepOffline,
     required this.onDownloadToServer,
     required this.onEditCategories,
@@ -357,6 +359,7 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onMarkRead;
   final VoidCallback onMarkUnread;
+  final bool showKeepOffline;
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
   final VoidCallback onEditCategories;
@@ -406,7 +409,8 @@ class _SelectionBar extends StatelessWidget {
           onSelected: (action) => action(),
           itemBuilder: (context) => [
             _moreItem(FluentIcons.select_all_on_24_regular, 'Select all', onSelectAll),
-            _moreItem(FluentIcons.arrow_circle_down_24_regular, 'Keep on device', onKeepOffline),
+            if (showKeepOffline)
+              _moreItem(FluentIcons.arrow_circle_down_24_regular, 'Keep on device', onKeepOffline),
             _moreItem(
               FluentIcons.arrow_swap_24_regular,
               context.l10n.bulkMigrationTitle,

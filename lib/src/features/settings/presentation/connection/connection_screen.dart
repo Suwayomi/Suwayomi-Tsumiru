@@ -19,12 +19,16 @@ import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/network/cleartext_address.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../about/data/hosted_web_update.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_session_status.dart';
+import '../../../auth/data/auth_state.dart';
+import '../../../local_server/data/local_server_controller.dart';
+import '../../../local_server/presentation/local_server_section.dart';
 import '../../../offline/presentation/offline_server_mismatch_banner.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -49,12 +53,15 @@ class ConnectionScreen extends HookConsumerWidget {
     final showLanAddress = useState(lanUrl != null);
     final authType = ref.watch(authTypeKeyProvider) ?? DBKeys.authType.initial;
     final hosted = ref.watch(hostedWebProvider);
+    final localServerOn = isDesktopPlatform && !hosted && ref.watch(localServerEnabledProvider);
     final showAccount = ref.watch(showAccountEntryProvider);
     final hasCredentials = ref.watch(hasStoredCredentialsProvider);
+    final needsReauth = ref.watch(needsReauthProvider);
     final busy = useState(false);
     final actions = ref.read(accountActionsProvider);
     final toast = ref.read(toastProvider);
     final cleartext =
+        !localServerOn &&
         authType != AuthType.none &&
         [
           ref.watch(serverExternalUrlProvider),
@@ -112,12 +119,21 @@ class ConnectionScreen extends HookConsumerWidget {
                 children: [
                   // Keep recovery available after dismissal so offline mode can be re-enabled.
                   const OfflineServerMismatchBanner(showAfterDismissal: true),
+                  if (isDesktopPlatform && !hosted) const LocalServerSection(),
                   if (!hosted) ...[
                     SettingsGroupHeading(
                       label: context.l10n.server,
-                      first: true,
+                      first: !isDesktopPlatform,
                     ),
-                    SettingsGroupCard(
+                    AppUtils.wrapChildIf(
+                      condition: localServerOn,
+                      wrap: (child) => ExcludeFocus(
+                        child: Opacity(
+                          opacity: 0.55,
+                          child: AbsorbPointer(child: child),
+                        ),
+                      ),
+                      child: SettingsGroupCard(
                       children: [
                         const SettingsHighlightTarget(
                           id: 'serverUrl',
@@ -183,12 +199,16 @@ class ConnectionScreen extends HookConsumerWidget {
                           ),
                       ],
                     ),
+                    ),
                   ],
                   if (showAccount)
                     const ConnectionAccountSection()
-                  else
+                  else if (!localServerOn ||
+                      authType != AuthType.none ||
+                      hasCredentials ||
+                      needsReauth)
                     const InlineAuthSection(),
-                  const CustomHeadersSection(),
+                  if (!localServerOn) const CustomHeadersSection(),
                   const TimeoutSettingsSection(),
                 ],
               ),

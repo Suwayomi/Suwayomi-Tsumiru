@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
+import '../../account/data/account_notice.dart';
+import '../../account/data/signed_out.dart';
+import '../../local_server/domain/local_server_state.dart';
 import '../../offline/data/offline_server_identity.dart';
 import 'secure_credentials_provider.dart';
 
@@ -33,24 +36,58 @@ const kCredentialKeys = <String>[
   kBasicCredentialsKey,
 ];
 
+const _kLocalCredentialKeys = <String>[
+  kSimpleLoginCookieSecureKey,
+  kUiAccessTokenSecureKey,
+  kUiRefreshTokenSecureKey,
+  kUiAccountBindingSecureKey,
+  kBasicCredentialsKey,
+];
+
 /// Endpoint keys survive account invalidation and are persisted only when changed.
 const kEndpointKeys = <String>[kCustomHeadersKey];
 
 /// True when failed persistence means disk credentials may differ from memory.
-bool credentialsInvalidated(SharedPreferences prefs) =>
-    prefs.getBool(DBKeys.authCredentialsInvalidated.name) ?? false;
+bool credentialsInvalidated(
+  SharedPreferences prefs, {
+  bool localServer = false,
+}) =>
+    prefs.getBool(
+      (localServer
+              ? DBKeys.localServerAuthCredentialsInvalidated
+              : DBKeys.authCredentialsInvalidated)
+          .name,
+    ) ??
+    false;
 
-Future<void> _markCredentialsInvalidated(SharedPreferences prefs) =>
-    prefs.setBool(DBKeys.authCredentialsInvalidated.name, true);
+Future<void> _markCredentialsInvalidated(
+  SharedPreferences prefs, {
+  required bool localServer,
+}) => prefs.setBool(
+  (localServer
+          ? DBKeys.localServerAuthCredentialsInvalidated
+          : DBKeys.authCredentialsInvalidated)
+      .name,
+  true,
+);
 
-Future<void> _clearCredentialInvalidation(SharedPreferences prefs) =>
-    prefs.setBool(DBKeys.authCredentialsInvalidated.name, false);
+Future<void> _clearCredentialInvalidation(
+  SharedPreferences prefs, {
+  required bool localServer,
+}) => prefs.setBool(
+  (localServer
+          ? DBKeys.localServerAuthCredentialsInvalidated
+          : DBKeys.authCredentialsInvalidated)
+      .name,
+  false,
+);
 
 class _SnapshotSlot {
-  _SnapshotSlot(this.prefs, this.snapshot);
+  _SnapshotSlot(this.prefs, this.remote, this.local);
 
   final SharedPreferences prefs;
-  final CredentialSnapshot snapshot;
+  final CredentialSnapshot remote;
+  final CredentialSnapshot local;
 }
 
 final Expando<_SnapshotSlot> _snapshots = Expando('credential snapshot');
@@ -58,26 +95,55 @@ final Expando<_SnapshotSlot> _snapshots = Expando('credential snapshot');
 /// Shared across session containers by store identity; a new preferences instance starts a new run.
 CredentialSnapshot credentialSnapshot(
   FlutterSecureStorage storage,
-  SharedPreferences prefs,
-) {
+  SharedPreferences prefs, {
+  bool localServer = false,
+}) {
   final slot = _snapshots[storage];
-  if (slot != null && identical(slot.prefs, prefs)) return slot.snapshot;
-  return (_snapshots[storage] = _SnapshotSlot(
+  if (slot != null && identical(slot.prefs, prefs)) {
+    return localServer ? slot.local : slot.remote;
+  }
+  final created = _SnapshotSlot(
     prefs,
-    CredentialSnapshot._(storage),
-  )).snapshot;
+    CredentialSnapshot._(storage, localServer: false),
+    CredentialSnapshot._(storage, localServer: true),
+  );
+  _snapshots[storage] = created;
+  return localServer ? created.local : created.remote;
+}
+
+Future<void> clearLocalServerAuthState(
+  SharedPreferences prefs,
+  FlutterSecureStorage storage,
+) async {
+  await prefs.remove(DBKeys.localServerAuthType.name);
+  await prefs.remove(DBKeys.localServerAuthUsername.name);
+  await prefs.remove(kLocalSignedOutPrefKey);
+  await prefs.remove(kLocalAccountNoticePrefKey);
+  final vault = credentialSnapshot(storage, prefs, localServer: true);
+  await vault.ensureLoaded(prefs);
+  await vault.update({
+    for (final key in _kLocalCredentialKeys) key: null,
+  }, prefs);
 }
 
 /// In-memory credential authority, loaded once per run and persisted as a complete set.
 class CredentialSnapshot {
-  CredentialSnapshot._(this._storage);
+  CredentialSnapshot._(this._storage, {required this.localServer});
 
   final FlutterSecureStorage _storage;
+  final bool localServer;
   final Map<String, String?> _values = {};
   Future<void>? _loading;
   ({String address, String username, String key})? _unreadAccount;
   bool _signInPrepared = false;
   Future<void> _persistTail = Future<void>.value();
+
+  List<String> get _credentialKeys =>
+      localServer ? _kLocalCredentialKeys : kCredentialKeys;
+
+  List<String> get _endpointKeys => localServer ? const [] : kEndpointKeys;
+
+  String _storageKey(String key) => localServer ? 'local.$key' : key;
 
   String? operator [](String key) => _values[key];
 
@@ -86,22 +152,25 @@ class CredentialSnapshot {
       _loading ??= _load(prefs);
 
   Future<void> _load(SharedPreferences prefs) async {
-    final invalidated = credentialsInvalidated(prefs);
+    final invalidated = credentialsInvalidated(prefs, localServer: localServer);
     if (invalidated) {
       final deleted = await Future.wait(
-        kCredentialKeys.map((key) => deleteSecure(_storage, key)),
+        _credentialKeys.map((key) => deleteSecure(_storage, _storageKey(key))),
       );
       if (deleted.every((ok) => ok)) {
-        await _clearCredentialInvalidation(prefs);
+        await _clearCredentialInvalidation(prefs, localServer: localServer);
       }
     }
-    for (final key in [...kCredentialKeys, ...kEndpointKeys]) {
+    for (final key in [..._credentialKeys, ..._endpointKeys]) {
       if (key == kLegacyPasswordSecureKey) continue;
-      if (invalidated && kCredentialKeys.contains(key)) continue;
-      _values[key] = await readSecureOrAbsent(_storage, key);
+      if (invalidated && _credentialKeys.contains(key)) continue;
+      _values[key] = await readSecureOrAbsent(_storage, _storageKey(key));
     }
     if (!invalidated && keychainRefusedThisRun) {
-      final key = switch (prefs.getInt(DBKeys.authType.name)) {
+      final authTypeKey = localServer
+          ? DBKeys.localServerAuthType.name
+          : DBKeys.authType.name;
+      final key = switch (prefs.getInt(authTypeKey)) {
         final type when type == AuthType.basic.index => kBasicCredentialsKey,
         final type when type == AuthType.simpleLogin.index =>
           kSimpleLoginCookieSecureKey,
@@ -109,20 +178,30 @@ class CredentialSnapshot {
         _ => null,
       };
       if (key != null) {
+        final port =
+            prefs.getInt(DBKeys.localServerPort.name) ?? kLocalServerDefaultPort;
         _unreadAccount = (
-          address: serverAddress(
-            baseUrl: prefs.getString(DBKeys.serverUrl.name),
-            port:
-                prefs.getInt(DBKeys.serverPort.name) ??
-                DBKeys.serverPort.initial as int,
-            addPort: prefs.getBool(DBKeys.serverPortToggle.name) ?? true,
-          ),
-          username: prefs.getString(DBKeys.authUsername.name) ?? '',
+          address: localServer
+              ? 'http://127.0.0.1:$port'
+              : serverAddress(
+                  baseUrl: prefs.getString(DBKeys.serverUrl.name),
+                  port:
+                      prefs.getInt(DBKeys.serverPort.name) ??
+                      DBKeys.serverPort.initial as int,
+                  addPort: prefs.getBool(DBKeys.serverPortToggle.name) ?? true,
+                ),
+          username:
+              prefs.getString(
+                localServer
+                    ? DBKeys.localServerAuthUsername.name
+                    : DBKeys.authUsername.name,
+              ) ??
+              '',
           key: key,
         );
       }
     }
-    if (!invalidated && !keychainRefusedThisRun) {
+    if (!localServer && !invalidated && !keychainRefusedThisRun) {
       unawaited(deleteSecure(_storage, kLegacyPasswordSecureKey));
     }
   }
@@ -181,20 +260,20 @@ class CredentialSnapshot {
     SharedPreferences prefs, {
     required bool invalidateOnFailure,
   }) async {
-    if (!changes.keys.any(kCredentialKeys.contains)) {
+    if (!changes.keys.any(_credentialKeys.contains)) {
       var complete = true;
-      for (final key in kEndpointKeys) {
+      for (final key in _endpointKeys) {
         if (!changes.containsKey(key)) continue;
         final value = target[key];
         final saved = value == null
-            ? await deleteSecure(_storage, key)
-            : await writeSecure(_storage, key, value);
+            ? await deleteSecure(_storage, _storageKey(key))
+            : await writeSecure(_storage, _storageKey(key), value);
         if (!saved) complete = false;
       }
       return complete;
     }
     if (_unreadAccount != null) {
-      if (!credentialsInvalidated(prefs) &&
+      if (!credentialsInvalidated(prefs, localServer: localServer) &&
           target[_unreadAccount?.key] != null) {
         markCredentialPersistenceFailed();
         return false;
@@ -202,28 +281,32 @@ class CredentialSnapshot {
       _unreadAccount = null;
     }
     var complete = true;
-    for (final key in kCredentialKeys) {
+    for (final key in _credentialKeys) {
       final value = target[key];
       if (value == null) continue;
-      if (!await writeSecure(_storage, key, value)) complete = false;
+      if (!await writeSecure(_storage, _storageKey(key), value)) {
+        complete = false;
+      }
     }
-    for (final key in kCredentialKeys) {
+    for (final key in _credentialKeys) {
       if (target[key] != null) continue;
-      if (!await deleteSecure(_storage, key)) complete = false;
+      if (!await deleteSecure(_storage, _storageKey(key))) complete = false;
     }
-    for (final key in kEndpointKeys) {
+    for (final key in _endpointKeys) {
       if (!changes.containsKey(key)) continue;
       final value = target[key];
       if (value == null) {
-        await deleteSecure(_storage, key);
+        await deleteSecure(_storage, _storageKey(key));
       } else {
-        await writeSecure(_storage, key, value);
+        await writeSecure(_storage, _storageKey(key), value);
       }
     }
     if (complete) {
-      await _clearCredentialInvalidation(prefs);
+      await _clearCredentialInvalidation(prefs, localServer: localServer);
     } else {
-      if (invalidateOnFailure) await _markCredentialsInvalidated(prefs);
+      if (invalidateOnFailure) {
+        await _markCredentialsInvalidated(prefs, localServer: localServer);
+      }
       markCredentialPersistenceFailed();
     }
     return complete;

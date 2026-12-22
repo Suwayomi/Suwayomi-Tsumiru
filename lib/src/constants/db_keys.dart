@@ -280,7 +280,16 @@ enum DBKeys {
   einkSnapshot(null),
   einkDetectionDone(false),
   einkOffer(false),
-  showUpdatesBadge(true);
+  showUpdatesBadge(true),
+  localServerEnabled(false),
+  localServerDataDir(null),
+  localServerDataDirDisplay(null),
+  localServerPort(null),
+  localServerAllowLan(false),
+  localServerChannel('stable'),
+  localServerAuthType(AuthType.none),
+  localServerAuthUsername(null),
+  localServerAuthCredentialsInvalidated(false);
 
   const DBKeys(this.initial);
 
