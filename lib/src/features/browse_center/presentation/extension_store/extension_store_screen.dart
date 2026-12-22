@@ -50,15 +50,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
       ref.refresh(extensionStoreListProvider.future);
     }, ref.read(toastProvider));
 
-    void addStore() => showDialog(
-      context: context,
-      builder: (_) => AddStoreDialog(
-        existingUrls: {
-          ...?storeData.value?.stores.map((store) => store.indexUrl),
-        },
-      ),
-      animationStyle: context.motionStyle,
-    );
+    void addStore() => showAddStoreDialog(context, {
+      ...?storeData.value?.stores.map((store) => store.indexUrl),
+    });
 
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.extensionStores);

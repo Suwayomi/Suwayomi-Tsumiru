@@ -34,8 +34,7 @@ double _badgeTextScale(BuildContext context) =>
 
 double _stripHeight(BuildContext context) => 20 * _badgeTextScale(context);
 
-/// Width reserved for the "No new chapters" age badge in its strip.
-const double _kAgeBadgeRoom = 52;
+const double _kCornerBadgeRoom = 52;
 
 /// Fill segments have no padding/slant inset so artwork reaches the diagonal.
 typedef _Segment = ({Decoration decoration, Widget child, bool fill});
@@ -256,13 +255,13 @@ class MangaBadgesRow extends ConsumerWidget {
       segments: left,
       side: BadgeSide.left,
       height: height,
-      keepCorner: !ageOnRight,
+      keepCorner: ageSide == BadgeSide.left,
     );
     final rightStrip = _BadgeStrip(
       segments: right,
       side: BadgeSide.right,
       height: height,
-      keepCorner: ageSide != BadgeSide.left,
+      keepCorner: ageOnRight || left.isEmpty,
     );
 
     return Padding(
@@ -283,14 +282,12 @@ class MangaBadgesRow extends ConsumerWidget {
             );
           }
           final width = constraints.maxWidth;
-          final ageRoom = _kAgeBadgeRoom * _badgeTextScale(context);
+          final cornerRoom = _kCornerBadgeRoom * _badgeTextScale(context);
           final leftMax = right.isEmpty
               ? width
               : ageOnRight
-              ? min(width / 2, max(width - 4 - ageRoom, 0.0))
-              : ageSide == BadgeSide.left
-              ? min(width, max(width / 2, ageRoom))
-              : width / 2;
+              ? min(width / 2, max(width - 4 - cornerRoom, 0.0))
+              : min(width - 4, max(width / 2, cornerRoom));
           return Row(
             textDirection: _kPhysical,
             children: [

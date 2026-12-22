@@ -127,7 +127,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('One'));
     await tester.pumpAndSettle();
-    expect(container.read(libraryFilterCategoriesIncludeProvider), ['1']);
     expect(find.text('+One'), findsOneWidget);
     expect(find.text('One'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

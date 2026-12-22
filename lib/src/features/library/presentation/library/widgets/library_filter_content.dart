@@ -401,7 +401,7 @@ typedef CategoryFilterSelection = ({
   Set<String> include,
   Set<String> exclude,
   ValueChanged<bool>? setEnabled,
-  void Function(int categoryId) toggle,
+  void Function(int categoryId, {bool fresh}) toggle,
 });
 
 bool? nextCategoryFilterValue(bool? current) {
@@ -422,20 +422,19 @@ CategoryFilterSelection buildCategorySelection({
 }) {
   final includeSet = (include ?? const <String>[]).toSet();
   final excludeSet = (exclude ?? const <String>[]).toSet();
-  void toggle(int id) {
+  void toggle(int id, {bool fresh = false}) {
+    final baseInclude = fresh ? <String>{} : includeSet;
+    final baseExclude = fresh ? <String>{} : excludeSet;
     final s = id.toString();
     final next = nextCategoryFilterValue(
-      excludeSet.contains(s) ? false : (includeSet.contains(s) ? true : null),
+      baseExclude.contains(s) ? false : (baseInclude.contains(s) ? true : null),
     );
-    final newInclude = Set<String>.from(includeSet)..remove(s);
-    final newExclude = Set<String>.from(excludeSet)..remove(s);
+    final newInclude = Set<String>.from(baseInclude)..remove(s);
+    final newExclude = Set<String>.from(baseExclude)..remove(s);
     if (next == true) newInclude.add(s);
     if (next == false) newExclude.add(s);
     write(newInclude.toList(), newExclude.toList());
-    if (setEnabled != null &&
-        (newInclude.isNotEmpty || newExclude.isNotEmpty)) {
-      setEnabled(true);
-    }
+    setEnabled?.call(newInclude.isNotEmpty || newExclude.isNotEmpty);
   }
 
   return (
@@ -491,15 +490,18 @@ class LibraryCategoryFilter extends HookConsumerWidget {
             .map((c) => c.name)
             .firstOrNull ??
         id;
-    final summary = s.include.isEmpty && s.exclude.isEmpty
-        ? context.l10n.anyCategory
-        : [
-            for (final id in s.include) '+${nameFor(id)}',
-            for (final id in s.exclude) '−${nameFor(id)}',
-          ].join(', ');
     final scheme = context.theme.colorScheme;
     final setEnabled = s.setEnabled;
     final desktop = context.usesDesktopShell;
+    final off = desktop && setEnabled != null && !s.enabled;
+    final include = off ? const <String>{} : s.include;
+    final exclude = off ? const <String>{} : s.exclude;
+    final summary = include.isEmpty && exclude.isEmpty
+        ? context.l10n.anyCategory
+        : [
+            for (final id in include) '+${nameFor(id)}',
+            for (final id in exclude) '−${nameFor(id)}',
+          ].join(', ');
     final showCounts = desktop && source == libraryCategoryFilterSelection;
     final inLibrary = {
       for (final c in categories)
@@ -522,7 +524,7 @@ class LibraryCategoryFilter extends HookConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.theme.textTheme.bodyMedium?.copyWith(
-                color: s.include.isEmpty && s.exclude.isEmpty
+                color: include.isEmpty && exclude.isEmpty
                     ? scheme.onSurfaceVariant
                     : null,
               ),
@@ -557,7 +559,7 @@ class LibraryCategoryFilter extends HookConsumerWidget {
             builder: (context, constraints) {
               final width = constraints.maxWidth;
               final themed = context.theme.menuTheme.style;
-              final outline = BorderSide(color: scheme.outlineVariant);
+              final outline = BorderSide(color: scheme.outline);
               return MenuAnchor(
                 onOpen: () => menuOpen.value = true,
                 onClose: () => menuOpen.value = false,
@@ -575,6 +577,7 @@ class LibraryCategoryFilter extends HookConsumerWidget {
                           side: outline,
                         ),
                       ),
+                  visualDensity: themed?.visualDensity ?? VisualDensity.standard,
                   minimumSize: WidgetStatePropertyAll(Size(width, 0)),
                   maximumSize: WidgetStatePropertyAll(Size(width, 320)),
                 ),
@@ -582,14 +585,14 @@ class LibraryCategoryFilter extends HookConsumerWidget {
                   for (final cat in categories)
                     MenuItemButton(
                       style: MenuItemButton.styleFrom(
-                        minimumSize: Size(width, 0),
+                        minimumSize: Size(width, 40),
                       ),
                       closeOnActivate: false,
                       leadingIcon: _categoryFilterStateIcon(
                         context,
-                        _categoryFilterStateFor(s, cat.id),
+                        off ? null : _categoryFilterStateFor(s, cat.id),
                       ),
-                      onPressed: () => s.toggle(cat.id),
+                      onPressed: () => s.toggle(cat.id, fresh: off),
                       child: Row(
                         children: [
                           Expanded(

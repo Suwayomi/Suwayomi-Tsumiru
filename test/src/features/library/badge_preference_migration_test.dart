@@ -78,7 +78,6 @@ void main() {
       'noNewChapters',
     ]);
 
-    // A later move back to the left survives the next relaunch.
     await prefs.setStringList('badgeRightSide', [
       'onDevice',
       'language',

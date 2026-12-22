@@ -185,13 +185,19 @@ class _BadgeLayoutRow extends StatelessWidget {
       child: Row(
         children: [
           // Use an explicit drag handle so the side button stays tappable.
-          ReorderableDragStartListener(
-            index: index,
-            child: const Padding(
+          if (badge == LibraryBadge.noNewChapters)
+            const Padding(
               padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-              child: Icon(FluentIcons.re_order_24_regular),
+              child: SizedBox.square(dimension: 24),
+            )
+          else
+            ReorderableDragStartListener(
+              index: index,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                child: Icon(FluentIcons.re_order_24_regular),
+              ),
             ),
-          ),
           Expanded(
             child: Text(
               badge.toLocale(context),

@@ -12,7 +12,6 @@ import '../../../constants/enum.dart';
 /// Marks completed migration so later user choices survive relaunch.
 const kBadgePrefsMigratedKey = 'badgePrefsRevampMigrated';
 
-/// Marks the one-time move of the no-new-chapters badge onto saved right-side lists.
 const kBadgeNoNewChaptersRightSideMigratedKey =
     'badgeNoNewChaptersRightSideMigrated';
 

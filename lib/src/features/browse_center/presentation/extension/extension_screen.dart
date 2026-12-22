@@ -14,7 +14,6 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../account/data/account_providers.dart';
@@ -61,15 +60,9 @@ class _EmptyExtensionsState extends ConsumerWidget {
         children: [
           if (showAddStore)
             FilledButton(
-              onPressed: () => showDialog(
-                context: context,
-                builder: (_) => AddStoreDialog(
-                  existingUrls: {
-                    ...?storeData.value?.stores.map((store) => store.indexUrl),
-                  },
-                ),
-                animationStyle: context.motionStyle,
-              ),
+              onPressed: () => showAddStoreDialog(context, {
+                ...?storeData.value?.stores.map((store) => store.indexUrl),
+              }),
               child: Text(context.l10n.addExtensionStore),
             ),
           if (canInstall)
