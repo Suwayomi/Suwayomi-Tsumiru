@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'; // debugPrint
 
 import '../chapter/chapter_model.dart';
 import '../chapter/graphql/__generated__/fragment.graphql.dart';
+import 'updates_filter.dart';
 
 /// Limit concurrency so returning from the reader cannot send a page of 50 requests at once.
 const int kUpdatesRefreshBatchSize = 8;
@@ -28,7 +29,7 @@ Future<List<ChapterDto>> fetchChaptersInBatches({
         fetch(id).then<ChapterDto?>(
           (c) => c,
           onError: (Object e, StackTrace _) {
-            debugPrint('Updates row refresh failed for chapter $id: $e');
+            debugPrint('Chapter fetch failed for chapter $id: $e');
             return null;
           },
         ),
@@ -69,4 +70,81 @@ List<ChapterWithMangaDto> patchRowsForManga({
     );
   }
   return patched;
+}
+
+bool matchesUpdatesFilterRow(ChapterWithMangaDto row, UpdatesFilter filter) {
+  if (filter.downloaded != null &&
+      row.user.isDownloaded != filter.downloaded) {
+    return false;
+  }
+  if (filter.unread != null && row.user.isRead == filter.unread) {
+    return false;
+  }
+  if (filter.bookmarked != null &&
+      row.user.isBookmarked != filter.bookmarked) {
+    return false;
+  }
+  if (filter.started != null) {
+    if (row.user.isRead) return false;
+    final isStarted = row.user.lastPageRead > 0;
+    if (isStarted != filter.started) return false;
+  }
+  return true;
+}
+
+int updatesFilterOffsetDelta(
+  List<List<ChapterWithMangaDto>> before,
+  List<List<ChapterWithMangaDto>> after,
+  UpdatesFilter filter,
+) {
+  if (filter.downloaded == null &&
+      filter.unread == null &&
+      filter.bookmarked == null &&
+      filter.started == null) {
+    return 0;
+  }
+  final beforeMatches = <int, bool>{
+    for (final page in before)
+      for (final row in page) row.id: matchesUpdatesFilterRow(row, filter),
+  };
+  var delta = 0;
+  for (final page in after) {
+    for (final row in page) {
+      final prev = beforeMatches[row.id];
+      if (prev == null) continue;
+      final next = matchesUpdatesFilterRow(row, filter);
+      if (prev != next) delta += next ? 1 : -1;
+    }
+  }
+  return delta;
+}
+
+({List<List<ChapterWithMangaDto>> pages, bool changed})
+patchPagesForReadUpdate({
+  required List<List<ChapterWithMangaDto>> pages,
+  required Map<int, ({bool isRead, int lastPageRead})> chapters,
+}) {
+  if (chapters.isEmpty) return (pages: pages, changed: false);
+  var changed = false;
+  final nextPages = <List<ChapterWithMangaDto>>[
+    for (final page in pages)
+      [
+        for (final row in page)
+          if (chapters[row.id] case final update?
+              when row.user.isRead != update.isRead ||
+                  row.user.lastPageRead != update.lastPageRead)
+            () {
+              changed = true;
+              return row.copyWith(
+                user: row.user.copyWith(
+                  isRead: update.isRead,
+                  lastPageRead: update.lastPageRead,
+                ),
+              );
+            }()
+          else
+            row,
+      ],
+  ];
+  return (pages: changed ? nextPages : pages, changed: changed);
 }

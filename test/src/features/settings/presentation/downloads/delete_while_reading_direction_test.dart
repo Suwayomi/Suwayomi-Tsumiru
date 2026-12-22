@@ -102,13 +102,13 @@ void main() {
         ),
       );
 
-      final pending = whileReadingDeleteTarget(captured.read, 1, 33, 2);
+      final pending = whileReadingDeleteTargets(captured.read, 1, 33, 2);
       slow.gate.complete(chapters);
       await tester.pump();
 
       expect(
         await pending,
-        2,
+        [2],
         reason:
             'two slots back from chapter 3 is chapter 2, found even though '
             'the list arrived late and dedup prefers the other group',
