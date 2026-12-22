@@ -189,7 +189,7 @@ class ServerImage extends HookConsumerWidget {
   final int? memCacheHeight;
 
   /// With both [memCacheWidth] and [memCacheHeight], decode just large enough
-  /// to cover that box (see [CoverDecodeImage]) instead of capping one side.
+  /// to cover that box (see [CoverDecodeImage]) instead of fitting inside it.
   /// For images drawn with [BoxFit.cover] whose shape may differ from the box.
   final bool decodeToCover;
 
@@ -201,10 +201,24 @@ class ServerImage extends HookConsumerWidget {
       ) ??
       fallback;
 
-  ImageProvider _capDecode(ImageProvider base, int? width, int? height) {
-    final capped = (width == null && height == null)
-      ? base
-      : ResizeImage(base, width: width, height: height);
+  ImageProvider _capDecode(
+    ImageProvider base,
+    int? width,
+    int? height, {
+    bool cover = false,
+  }) {
+    final ImageProvider capped = (width == null && height == null)
+        ? base
+        : width != null && height != null
+        ? (cover
+              ? CoverDecodeImage(base, width: width, height: height)
+              : ResizeImage(
+                  base,
+                  width: width,
+                  height: height,
+                  policy: ResizeImagePolicy.fit,
+                ))
+        : ResizeImage(base, width: width, height: height);
     return TextureLimitedImageProvider(capped);
   }
 
@@ -212,6 +226,8 @@ class ServerImage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = useState(UniqueKey());
     final loadedCoverKey = useRef<Object?>(null);
+    final cachedProvider = useRef<({Object key, ImageProvider provider})?>(null);
+    final lastCacheKey = useRef<String?>(null);
     final failed = useRef(false);
     final reload = useRef<Future<void> Function()?>(null);
     final reloads =
@@ -229,20 +245,41 @@ class ServerImage extends HookConsumerWidget {
       reloads?.add(retry);
       return () => reloads?.remove(retry);
     }, [reloads, showReloadButton]);
+    final autoCap =
+        imageBuilder == null &&
+        memCacheWidth == null &&
+        memCacheHeight == null &&
+        size != null;
+    final dpr = autoCap ? MediaQuery.devicePixelRatioOf(context) : 1.0;
+    final rawCacheWidth = autoCap && size!.width.isFinite && size!.width > 0
+        ? (size!.width * dpr).ceil().clamp(1, 1 << 16)
+        : memCacheWidth;
+    final rawCacheHeight = autoCap && size!.height.isFinite && size!.height > 0
+        ? (size!.height * dpr).ceil().clamp(1, 1 << 16)
+        : memCacheHeight;
+    final effectiveDecodeToCover =
+        decodeToCover || (autoCap && (fit == null || fit == BoxFit.cover));
     // Debounce window-driven decode sizes to avoid eviction/re-decoding on every resize frame.
     final int? cacheWidth = useSettled(
-      memCacheWidth,
+      rawCacheWidth,
       const Duration(milliseconds: 250),
     );
     final int? cacheHeight = useSettled(
-      memCacheHeight,
+      rawCacheHeight,
       const Duration(milliseconds: 250),
     );
 
     // CroppedImageProvider applies its own decode cap; wrapping it in ResizeImage has no effect.
     Widget renderCrop(ImageProvider provider) {
       if (imageBuilder != null) {
-        return AppUtils.wrapOn(wrapper, imageBuilder!(context, provider));
+        return AppUtils.wrapOn(
+          wrapper,
+          SizedBox(
+            width: size?.width,
+            height: size?.height,
+            child: imageBuilder!(context, provider),
+          ),
+        );
       }
       return AppUtils.wrapOn(
         wrapper,
@@ -293,9 +330,17 @@ class ServerImage extends HookConsumerWidget {
         offlineImageProvider(localPath),
         cacheWidth,
         cacheHeight,
+        cover: effectiveDecodeToCover,
       );
       if (imageBuilder != null) {
-        return AppUtils.wrapOn(wrapper, imageBuilder!(context, provider));
+        return AppUtils.wrapOn(
+          wrapper,
+          SizedBox(
+            width: size?.width,
+            height: size?.height,
+            child: imageBuilder!(context, provider),
+          ),
+        );
       }
       return AppUtils.wrapOn(
         wrapper,
@@ -381,6 +426,10 @@ class ServerImage extends HookConsumerWidget {
       coverVersion: coverVersion,
     );
     final cacheKey = external ? baseApi : serverCacheKey;
+    if (lastCacheKey.value != cacheKey) {
+      lastCacheKey.value = cacheKey;
+      failed.value = false;
+    }
 
     Map<String, String>? httpHeaders;
     final requestAuthType = external ? null : authType;
@@ -463,7 +512,7 @@ class ServerImage extends HookConsumerWidget {
             fit: fit,
             memCacheWidth: cacheWidth,
             memCacheHeight: cacheHeight,
-            decodeToCover: decodeToCover,
+            decodeToCover: effectiveDecodeToCover,
           ),
         );
       }
@@ -477,7 +526,7 @@ class ServerImage extends HookConsumerWidget {
             fit: fit,
             memCacheWidth: cacheWidth,
             memCacheHeight: cacheHeight,
-            decodeToCover: decodeToCover,
+            decodeToCover: effectiveDecodeToCover,
             coverVersion: fallbackCoverVersion ?? coverVersion,
           ),
         );
@@ -522,11 +571,15 @@ class ServerImage extends HookConsumerWidget {
       if (imageBuilder != null) {
         return AppUtils.wrapOn(
           wrapper,
-          imageBuilder!(
-            context,
-            NetworkImage(
-              fetchUrl,
-              webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+          SizedBox(
+            width: size?.width,
+            height: size?.height,
+            child: imageBuilder!(
+              context,
+              NetworkImage(
+                fetchUrl,
+                webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+              ),
             ),
           ),
         );
@@ -548,14 +601,6 @@ class ServerImage extends HookConsumerWidget {
       );
     }
 
-    if (imageBuilder != null && ref.watch(textureLimitProvider).isLoading) {
-      return finalProgressIndicatorBuilder(
-        context,
-        fetchUrl,
-        DownloadProgress(fetchUrl, null, 0),
-      );
-    }
-
     if (wantCrop) {
       return renderCrop(
         CroppedImageProvider(
@@ -569,82 +614,125 @@ class ServerImage extends HookConsumerWidget {
       );
     }
 
-    if (imageBuilder != null && ref.watch(textureLimitProvider).value != null) {
+    if (imageBuilder != null) {
+      final headersKey = httpHeaders == null
+          ? null
+          : (httpHeaders.entries
+                    .map((e) => '${e.key}\x00${e.value}')
+                    .toList()
+                  ..sort())
+                .join('\x01');
+      final providerKey = (
+        key.value,
+        fetchUrl,
+        cacheKey,
+        cacheManager,
+        headersKey,
+        cacheWidth,
+        cacheHeight,
+      );
+      final cached = cachedProvider.value;
+      final provider = (cached != null && cached.key == providerKey)
+          ? cached.provider
+          : _capDecode(
+              CachedNetworkImageProvider(
+                fetchUrl,
+                cacheKey: cacheKey,
+                cacheManager: cacheManager,
+                headers: httpHeaders,
+                imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
+              ),
+              cacheWidth,
+              cacheHeight,
+            );
+      cachedProvider.value = (key: providerKey, provider: provider);
+      var hasFrame = false;
+      return KeyedSubtree(
+        key: ValueKey(cacheManager),
+        child: SizedBox(
+          width: size?.width,
+          height: size?.height,
+          child: Image(
+            key: ValueKey((key.value, cacheKey)),
+            image: provider,
+            loadingBuilder: (ctx, child, loadingProgress) =>
+                hasFrame || loadingProgress == null
+                ? child
+                : finalProgressIndicatorBuilder(
+                    ctx,
+                    fetchUrl,
+                    DownloadProgress(
+                      fetchUrl,
+                      loadingProgress.expectedTotalBytes,
+                      loadingProgress.cumulativeBytesLoaded,
+                    ),
+                  ),
+            frameBuilder: (ctx, child, frame, wasSync) {
+              hasFrame = frame != null;
+              if (!hasFrame) {
+                return AppUtils.wrapOn(
+                  wrapper,
+                  _loadingWidget(ctx, fetchUrl, defaultIndicator),
+                );
+              }
+              failed.value = false;
+              return AppUtils.wrapOn(wrapper, imageBuilder!(ctx, provider));
+            },
+            errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
+          ),
+        ),
+      );
+    }
+
+    final fadeDuration = context.reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 150);
+
+    // cached_network_image can only cap one side or stretch to both, so
+    // two-sided caps go through Image with aspect-preserving providers instead.
+    if (cacheWidth != null && cacheHeight != null) {
+      final imageKey = (key.value, cacheKey);
       final provider = _capDecode(
         CachedNetworkImageProvider(
           fetchUrl,
           cacheKey: cacheKey,
           cacheManager: cacheManager,
           headers: httpHeaders,
+          // Like the CachedNetworkImage path below: HtmlImage on web would
+          // skip the headers, the cache manager and the cover decode.
+          imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
         ),
         cacheWidth,
         cacheHeight,
-      );
-      return AppUtils.wrapOn(
-        wrapper,
-        Image(
-          key: key.value,
-          image: provider,
-          frameBuilder: (ctx, child, frame, wasSync) => frame == null
-              ? _loadingWidget(ctx, fetchUrl, defaultIndicator)
-              : imageBuilder!(ctx, provider),
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
-        ),
-      );
-    }
-
-    // cached_network_image passes imageBuilder a raw provider, so inject its decode cap here.
-    final imageBuilderCapped = imageBuilder == null
-        ? null
-        : (BuildContext ctx, ImageProvider provider) =>
-              imageBuilder!(ctx, _capDecode(provider, cacheWidth, cacheHeight));
-
-    final fadeDuration = context.reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 150);
-
-    // cached_network_image can only cap one side or stretch to both, so cover
-    // decoding goes through an Image with the cover-sized provider instead.
-    if (decodeToCover &&
-        imageBuilder == null &&
-        cacheWidth != null &&
-        cacheHeight != null) {
-      final imageKey = (key.value, cacheKey);
-      final provider = TextureLimitedImageProvider(
-        CoverDecodeImage(
-          CachedNetworkImageProvider(
-            fetchUrl,
-            cacheKey: cacheKey,
-            cacheManager: cacheManager,
-            headers: httpHeaders,
-            // Like the CachedNetworkImage path below: HtmlImage on web would
-            // skip the headers, the cache manager and the cover decode.
-            imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
-          ),
-          width: cacheWidth,
-          height: cacheHeight,
-        ),
+        cover: effectiveDecodeToCover,
       );
       return KeyedSubtree(
         key: ValueKey(cacheManager),
-        child: Image(
-          key: ValueKey(imageKey),
-          image: provider,
-          gaplessPlayback: true,
+        child: SizedBox(
           width: size?.width,
           height: size?.height,
-          fit: fit ?? BoxFit.cover,
-          frameBuilder: coverFadeFrameBuilder(
-            fadeDuration,
-            (ctx) => finalProgressIndicatorBuilder(
-              ctx,
-              fetchUrl,
-              DownloadProgress(fetchUrl, null, 0),
+          child: Image(
+            key: ValueKey(imageKey),
+            image: provider,
+            gaplessPlayback: true,
+            width: size?.width,
+            height: size?.height,
+            fit: fit ?? BoxFit.cover,
+            frameBuilder: coverFadeFrameBuilder(
+              fadeDuration,
+              (ctx) => finalProgressIndicatorBuilder(
+                ctx,
+                fetchUrl,
+                DownloadProgress(fetchUrl, null, 0),
+              ),
+              hasShownFrame: () => loadedCoverKey.value == imageKey,
+              onFrameShown: () {
+                failed.value = false;
+                loadedCoverKey.value = imageKey;
+              },
             ),
-            hasShownFrame: () => loadedCoverKey.value == imageKey,
-            onFrameShown: () => loadedCoverKey.value = imageKey,
+            errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
           ),
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
         ),
       );
     }
@@ -663,13 +751,12 @@ class ServerImage extends HookConsumerWidget {
         // Zero bypasses the package's extra second of placeholder after decoding.
         fadeOutDuration: fadeDuration,
         fadeInDuration: fadeDuration,
-        memCacheWidth: imageBuilder == null ? cacheWidth : null,
-        memCacheHeight: imageBuilder == null ? cacheHeight : null,
+        memCacheWidth: cacheWidth,
+        memCacheHeight: cacheHeight,
         imageRenderMethodForWeb: external && kIsWeb
             ? ImageRenderMethodForWeb.HtmlImage
             : ImageRenderMethodForWeb.HttpGet,
         progressIndicatorBuilder: finalProgressIndicatorBuilder,
-        imageBuilder: imageBuilderCapped,
         errorWidget: errorWidget,
       ),
     );

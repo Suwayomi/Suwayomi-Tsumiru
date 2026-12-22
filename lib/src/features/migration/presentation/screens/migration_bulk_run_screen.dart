@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
+import '../../../../utils/cover_decode_image.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/theme/brand.dart';
@@ -1288,11 +1289,21 @@ class _MangaCard extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: kMangaCoverAspectRatio,
-                child: SizedBox.expand(
-                  child: ServerImage(
-                    imageUrl: thumbnailUrl ?? '',
-                    fit: BoxFit.cover,
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final dpr = MediaQuery.devicePixelRatioOf(context);
+                    return ServerImage(
+                      imageUrl: thumbnailUrl ?? '',
+                      fit: BoxFit.cover,
+                      memCacheWidth: constraints.hasBoundedWidth
+                          ? coverDecodeBucket(constraints.maxWidth, dpr)
+                          : null,
+                      memCacheHeight: constraints.hasBoundedHeight
+                          ? coverDecodeBucket(constraints.maxHeight, dpr)
+                          : null,
+                      decodeToCover: true,
+                    );
+                  },
                 ),
               ),
               Positioned(

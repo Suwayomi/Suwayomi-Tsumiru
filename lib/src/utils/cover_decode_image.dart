@@ -11,6 +11,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+int coverDecodeBucket(double logicalExtent, double dpr) {
+  final px = (logicalExtent * dpr).ceil().clamp(1, 1 << 16);
+  return (((px + 63) ~/ 64) * 64).clamp(64, 1 << 16);
+}
+
 /// Decode size that just covers a [boxWidth] × [boxHeight] box while keeping
 /// the image's aspect ratio, like a browser drawing `object-fit: cover`.
 ///
@@ -99,6 +104,16 @@ class CoverDecodeImage extends ImageProvider<CoverDecodeImageKey> {
     });
     return completer;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CoverDecodeImage &&
+      other.imageProvider == imageProvider &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(imageProvider, width, height);
 }
 
 @immutable

@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
+import '../../../../../utils/cover_decode_image.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/hooks/debounced_hook.dart';
 import '../../../../../utils/misc/toast/toast.dart';
@@ -202,8 +203,12 @@ class _TrackSearchResultTile extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: Image.network(
-                result.coverUrl,
+              child: Image(
+                image: CoverDecodeImage(
+                  NetworkImage(result.coverUrl),
+                  width: (56 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                  height: (80 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                ),
                 width: 56,
                 height: 80,
                 fit: BoxFit.cover,

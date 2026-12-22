@@ -461,7 +461,10 @@ class _EditCoverPicker extends HookConsumerWidget {
                                 height: 72,
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(4),
-                                  child: ServerImage(imageUrl: link),
+                                  child: ServerImage(
+                                    imageUrl: link,
+                                    size: const Size(48, 72),
+                                  ),
                                 ),
                               ),
                             ),

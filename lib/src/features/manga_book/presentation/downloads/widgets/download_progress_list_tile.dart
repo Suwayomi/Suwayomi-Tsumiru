@@ -149,6 +149,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
         borderRadius: BorderRadius.circular(4),
         child: ServerImage(
           imageUrl: downloadUpdate.manga.thumbnailUrl ?? '',
+          size: const Size(40, 56),
           fit: BoxFit.cover,
         ),
       ),

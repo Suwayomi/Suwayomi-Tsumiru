@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/navigation.dart';
+import '../../../../utils/cover_decode_image.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
@@ -85,15 +86,36 @@ class RecommendsBrowseScreen extends ConsumerWidget {
                           child: ClipRRect(
                             borderRadius: KBorderRadius.r8.radius,
                             child: r.coverUrl != null
-                                ? Image.network(
-                                    r.coverUrl!,
-                                    width: double.infinity,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => ColoredBox(
-                                      color: context
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                    ),
+                                ? LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final dpr =
+                                          MediaQuery.devicePixelRatioOf(context);
+                                      final ImageProvider provider =
+                                          constraints.hasBoundedWidth &&
+                                              constraints.hasBoundedHeight
+                                          ? CoverDecodeImage(
+                                              NetworkImage(r.coverUrl!),
+                                              width: coverDecodeBucket(
+                                                constraints.maxWidth,
+                                                dpr,
+                                              ),
+                                              height: coverDecodeBucket(
+                                                constraints.maxHeight,
+                                                dpr,
+                                              ),
+                                            )
+                                          : NetworkImage(r.coverUrl!);
+                                      return Image(
+                                        image: provider,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) => ColoredBox(
+                                          color: context
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                        ),
+                                      );
+                                    },
                                   )
                                 : ColoredBox(
                                     color: context
