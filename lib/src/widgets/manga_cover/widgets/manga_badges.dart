@@ -34,8 +34,6 @@ double _badgeTextScale(BuildContext context) =>
 
 double _stripHeight(BuildContext context) => 20 * _badgeTextScale(context);
 
-const double _kCornerBadgeRoom = 52;
-
 /// Fill segments have no padding/slant inset so artwork reaches the diagonal.
 typedef _Segment = ({Decoration decoration, Widget child, bool fill});
 
@@ -48,7 +46,6 @@ int? noNewChaptersAgeMonths({
   required String? uploadDateMillis,
   required bool isLocal,
   required int thresholdMonths,
-  DateTime? now,
 }) {
   if (isLocal) return null;
   if (status == Enum$MangaStatus.COMPLETED ||
@@ -59,7 +56,7 @@ int? noNewChaptersAgeMonths({
   final millis = int.tryParse(uploadDateMillis ?? '');
   if (millis == null || millis <= 0) return null;
   final uploaded = DateTime.fromMillisecondsSinceEpoch(millis);
-  final current = now ?? DateTime.now();
+  final current = DateTime.now();
   if (uploaded.isAfter(current)) return null;
   var months =
       (current.year - uploaded.year) * 12 + (current.month - uploaded.month);
@@ -259,7 +256,6 @@ class MangaBadgesRow extends ConsumerWidget {
       segments: right,
       side: BadgeSide.right,
       height: height,
-      keepCorner: left.isEmpty,
     );
 
     // List rows provide unbounded width; fall back to a min-width badge row.
@@ -280,34 +276,18 @@ class MangaBadgesRow extends ConsumerWidget {
             ),
           );
         }
-        final width = constraints.maxWidth;
         // Narrow covers keep a tighter inset so both corner badges fit.
         final inset =
             padding ??
-            (width < 100 ? const EdgeInsets.all(4) : KEdgeInsets.a8.size);
-        final cornerRoom = _kCornerBadgeRoom * _badgeTextScale(context);
-        final leftMax = right.isEmpty
-            ? width
-            : min(width - 4, max(width / 2, cornerRoom));
+            (constraints.maxWidth < 100
+                ? const EdgeInsets.all(4)
+                : KEdgeInsets.a8.size);
         return Padding(
           padding: inset,
-          child: Row(
-            textDirection: _kPhysical,
-            children: [
-              if (left.isNotEmpty)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: leftMax),
-                  child: leftStrip,
-                ),
-              if (left.isNotEmpty && right.isNotEmpty) const SizedBox(width: 4),
-              if (right.isNotEmpty)
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: rightStrip,
-                  ),
-                ),
-            ],
+          child: _BadgeSlots(
+            left: left.isEmpty ? null : leftStrip,
+            right: right.isEmpty ? null : rightStrip,
+            stripHeight: height,
           ),
         );
       },
@@ -347,13 +327,11 @@ class _BadgeStrip extends StatelessWidget {
     required this.segments,
     required this.side,
     required this.height,
-    this.keepCorner = true,
   });
 
   final List<_Segment> segments;
   final BadgeSide side;
   final double height;
-  final bool keepCorner;
 
   /// Mirror diagonals toward the right-hand corner.
   bool get _mirrored => side == BadgeSide.right;
@@ -368,7 +346,6 @@ class _BadgeStrip extends StatelessWidget {
         overlap: _kBadgeSlant,
         height: height,
         side: side,
-        keepCorner: keepCorner,
         children: [
           for (var i = 0; i < segments.length; i++)
             i == 0
@@ -453,23 +430,16 @@ class _OverlappingRow extends MultiChildRenderObjectWidget {
     required this.overlap,
     required this.height,
     required this.side,
-    required this.keepCorner,
     required super.children,
   });
 
   final double overlap;
   final double height;
   final BadgeSide side;
-  final bool keepCorner;
 
   @override
   _RenderOverlappingRow createRenderObject(BuildContext context) =>
-      _RenderOverlappingRow(
-        overlap: overlap,
-        stripHeight: height,
-        side: side,
-        keepCorner: keepCorner,
-      );
+      _RenderOverlappingRow(overlap: overlap, stripHeight: height, side: side);
 
   @override
   void updateRenderObject(
@@ -479,14 +449,13 @@ class _OverlappingRow extends MultiChildRenderObjectWidget {
     renderObject
       ..overlap = overlap
       ..stripHeight = height
-      ..side = side
-      ..keepCorner = keepCorner;
+      ..side = side;
   }
 }
 
 class _OverlapParentData extends ContainerBoxParentData<RenderBox> {}
 
-/// Right strips drop their first badge and left strips their last when too wide.
+/// Right strips drop their first badge and left strips their last when too wide; the corner badge stays.
 class _RenderOverlappingRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _OverlapParentData>,
@@ -495,11 +464,9 @@ class _RenderOverlappingRow extends RenderBox
     required double overlap,
     required double stripHeight,
     required BadgeSide side,
-    required bool keepCorner,
   }) : _overlap = overlap,
        _stripHeight = stripHeight,
-       _side = side,
-       _keepCorner = keepCorner;
+       _side = side;
 
   double _overlap;
   double get overlap => _overlap;
@@ -525,14 +492,6 @@ class _RenderOverlappingRow extends RenderBox
     markNeedsLayout();
   }
 
-  bool _keepCorner;
-  bool get keepCorner => _keepCorner;
-  set keepCorner(bool value) {
-    if (_keepCorner == value) return;
-    _keepCorner = value;
-    markNeedsLayout();
-  }
-
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _OverlapParentData) {
@@ -540,46 +499,92 @@ class _RenderOverlappingRow extends RenderBox
     }
   }
 
+  double _spanOf(List<double> widths, int first, int end) {
+    if (end <= first) return 0;
+    var sum = 0.0;
+    for (var i = first; i < end; i++) {
+      sum += widths[i];
+    }
+    return sum - (end - first - 1) * overlap;
+  }
+
+  ({int first, int end, double width}) _fit(List<double> widths, double maxWidth) {
+    final fromStart = side == BadgeSide.right;
+    var first = 0;
+    var end = widths.length;
+    bool trimmed() => first > 0 || end < widths.length;
+    while (end - first > 1 &&
+        _spanOf(widths, first, end) - (trimmed() ? overlap : 0) > maxWidth) {
+      if (fromStart) {
+        first++;
+      } else {
+        end--;
+      }
+    }
+    var width = _spanOf(widths, first, end);
+    if (trimmed()) width -= overlap;
+    return (first: first, end: end, width: width);
+  }
+
+  List<double> _intrinsicWidths() {
+    final widths = <double>[];
+    var child = firstChild;
+    while (child != null) {
+      widths.add(child.getMaxIntrinsicWidth(stripHeight));
+      child = childAfter(child);
+    }
+    return widths;
+  }
+
   @override
   void performLayout() {
     final childConstraints = BoxConstraints.tightFor(height: stripHeight);
-    var x = 0.0;
+    final widths = <double>[];
     var child = firstChild;
     while (child != null) {
       child.layout(childConstraints, parentUsesSize: true);
-      (child.parentData! as _OverlapParentData).offset = Offset(x, 0);
-      x += child.size.width - overlap;
+      widths.add(child.size.width);
       child = childAfter(child);
     }
-    var width = childCount == 0 ? 0.0 : x + overlap;
-    final fromStart = side == BadgeSide.right;
-    var lo = firstChild;
-    var hi = lastChild;
-    var count = childCount;
-    while (count > 1 &&
-        width - (count < childCount ? overlap : 0) > constraints.maxWidth) {
-      if (fromStart) {
-        width -= lo!.size.width - overlap;
-        lo = childAfter(lo);
-      } else {
-        width -= hi!.size.width - overlap;
-        hi = childBefore(hi);
-      }
-      count--;
+    final fit = _fit(widths, constraints.maxWidth);
+    size = constraints.constrain(Size(fit.width, stripHeight));
+    var x = side == BadgeSide.right
+        ? size.width - _spanOf(widths, 0, widths.length)
+        : 0.0;
+    child = firstChild;
+    var index = 0;
+    while (child != null) {
+      (child.parentData! as _OverlapParentData).offset = Offset(x, 0);
+      x += widths[index++] - overlap;
+      child = childAfter(child);
     }
-    if (count < childCount) width -= overlap;
-    if (!keepCorner && width > constraints.maxWidth) width = 0;
-    size = constraints.constrain(Size(width, stripHeight));
+  }
 
-    if (fromStart && childCount > 0) {
-      final shift = size.width - (x + overlap);
-      child = firstChild;
-      while (child != null) {
-        final data = child.parentData! as _OverlapParentData;
-        data.offset = data.offset.translate(shift, 0);
-        child = childAfter(child);
-      }
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final childConstraints = BoxConstraints.tightFor(height: stripHeight);
+    final widths = <double>[];
+    var child = firstChild;
+    while (child != null) {
+      widths.add(child.getDryLayout(childConstraints).width);
+      child = childAfter(child);
     }
+    final fit = _fit(widths, constraints.maxWidth);
+    return constraints.constrain(Size(fit.width, stripHeight));
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    if (childCount == 0) return 0;
+    final corner = side == BadgeSide.right ? lastChild! : firstChild!;
+    return corner.getMaxIntrinsicWidth(stripHeight) -
+        (childCount > 1 ? overlap : 0);
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final widths = _intrinsicWidths();
+    return _spanOf(widths, 0, widths.length);
   }
 
   @override
@@ -595,6 +600,210 @@ class _RenderOverlappingRow extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) =>
       defaultPaint(context, offset);
+}
+
+enum _BadgeSlot { left, right }
+
+const double _kSlotGap = 4;
+
+BoxConstraints _stripConstraints(double maxWidth, double height) =>
+    BoxConstraints(maxWidth: maxWidth, minHeight: height, maxHeight: height);
+
+/// Lays out the left corner strip first; the right strip takes what remains or is hidden.
+class _BadgeSlots
+    extends SlottedMultiChildRenderObjectWidget<_BadgeSlot, RenderBox> {
+  const _BadgeSlots({
+    this.left,
+    this.right,
+    required this.stripHeight,
+  });
+
+  final Widget? left;
+  final Widget? right;
+  final double stripHeight;
+
+  @override
+  Iterable<_BadgeSlot> get slots => _BadgeSlot.values;
+
+  @override
+  Widget? childForSlot(_BadgeSlot slot) =>
+      slot == _BadgeSlot.left ? left : right;
+
+  @override
+  _RenderBadgeSlots createRenderObject(BuildContext context) =>
+      _RenderBadgeSlots(stripHeight: stripHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderBadgeSlots renderObject,
+  ) {
+    renderObject.stripHeight = stripHeight;
+  }
+}
+
+class _RenderBadgeSlots extends RenderBox
+    with SlottedContainerRenderObjectMixin<_BadgeSlot, RenderBox> {
+  _RenderBadgeSlots({required double stripHeight})
+    : _stripHeight = stripHeight;
+
+  double _stripHeight;
+  double get stripHeight => _stripHeight;
+  set stripHeight(double value) {
+    if (_stripHeight == value) return;
+    _stripHeight = value;
+    markNeedsLayout();
+  }
+
+  bool _rightShown = false;
+
+  RenderBox? get _left => childForSlot(_BadgeSlot.left);
+  RenderBox? get _right => childForSlot(_BadgeSlot.right);
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! BoxParentData) {
+      child.parentData = BoxParentData();
+    }
+  }
+
+  ({double width, double leftWidth, double rightWidth, bool rightShown})
+  _arrange(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints childConstraints) measure,
+  ) {
+    final h = stripHeight;
+    final left = _left;
+    final right = _right;
+    final leftFull = left?.getMaxIntrinsicWidth(h) ?? 0.0;
+    final rightFull = right?.getMaxIntrinsicWidth(h) ?? 0.0;
+    final width = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : leftFull +
+              rightFull +
+              (left != null && right != null ? _kSlotGap : 0.0);
+    if (left == null || right == null) {
+      final only = left ?? right;
+      final onlyWidth = only == null
+          ? 0.0
+          : measure(only, _stripConstraints(width, h)).width;
+      return (
+        width: width,
+        leftWidth: left == null ? 0.0 : onlyWidth,
+        rightWidth: right == null ? 0.0 : onlyWidth,
+        rightShown: right != null,
+      );
+    }
+    final leftMin = left.getMinIntrinsicWidth(h);
+    final rightMin = right.getMinIntrinsicWidth(h);
+    if (leftMin + _kSlotGap + rightMin > width) {
+      return (
+        width: width,
+        leftWidth: measure(left, _stripConstraints(width, h)).width,
+        rightWidth: 0.0,
+        rightShown: false,
+      );
+    }
+    final leftMax = max(
+      width / 2,
+      width - _kSlotGap - rightFull,
+    ).clamp(leftMin, width - _kSlotGap - rightMin);
+    final leftWidth = measure(left, _stripConstraints(leftMax, h)).width;
+    final rightWidth = measure(
+      right,
+      _stripConstraints(width - _kSlotGap - leftWidth, h),
+    ).width;
+    return (
+      width: width,
+      leftWidth: leftWidth,
+      rightWidth: rightWidth,
+      rightShown: true,
+    );
+  }
+
+  @override
+  void performLayout() {
+    final arranged = _arrange(constraints, (child, childConstraints) {
+      child.layout(childConstraints, parentUsesSize: true);
+      return child.size;
+    });
+    final left = _left;
+    final right = _right;
+    _rightShown = arranged.rightShown;
+    if (right != null && !_rightShown) {
+      right.layout(_stripConstraints(0, stripHeight), parentUsesSize: true);
+    }
+    size = constraints.constrain(Size(arranged.width, stripHeight));
+    if (left != null) {
+      (left.parentData! as BoxParentData).offset = Offset.zero;
+    }
+    if (right != null) {
+      (right.parentData! as BoxParentData).offset = Offset(
+        size.width - arranged.rightWidth,
+        0,
+      );
+    }
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final arranged = _arrange(constraints, (child, childConstraints) {
+      return child.getDryLayout(childConstraints);
+    });
+    return constraints.constrain(Size(arranged.width, stripHeight));
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _left?.getMinIntrinsicWidth(stripHeight) ??
+      _right?.getMinIntrinsicWidth(stripHeight) ??
+      0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final left = _left;
+    final right = _right;
+    return (left?.getMaxIntrinsicWidth(stripHeight) ?? 0) +
+        (right?.getMaxIntrinsicWidth(stripHeight) ?? 0) +
+        (left != null && right != null ? _kSlotGap : 0);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => stripHeight;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => stripHeight;
+
+  Iterable<RenderBox> get _shownChildren => [
+    ?_left,
+    if (_rightShown) ?_right,
+  ];
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in _shownChildren) {
+      final offset = (child.parentData! as BoxParentData).offset;
+      if (result.addWithPaintOffset(
+        offset: offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            child.hitTest(result, position: transformed),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in _shownChildren) {
+      context.paintChild(
+        child,
+        offset + (child.parentData! as BoxParentData).offset,
+      );
+    }
+  }
 }
 
 /// Bound placeholder/error glyphs to the strip size so loading cannot change badge width.

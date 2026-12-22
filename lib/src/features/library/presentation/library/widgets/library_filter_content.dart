@@ -447,10 +447,16 @@ CategoryFilterSelection buildCategorySelection({
 }
 
 CategoryFilterSelection libraryCategoryFilterSelection(WidgetRef ref) {
+  final include = ref.watch(libraryFilterCategoriesIncludeProvider);
+  final exclude = ref.watch(libraryFilterCategoriesExcludeProvider);
   return buildCategorySelection(
-    include: ref.watch(libraryFilterCategoriesIncludeProvider),
-    exclude: ref.watch(libraryFilterCategoriesExcludeProvider),
-    enabled: ref.watch(libraryFilterCategoriesProvider) ?? false,
+    include: include,
+    exclude: exclude,
+    enabled: libraryCategoryFilterApplies(
+      ref.watch(libraryFilterCategoriesProvider),
+      include,
+      exclude,
+    ),
     write: (include, exclude) {
       ref
           .read(libraryFilterCategoriesIncludeProvider.notifier)
@@ -625,7 +631,7 @@ class LibraryCategoryFilter extends HookConsumerWidget {
         else
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: setEnabled == null
+            onTap: setEnabled == null || (s.include.isEmpty && s.exclude.isEmpty)
                 ? () => _openDialog(context, source)
                 : () => setEnabled(!s.enabled),
             child: box,

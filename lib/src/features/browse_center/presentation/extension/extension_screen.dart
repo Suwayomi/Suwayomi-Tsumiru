@@ -70,11 +70,14 @@ class _EmptyExtensionsState extends ConsumerWidget {
               onPressed: () => extensionFilePicker(ref, context),
               child: Text(context.l10n.installFromFile),
             ),
-          if (!showAddStore)
-            TextButton(
-              onPressed: onRefresh,
-              child: Text(context.l10n.refresh),
-            ),
+          TextButton(
+            onPressed: () {
+              // ignore: unused_result
+              ref.refresh(extensionStoreListProvider.future);
+              onRefresh();
+            },
+            child: Text(context.l10n.refresh),
+          ),
         ],
       ),
     );
