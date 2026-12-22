@@ -25,6 +25,7 @@ import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../utils/network/first_endpoint_selection.dart';
+import '../../../../../../../utils/network/server_instance_lock.dart';
 import '../../../../../../../utils/network/server_instance_pin.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
@@ -159,6 +160,20 @@ class ServerExternalUrl extends _$ServerExternalUrl
     }
   }
 
+  /// Accepts another server at the current address, such as one whose data
+  /// was reset: signs out, so it is never sent the previous server's
+  /// credentials, and lets the next verification record it.
+  Future<void> acceptServerAtAddress() async {
+    final lease = ref.keepAlive();
+    try {
+      await ref
+          .read(backgroundDownloadControllerProvider)
+          .changeIdentity(() => clearCredentialsForServerChange(ref));
+    } finally {
+      lease.close();
+    }
+  }
+
   Future<void> replaceForHostedServer(String target) async {
     final lease = ref.keepAlive();
     try {
@@ -244,7 +259,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
     try {
       _connectivitySubscription ??= listenToConnectivity(
         Connectivity().onConnectivityChanged,
-        () => unawaited(refresh(trigger: 'connectivity')),
+        () {
+          ServerInstanceLock.instance.networkChanged();
+          unawaited(refresh(trigger: 'connectivity'));
+        },
       );
     } catch (_) {}
     // Rebuilds also dispose; clear the field so the next build subscribes again.
@@ -308,6 +326,7 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
           ref.read(sharedPreferencesProvider),
           external,
         ),
+        onProbe: ServerInstanceLock.instance.record,
       );
       watch.stop();
       if (!current()) return inputsChanged();
@@ -421,6 +440,8 @@ Future<void> clearCredentialsForServerChange(Ref ref) async {
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
   ref.read(serverLanUrlProvider.notifier).update(null);
+  await forgetServerInstance(ref.read(sharedPreferencesProvider));
+  ServerInstanceLock.instance.reset();
 }
 
 Future<void> repairHostedServerAddress(

@@ -12,13 +12,16 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../constants/db_keys.dart';
+import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/network/endpoint_selection.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../utils/network/server_instance_pin.dart';
 import '../../account/data/account_repository.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../auth/data/custom_headers_store.dart';
 import '../../local_server/data/local_server_controller.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -184,16 +187,27 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       await controls.setLaunchHold(false);
     });
     if (!committed) throw StateError('Authentication session changed');
-    // The next LAN probe must find this server's instance id. With UI login
+    // From now on an address must answer this server's instance id. With UI login
     // the account and catalogue checks above prove the server at any address;
-    // otherwise only the external address vouches for it.
-    if (authType == AuthType.uiLogin || address == identityAddress) {
+    // otherwise only the external address vouches for it. The app's own local
+    // server is not recorded: it would replace the remote server's record.
+    if (!localServer &&
+        (authType == AuthType.uiLogin || address == identityAddress)) {
       unawaited(
         pinVerifiedServerInstance(
           repository: repository,
           preferences: preferences,
           externalUrl:
               ref.read(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial,
+          readOpenly: () async => (await probeServer(
+            Endpoints.baseApi(
+              baseUrl: ref.read(serverUrlProvider),
+              port: ref.read(serverPortProvider),
+              addPort: ref.read(serverPortToggleProvider).ifNull(),
+              appendApiToUrl: false,
+            ),
+            customHeaders: await ref.read(customHttpHeadersProvider.future),
+          )).instanceId,
           isCurrent: valid,
         ),
       );
@@ -209,17 +223,22 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
   }
 });
 
-/// Pins the instance id of a server just verified; a server without the
-/// field, or a failure, pins nothing.
+/// Pins the instance id of a server just verified. [readOpenly] must read the
+/// same id without credentials, as every later check does: Basic auth hides
+/// it, and pinning it would refuse the user's own server. A server without
+/// the field, or a failure, pins nothing.
 Future<void> pinVerifiedServerInstance({
   required OfflineServerIdentityRepository repository,
   required SharedPreferences preferences,
   required String externalUrl,
+  required Future<String?> Function() readOpenly,
   required bool Function() isCurrent,
 }) async {
   try {
     final id = await repository.instanceId();
-    if (id != null && isCurrent()) {
+    if (id == null || !isCurrent()) return;
+    if (pinnedServerInstanceId(preferences, externalUrl) == id) return;
+    if (await readOpenly() == id && isCurrent()) {
       await pinServerInstanceId(preferences, externalUrl, id);
     }
   } catch (_) {}

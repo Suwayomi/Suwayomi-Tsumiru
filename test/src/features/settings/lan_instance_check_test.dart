@@ -194,12 +194,17 @@ void main() {
     );
 
     test('is set once the server is verified, when it has an id', () async {
-      Future<String?> pinAfter(String? id, {bool current = true}) async {
+      Future<String?> pinAfter(
+        String? id, {
+        bool current = true,
+        bool hiddenByBasicAuth = false,
+      }) async {
         await preferences.clear();
         await pinVerifiedServerInstance(
           repository: _Identity(id),
           preferences: preferences,
           externalUrl: 'https://server.example',
+          readOpenly: () async => hiddenByBasicAuth ? null : id,
           isCurrent: () => current,
         );
         return pinnedServerInstanceId(preferences, 'https://server.example');
@@ -208,6 +213,7 @@ void main() {
       expect(await pinAfter('server-a'), 'server-a');
       expect(await pinAfter(null), isNull);
       expect(await pinAfter('server-a', current: false), isNull);
+      expect(await pinAfter('server-a', hiddenByBasicAuth: true), isNull);
     });
   });
 }

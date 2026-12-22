@@ -21,6 +21,7 @@ import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/gateway_status.dart';
+import '../../../../utils/network/server_instance_overrides.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
 import '../account_storage_paths.dart';
@@ -45,6 +46,8 @@ import 'work_order_admission.dart';
 // Top-level entry point and pragma keep the AOT callback available to the background plugin.
 @pragma('vm:entry-point')
 void backgroundDownloadCallback() {
+  // Before the handler, which creates its HTTP client at once.
+  installServerInstanceLock();
   FlutterForegroundTask.setTaskHandler(DownloadTaskHandler());
 }
 

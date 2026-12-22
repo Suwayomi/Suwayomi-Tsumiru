@@ -20,6 +20,7 @@ import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/gateway_status.dart';
+import '../../../../utils/network/server_instance_overrides.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
 import '../../../offline/data/background/background_chapter_fetch.dart';
 import '../../../offline/data/background/background_download_lock.dart';
@@ -599,6 +600,7 @@ Future<bool> _publish(
 // Headless actions require a top-level vm:entry-point callback.
 @pragma('vm:entry-point')
 void notificationActionCallback(NotificationResponse response) {
+  installServerInstanceLock();
   handleNotificationAction(response.actionId, response.payload);
 }
 
