@@ -205,10 +205,6 @@ BulkMatcher buildSmartMatcher({
 }) {
   return (entry, token) async {
     for (final sourceId in targetSourceIds) {
-      // The saved preference may still hold the entry's own source; never search it.
-      if (entry.fromSourceId != null && sourceId == entry.fromSourceId) {
-        continue;
-      }
       token.throwIfCancelled();
       final searchWith = deepSearch ? engine.deepSearch : engine.regularSearch;
       final result = await searchWith(

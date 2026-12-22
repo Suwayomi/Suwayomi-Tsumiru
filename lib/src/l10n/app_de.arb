@@ -1457,9 +1457,9 @@
             }
         }
     },
-    "migrationBlockedSelfTarget": "Das Ziel ist die Serie selbst oder dessen eigene Quelle",
+    "migrationBlockedSelfTarget": "Das Ziel ist die Serie selbst",
     "@migrationBlockedSelfTarget": {
-        "description": "Reason shown when the picked migration target is the series itself or lives on its origin source"
+        "description": "Reason shown when the picked migration target is the series itself"
     },
     "migrationFailureUnsyncedReads": "Nicht-synchronisierter Offline Lesefortschritt. Verbinde und Synchronisiere, dann versuche es erneut.",
     "@migrationFailureUnsyncedReads": {
