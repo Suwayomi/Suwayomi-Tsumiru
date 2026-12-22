@@ -3974,6 +3974,10 @@
   "@extensionStoresEmpty": {
     "description": "Empty state text on the Extension stores screen"
   },
+  "installFromFile": "Install from file",
+  "@installFromFile": {
+    "description": "Button that installs an extension from an APK file on the Extensions tab"
+  },
   "nStores": "{count, plural, =1{1 store} other{{count} stores}}",
   "@nStores": {
     "description": "Text to show n extension stores as subtitle",

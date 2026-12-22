@@ -50,11 +50,24 @@ class ExtensionStoreScreen extends ConsumerWidget {
       ref.refresh(extensionStoreListProvider.future);
     }, ref.read(toastProvider));
 
+    void addStore() => showDialog(
+      context: context,
+      builder: (_) => AddStoreDialog(
+        existingUrls: {
+          ...?storeData.value?.stores.map((store) => store.indexUrl),
+        },
+      ),
+      animationStyle: context.motionStyle,
+    );
+
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.extensionStores);
     final actions = <Widget>[
       IconButton(icon: const Icon(FluentIcons.arrow_clockwise_24_regular), onPressed: refresh),
     ];
+    final noStores =
+        storeData.hasValue &&
+        (storeData.value?.stores ?? const <ExtensionStore>[]).isEmpty;
     final scaffold = Scaffold(
       appBar: topBar
           ? null
@@ -63,22 +76,10 @@ class ExtensionStoreScreen extends ConsumerWidget {
               title: title,
               actions: actions,
             ),
-      floatingActionButton: !canManage
+      floatingActionButton: !canManage || noStores
           ? null
           : FloatingActionButton(
-              onPressed: !canManage
-                  ? null
-                  : () => showDialog(
-                      context: context,
-                      builder: (_) => AddStoreDialog(
-                        existingUrls: {
-                          ...?storeData.value?.stores.map(
-                            (store) => store.indexUrl,
-                          ),
-                        },
-                      ),
-                      animationStyle: context.motionStyle,
-                    ),
+              onPressed: addStore,
               child: const Icon(FluentIcons.add_24_regular),
             ),
       body: WebSelectionArea(
@@ -97,14 +98,26 @@ class ExtensionStoreScreen extends ConsumerWidget {
                     if (stores.isEmpty) {
                       return Emoticons(
                         title: context.l10n.extensionStoresEmpty,
-                        button: TextButton.icon(
-                          onPressed: () => launchUrlInWeb(
-                            context,
-                            kStoreHelpUrl,
-                            ref.read(toastProvider),
-                          ),
-                          icon: const Icon(FluentIcons.question_circle_24_regular),
-                          label: Text(context.l10n.help),
+                        button: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (canManage)
+                              FilledButton(
+                                onPressed: addStore,
+                                child: Text(context.l10n.addExtensionStore),
+                              ),
+                            OutlinedButton.icon(
+                              onPressed: () => launchUrlInWeb(
+                                context,
+                                kStoreHelpUrl,
+                                ref.read(toastProvider),
+                              ),
+                              icon: const Icon(FluentIcons.question_circle_24_regular),
+                              label: Text(context.l10n.help),
+                            ),
+                          ],
                         ),
                       );
                     }

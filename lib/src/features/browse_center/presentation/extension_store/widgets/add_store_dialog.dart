@@ -14,6 +14,7 @@ import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../data/extension_store_repository/extension_store_repository.dart';
+import '../../extension/controller/extension_actions.dart';
 
 /// Duplicate URLs use exact string equality, as required by the server.
 class AddStoreDialog extends HookConsumerWidget {
@@ -44,6 +45,8 @@ class AddStoreDialog extends HookConsumerWidget {
         if (context.mounted) {
           // ignore: unused_result
           ref.refresh(extensionStoreListProvider.future);
+          // A failed list fetch shows on the Extensions tab when mounted, not as a store error.
+          ref.read(extensionActionsProvider).refreshList().catchError((_) {});
           Navigator.pop(context);
         }
       } catch (e) {

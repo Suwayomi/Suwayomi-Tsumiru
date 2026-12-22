@@ -16,24 +16,24 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../account/data/account_providers.dart';
 import '../controller/extension_actions.dart';
 
+void extensionFilePicker(WidgetRef ref, BuildContext context) async {
+  final toast = ref.read(toastProvider);
+  final file = await FilePicker.pickFile(
+    type: FileType.custom,
+    allowedExtensions: ['apk'],
+  );
+  if (!context.mounted || file == null) return;
+  toast?.show(context.l10n.installingExtension);
+  AppUtils.guard(() async {
+    await ref.read(extensionActionsProvider).installFile(context, file: file);
+    if (context.mounted) {
+      toast?.show(context.l10n.extensionInstalled, instantShow: true);
+    }
+  }, toast);
+}
+
 class InstallExtensionFile extends ConsumerWidget {
   const InstallExtensionFile({super.key});
-
-  void extensionFilePicker(WidgetRef ref, BuildContext context) async {
-    final toast = ref.read(toastProvider);
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['apk'],
-    );
-    if (!context.mounted || file == null) return;
-    toast?.show(context.l10n.installingExtension);
-    AppUtils.guard(() async {
-      await ref.read(extensionActionsProvider).installFile(context, file: file);
-      if (context.mounted) {
-        toast?.show(context.l10n.extensionInstalled, instantShow: true);
-      }
-    }, toast);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
