@@ -1570,6 +1570,14 @@
   "languageBadge": "Language",
   "sourceBadge": "Source icon",
   "noNewChapters": "No new chapters",
+  "noNewChaptersAfter": "After {count, plural, =1{1 month} other{{count} months}}",
+  "@noNewChaptersAfter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "noNewChaptersMonths": "{count}mo",
   "@noNewChaptersMonths": {
     "description": "Library cover badge showing how many whole months passed since the latest chapter upload",

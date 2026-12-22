@@ -8,6 +8,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/custom_checkbox_list_tile.dart';
@@ -24,6 +25,10 @@ class LibraryMangaBadges extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unreadMode =
         ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
+    final noNewChapters = ref.watch(noNewChaptersBadgeProvider) ?? false;
+    final thresholdMonths =
+        ref.watch(noNewChaptersThresholdMonthsProvider) ??
+        DBKeys.noNewChaptersThresholdMonths.initial as int;
 
     return ListView(
       shrinkWrap: true,
@@ -79,6 +84,30 @@ class LibraryMangaBadges extends ConsumerWidget {
           provider: languageBadgeProvider,
           onChanged: ref.read(languageBadgeProvider.notifier).update,
         ),
+        CustomCheckboxListTile(
+          title: context.l10n.noNewChapters,
+          provider: noNewChaptersBadgeProvider,
+          onChanged: ref.read(noNewChaptersBadgeProvider.notifier).update,
+        ),
+        if (noNewChapters)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final months in const [1, 3, 6])
+                  FilterChip(
+                    selected: thresholdMonths == months,
+                    showCheckmark: false,
+                    label: Text(context.l10n.noNewChaptersAfter(months)),
+                    onSelected: (_) => ref
+                        .read(noNewChaptersThresholdMonthsProvider.notifier)
+                        .update(months),
+                  ),
+              ],
+            ),
+          ),
         OrganizerHeading(context.l10n.badgeLayout),
         OrganizerHint(context.l10n.badgeLayoutHint),
         const BadgeLayoutList(),

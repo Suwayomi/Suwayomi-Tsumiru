@@ -105,7 +105,7 @@ enum DBKeys {
   chapterSort(ChapterSort.source),
   chapterSortDirection(false), // asc=true, dsc=false
   chapterDisplay(ChapterDisplay.sourceTitle),
-  libraryDisplayMode(DisplayMode.grid),
+  libraryDisplayMode(DisplayMode.comfortableGrid),
   sourceDisplayMode(DisplayMode.grid),
   globalSearchSourceFilter(GlobalSearchSourceFilter.pinned),
   gridMangaCoverMinWidth(null),
