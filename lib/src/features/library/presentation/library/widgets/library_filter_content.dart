@@ -500,6 +500,13 @@ class LibraryCategoryFilter extends HookConsumerWidget {
     final scheme = context.theme.colorScheme;
     final setEnabled = s.setEnabled;
     final desktop = context.usesDesktopShell;
+    final showCounts = desktop && source == libraryCategoryFilterSelection;
+    final inLibrary = {
+      for (final c in categories)
+        c.id: showCounts
+            ? ref.watch(categoryMangaListProvider(c.id)).value?.length
+            : null,
+    };
     final box = Container(
       padding: const EdgeInsets.only(left: 12, top: 4, bottom: 4, right: 4),
       decoration: BoxDecoration(
@@ -547,45 +554,70 @@ class LibraryCategoryFilter extends HookConsumerWidget {
         FilterSectionHeading(context.l10n.categories),
         if (desktop)
           LayoutBuilder(
-            builder: (context, constraints) => MenuAnchor(
-              onOpen: () => menuOpen.value = true,
-              onClose: () => menuOpen.value = false,
-              style: MenuStyle(
-                minimumSize: WidgetStatePropertyAll(
-                  Size(constraints.maxWidth, 0),
-                ),
-                maximumSize: WidgetStatePropertyAll(
-                  Size(constraints.maxWidth, 320),
-                ),
-              ),
-              menuChildren: [
-                for (final cat in categories)
-                  MenuItemButton(
-                    closeOnActivate: false,
-                    leadingIcon: _categoryFilterStateIcon(
-                      context,
-                      _categoryFilterStateFor(s, cat.id),
-                    ),
-                    onPressed: () => s.toggle(cat.id),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(cat.name)),
-                        Text(
-                          '${cat.mangas.totalCount}',
-                          style: context.theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final themed = context.theme.menuTheme.style;
+              final outline = BorderSide(color: scheme.outlineVariant);
+              return MenuAnchor(
+                onOpen: () => menuOpen.value = true,
+                onClose: () => menuOpen.value = false,
+                alignmentOffset: const Offset(0, 4),
+                style: MenuStyle(
+                  backgroundColor:
+                      themed?.backgroundColor ??
+                      WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+                  side: themed?.side ?? WidgetStatePropertyAll(outline),
+                  shape:
+                      themed?.shape ??
+                      WidgetStatePropertyAll(
+                        RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: outline,
                         ),
-                      ],
+                      ),
+                  minimumSize: WidgetStatePropertyAll(Size(width, 0)),
+                  maximumSize: WidgetStatePropertyAll(Size(width, 320)),
+                ),
+                menuChildren: [
+                  for (final cat in categories)
+                    MenuItemButton(
+                      style: MenuItemButton.styleFrom(
+                        minimumSize: Size(width, 0),
+                      ),
+                      closeOnActivate: false,
+                      leadingIcon: _categoryFilterStateIcon(
+                        context,
+                        _categoryFilterStateFor(s, cat.id),
+                      ),
+                      onPressed: () => s.toggle(cat.id),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              cat.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (inLibrary[cat.id] != null) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              '${inLibrary[cat.id]}',
+                              style: context.theme.textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-              ],
-              builder: (context, menu, _) => InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => menu.isOpen ? menu.close() : menu.open(),
-                child: box,
-              ),
-            ),
+                ],
+                builder: (context, menu, _) => InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                  child: box,
+                ),
+              );
+            },
           )
         else
           InkWell(
