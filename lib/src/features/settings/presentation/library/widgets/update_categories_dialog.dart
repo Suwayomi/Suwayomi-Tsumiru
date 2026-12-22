@@ -105,7 +105,7 @@ class _Body extends HookConsumerWidget {
     return AlertDialog(
       title: Text(context.l10n.updateCategories),
       content: SizedBox(
-        width: double.maxFinite,
+        width: context.usesDesktopShell ? 560 : double.maxFinite,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

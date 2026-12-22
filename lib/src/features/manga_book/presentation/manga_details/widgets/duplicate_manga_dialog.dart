@@ -90,7 +90,7 @@ class DuplicateMangaDialog extends StatelessWidget {
     return AlertDialog(
       title: Text(context.l10n.possibleDuplicatesTitle),
       content: SizedBox(
-        width: double.maxFinite,
+        width: context.usesDesktopShell ? 560 : double.maxFinite,
         // Allow the fixed-height cards to scroll when the dialog viewport is small.
         child: SingleChildScrollView(
           child: Column(

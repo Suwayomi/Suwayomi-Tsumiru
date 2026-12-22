@@ -39,7 +39,7 @@ class ScanlatorPreferenceDialog extends HookConsumerWidget {
     return AlertDialog(
       title: Text(context.l10n.preferredScanlationGroups),
       content: SizedBox(
-        width: double.maxFinite,
+        width: context.usesDesktopShell ? 560 : double.maxFinite,
         child: ListView(
           shrinkWrap: true,
           children: [

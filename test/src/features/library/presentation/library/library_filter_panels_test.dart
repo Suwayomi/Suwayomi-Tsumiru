@@ -6,6 +6,7 @@
 
 // ignore_for_file: prefer_const_constructors
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,11 @@ void main() {
   testWidgets('hidden categories stay editable and deleted selections are removed', (
     tester,
   ) async {
+    tester.view
+      ..physicalSize = const Size(400, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({
       'filterCategories': true,
       'filterCategoriesInclude': <String>['99'],
@@ -87,6 +93,46 @@ void main() {
     expect(container.read(libraryFilterCategoriesIncludeProvider), isEmpty);
     expect(prefs.getStringList('filterCategoriesInclude'), isEmpty);
     expect(find.text('Hidden'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop category dropdown toggles the filter and closes on Escape', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1200, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      categoryControllerProvider.overrideWith(
+        () => _FilterCategories(() => [_category(1, 'One')]),
+      ),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: LibraryCategoryFilter()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    await tester.tap(find.text('Any category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(container.read(libraryFilterCategoriesIncludeProvider), ['1']);
+    expect(find.text('+One'), findsOneWidget);
+    expect(find.text('One'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('One'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
