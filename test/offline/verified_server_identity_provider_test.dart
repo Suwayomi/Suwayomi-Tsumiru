@@ -26,7 +26,9 @@ class _Fixture {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
-          accountQueries++;
+          if (request.operation.operationName == 'CurrentAccount') {
+            accountQueries++;
+          }
           yield Response(
             response: const {},
             data: {
