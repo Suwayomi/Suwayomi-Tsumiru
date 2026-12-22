@@ -98,17 +98,9 @@ Future<void> markChaptersRead({
         ),
       );
     }
-    for (final entry in expandedByManga.entries) {
-      for (final id in entry.value) {
-        unawaited(
-          maybeDeleteOnManualServer(
-            containerRead,
-            mangaId: entry.key,
-            chapterId: id,
-          ),
-        );
-      }
-    }
+    unawaited(
+      maybeDeleteOnManualServer(containerRead, chapterIds: idsForWrite),
+    );
   }
   if (ok && showUndoToast && context.mounted) {
     toast?.showWithAction(

@@ -37,6 +37,7 @@ import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
+import '../../manga_book/domain/updates/updates_row_patch.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
@@ -596,9 +597,8 @@ Future<bool> recordReadState(
 
 // Device deletion follows local settings; server deletion cascades to device copies.
 
-/// Resolves slots behind the read chapter (1 = just read); null if unavailable or out of range.
 @visibleForTesting
-Future<int?> whileReadingDeleteTarget(
+Future<List<int>> whileReadingDeleteTargets(
   ReadFn read,
   int mangaId,
   int readChapterId,
@@ -614,7 +614,7 @@ Future<int?> whileReadingDeleteTarget(
     var chapters = read(listProvider).value;
     // Wait for the list: skipping an in-flight load would permanently miss this finish-time delete.
     chapters ??= await read(listProvider.future);
-    if (chapters == null) return null;
+    if (chapters == null) return const [];
 
     // Preserve the chapter being read even when its scanlator is hidden.
     final visible = preferred.isEmpty || showAll
@@ -624,22 +624,31 @@ Future<int?> whileReadingDeleteTarget(
             preferred,
             keepChapterId: readChapterId,
           );
+    final readChapter = visible.firstWhereOrNull((c) => c.id == readChapterId);
+    final deduped = applyReaderSessionScanlator(
+      visible,
+      scanlatorGroup: readChapter == null ? '' : scanlatorGroupOf(readChapter),
+      preferred: preferred,
+      keepChapterId: readChapterId,
+    );
 
     // List.sort is unstable; id makes duplicate source-order targets deterministic.
-    final inReadingOrder = [...visible]
+    final inReadingOrder = [...deduped]
       ..sort((a, b) {
         final byOrder = a.sourceOrder.compareTo(b.sourceOrder);
         return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
       });
-    return chapterIdToDeleteWhileReading(
+    final target = chapterIdToDeleteWhileReading(
       inReadingOrder,
       true,
       readChapterId,
       slots,
     );
+    if (target == null) return const [];
+    return expandIdsForDuplicates(chapters, [target]);
   } catch (e) {
     logger.w('Offline: resolving the delete-while-reading target failed: $e');
-    return null;
+    return const [];
   }
 }
 
@@ -689,7 +698,12 @@ class SessionReadChapters extends Notifier<Set<int>> {
   }
 }
 
-typedef PendingReadDelete = ({int mangaId, int chapterId, bool server});
+typedef PendingReadDelete = ({
+  int mangaId,
+  int chapterId,
+  bool server,
+  int sessionEpoch,
+});
 
 /// Defers while-reading deletions until reader exit.
 final pendingReadDeletesProvider =
@@ -753,18 +767,26 @@ Future<void> _resolveReadDeletes(
   required int chapterId,
 }) async {
   try {
+    final sessionEpoch = read(
+      authCredentialsStoreProvider.notifier,
+    ).sessionEpoch;
     if (read(offlineActiveProvider)) {
       final s = read(localDeleteSettingsProvider);
       if (s.deleteWhileReading > 0) {
-        final target = await whileReadingDeleteTarget(
+        final targets = await whileReadingDeleteTargets(
           read,
           mangaId,
           chapterId,
           s.deleteWhileReading,
         );
         if (!current()) return;
-        if (target != null) {
-          pending.enqueue((mangaId: mangaId, chapterId: target, server: false));
+        for (final target in targets) {
+          pending.enqueue((
+            mangaId: mangaId,
+            chapterId: target,
+            server: false,
+            sessionEpoch: sessionEpoch,
+          ));
         }
       }
 
@@ -808,15 +830,20 @@ Future<void> _resolveReadDeletes(
     final serverSettings = await _serverDeleteSettings(read);
     if (!current()) return;
     if (serverSettings != null && serverSettings.deleteWhileReading > 0) {
-      final target = await whileReadingDeleteTarget(
+      final targets = await whileReadingDeleteTargets(
         read,
         mangaId,
         chapterId,
         serverSettings.deleteWhileReading,
       );
       if (!current()) return;
-      if (target != null) {
-        pending.enqueue((mangaId: mangaId, chapterId: target, server: true));
+      for (final target in targets) {
+        pending.enqueue((
+          mangaId: mangaId,
+          chapterId: target,
+          server: true,
+          sessionEpoch: sessionEpoch,
+        ));
       }
     }
   } catch (e) {
@@ -831,28 +858,38 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
       final notifier = container.read(pendingReadDeletesProvider.notifier);
       await notifier.resolutionsSettled;
       if (!current()) return;
-      final pending = notifier.drain();
+      final sessionEpoch = container
+          .read(authCredentialsStoreProvider.notifier)
+          .sessionEpoch;
+      final pending = notifier
+          .drain()
+          .where((p) => p.sessionEpoch == sessionEpoch)
+          .toList();
+      final allowLocal = container
+          .read(localDeleteSettingsProvider)
+          .deleteWithBookmark;
       for (final p in pending) {
         if (!current()) return;
-        if (p.server) {
-          final s = await _serverDeleteSettings(container.read);
-          if (!current()) return;
-          await _deleteServerCopyIfDeletable(
-            container.read,
-            p.mangaId,
-            p.chapterId,
-            s?.deleteWithBookmark ?? false,
-          );
-        } else {
-          final allow = container
-              .read(localDeleteSettingsProvider)
-              .deleteWithBookmark;
+        if (!p.server) {
           await _deleteDeviceCopyIfDeletable(
             container.read,
             p.chapterId,
-            allow,
+            allowLocal,
           );
         }
+      }
+      final serverIds = <int>[
+        for (final p in pending)
+          if (p.server) p.chapterId,
+      ];
+      if (serverIds.isNotEmpty) {
+        final s = await _serverDeleteSettings(container.read);
+        if (!current()) return;
+        await _deleteServerCopiesIfDeletable(
+          container.read,
+          serverIds,
+          s?.deleteWithBookmark ?? false,
+        );
       }
     });
 
@@ -877,6 +914,7 @@ Future<void> _deleteDeviceCopyIfDeletable(
     final c = await read(offlineRepositoryProvider).chapterById(chapterId);
     if (!current()) return;
     if (c == null || c.deviceState != OfflineDeviceState.downloaded) return;
+    if (!c.isRead) return;
     if (c.isBookmarked && !allowBookmarked) return;
     await _deleteChapterFromDeviceRead(read, chapterId);
   } catch (e) {
@@ -885,53 +923,54 @@ Future<void> _deleteDeviceCopyIfDeletable(
 });
 
 
-/// Deletes the server copy and cascades to the device; pass container.read after async widget work.
+/// Deletes the server copies and cascades to the device; pass container.read after async widget work.
 Future<void> maybeDeleteOnManualServer(
   ReadFn read, {
-  required int? mangaId,
-  required int chapterId,
+  required List<int> chapterIds,
 }) => _trackForegroundWrite(read, (current) async {
-  if (mangaId == null) return;
+  if (chapterIds.isEmpty) return;
   final s = await _serverDeleteSettings(read);
   if (!current()) return;
   if (s == null || !s.deleteManuallyMarkedRead) return;
-  await _deleteServerCopyIfDeletable(
-    read,
-    mangaId,
-    chapterId,
-    s.deleteWithBookmark,
-  );
+  await _deleteServerCopiesIfDeletable(read, chapterIds, s.deleteWithBookmark);
 });
 
-// Use the unfiltered list and pending local bookmarks when deciding whether to delete.
-Future<void> _deleteServerCopyIfDeletable(
+Future<void> _deleteServerCopiesIfDeletable(
   ReadFn read,
-  int mangaId,
-  int chapterId,
+  List<int> chapterIds,
   bool allowBookmarked,
 ) => _trackForegroundWrite(read, (current) async {
+  final uniqueIds = chapterIds.toSet().toList();
+  if (uniqueIds.isEmpty) return;
   try {
-    final listProvider = mangaChapterListProvider(mangaId: mangaId);
-    // At reader exit the chapter list may be refetching; await it before deciding.
-    final chapters =
-        read(listProvider).value ?? await read(listProvider.future);
+    final repo = read(mangaBookRepositoryProvider);
+    final fetched = await fetchChaptersInBatches(
+      ids: uniqueIds,
+      fetch: (id) => repo.getChapter(chapterId: id),
+    );
     if (!current()) return;
-    final idx = chapters?.indexWhere((e) => e.id == chapterId) ?? -1;
-    if (chapters == null || idx < 0) return;
-    final c = chapters[idx];
-    if (!c.user.isDownloaded) return;
-    var isBookmarked = c.user.isBookmarked;
-    if (read(offlineActiveProvider)) {
-      final row = await read(offlineRepositoryProvider).chapterById(chapterId);
+    final offlineActive = read(offlineActiveProvider);
+    final offlineRepo = offlineActive ? read(offlineRepositoryProvider) : null;
+    final deletable = <int>[];
+    for (final c in fetched) {
       if (!current()) return;
-      if (row?.isBookmarked ?? false) isBookmarked = true;
+      if (!c.user.isRead || !c.user.isDownloaded) continue;
+      var isBookmarked = c.user.isBookmarked;
+      if (offlineRepo != null) {
+        final row = await offlineRepo.chapterById(c.id);
+        if (!current()) return;
+        if (row != null && row.readStateDirty && !row.isRead) continue;
+        if (row?.isBookmarked ?? false) isBookmarked = true;
+      }
+      if (isBookmarked && !allowBookmarked) continue;
+      deletable.add(c.id);
     }
-    if (isBookmarked && !allowBookmarked) return;
-    await read(mangaBookRepositoryProvider).deleteChapters([chapterId]);
+    if (deletable.isEmpty || !current()) return;
+    await repo.deleteChapters(deletable);
     if (!current()) return;
-    await cascadeServerDeleteToDevice(read, [chapterId]);
+    await cascadeServerDeleteToDevice(read, deletable);
   } catch (e) {
-    logger.e('Offline: server delete-on-read failed for $chapterId: $e');
+    logger.e('Offline: server delete-on-read failed for $uniqueIds: $e');
   }
 });
 

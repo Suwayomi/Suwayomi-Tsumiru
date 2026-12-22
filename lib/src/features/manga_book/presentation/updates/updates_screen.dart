@@ -39,6 +39,7 @@ import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_se
 import '../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../data/manga_book/manga_book_repository.dart';
 import '../../data/updates/updates_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -107,6 +108,7 @@ class _UpdatesPagedList extends StatefulWidget {
     required this.screenContext,
     required this.resetList,
     required this.refetchChapter,
+    required this.applyPatchedPages,
     required this.lastUpdatedAboveList,
     this.einkMode = false,
     this.einkResetKey,
@@ -126,6 +128,7 @@ class _UpdatesPagedList extends StatefulWidget {
   final BuildContext screenContext;
   final VoidCallback resetList;
   final Future<ChapterDto?> Function(int chapterId) refetchChapter;
+  final void Function(List<List<ChapterWithMangaDto>> pages) applyPatchedPages;
 
   final bool lastUpdatedAboveList;
   final bool einkMode;
@@ -198,19 +201,30 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   }
 
   Future<void> _updatePair(ChapterWithMangaDto item) async {
+    final startGeneration = widget.getGeneration();
     final chapter = await widget.refetchChapter(item.id);
-    if (!widget.screenContext.mounted) return;
-    widget.controller.mapItems(
-      (row) => row.id != item.id
-          ? row
-          : row.copyWith(
-              user: row.user.copyWith(
-                isRead: (chapter?.user.isRead ?? false) || row.user.isRead,
-                isDownloaded: chapter?.user.isDownloaded,
-                lastPageRead: chapter?.user.lastPageRead,
-              ),
-            ),
-    );
+    if (chapter == null ||
+        !widget.screenContext.mounted ||
+        widget.getGeneration() != startGeneration) {
+      return;
+    }
+    final pages = widget.controller.pages ?? <List<ChapterWithMangaDto>>[];
+    final nextPages = [
+      for (final page in pages)
+        [
+          for (final row in page)
+            row.id != item.id
+                ? row
+                : row.copyWith(
+                    user: row.user.copyWith(
+                      isRead: chapter.user.isRead || row.user.isRead,
+                      isDownloaded: chapter.user.isDownloaded,
+                      lastPageRead: chapter.user.lastPageRead,
+                    ),
+                  ),
+        ],
+    ];
+    widget.applyPatchedPages(nextPages);
   }
 
   Future<void> _refreshManga(int mangaId) => _refreshMangas({mangaId});
@@ -245,7 +259,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
           ),
       ];
     }
-    controller.value = controller.value.copyWith(pages: pages);
+    widget.applyPatchedPages(pages);
   }
 
   void _toggleSelect(ChapterDto val) {
@@ -841,6 +855,7 @@ class UpdatesScreen extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ObjectRef<int> nextOffset,
+    ObjectRef<int> offsetAdjustSeq,
     ObjectRef<int> generation,
     Set<int> existingIds,
   ) async {
@@ -859,24 +874,48 @@ class UpdatesScreen extends HookConsumerWidget {
     }
     var offset = pageKey == 0 ? 0 : nextOffset.value;
     while (true) {
+      final shiftBefore = offsetAdjustSeq.value;
+      final revBefore =
+          ref.read(confirmedChapterReadUpdatesProvider).lastOrNull?.revision ??
+          0;
+      final activeFilter = ref.read(updatesFilterProvider);
       final page = await repository.getVisibleUpdatesPage(
         offset: offset,
-        filter: ref.read(updatesFilterProvider),
+        filter: activeFilter,
       );
       if (!context.mounted || generation.value != gen || page == null) {
         return (items: <ChapterWithMangaDto>[], hasNextPage: false);
       }
-      nextOffset.value = page.nextOffset;
+      var incomingPages = [page.nodes];
+      for (final event in ref.read(confirmedChapterReadUpdatesProvider)) {
+        if (event.revision <= revBefore) continue;
+        final patched = patchPagesForReadUpdate(
+          pages: incomingPages,
+          chapters: event.chapters,
+        );
+        if (patched.changed) incomingPages = patched.pages;
+      }
+      final incomingDelta = updatesFilterOffsetDelta(
+        [page.nodes],
+        incomingPages,
+        activeFilter,
+      );
+      final concurrentShift = offsetAdjustSeq.value - shiftBefore;
+      nextOffset.value = math.max(
+        0,
+        page.nextOffset + concurrentShift + incomingDelta,
+      );
+      final nodes = incomingPages.first;
       final items = existingIds.isEmpty
-          ? page.nodes
-          : page.nodes.where((item) => !existingIds.contains(item.id)).toList();
+          ? nodes
+          : nodes.where((item) => !existingIds.contains(item.id)).toList();
       if (items.isNotEmpty || !page.hasNextPage || page.nextOffset <= offset) {
         return (
           items: items,
           hasNextPage: page.hasNextPage && page.nextOffset > offset,
         );
       }
-      offset = page.nextOffset;
+      offset = nextOffset.value;
     }
   }
 
@@ -915,6 +954,10 @@ class UpdatesScreen extends HookConsumerWidget {
     // List resets invalidate replies from earlier generations.
     final generation = useRef(0);
     final nextOffset = useRef(0);
+    final offsetAdjustSeq = useRef(0);
+    final lastAppliedReadRevision = useRef(
+      ref.read(confirmedChapterReadUpdatesProvider).lastOrNull?.revision ?? 0,
+    );
     final existingIdsRef = useRef<Set<int> Function()>(() => const {});
     final controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
@@ -925,6 +968,7 @@ class UpdatesScreen extends HookConsumerWidget {
         screenContext,
         ref,
         nextOffset,
+        offsetAdjustSeq,
         generation,
         pageKey == 0 ? const {} : existingIdsRef.value(),
       ),
@@ -935,12 +979,52 @@ class UpdatesScreen extends HookConsumerWidget {
     final resetList = useCallback(() {
       generation.value++;
       nextOffset.value = 0;
+      offsetAdjustSeq.value = 0;
+      lastAppliedReadRevision.value =
+          ref.read(confirmedChapterReadUpdatesProvider).lastOrNull?.revision ??
+          0;
       refreshEpoch.value++;
       selectedChapters.value = ({});
       selectionAnchor.value = null;
       lastSelectedChapterId.value = null;
       controller.refresh();
     }, []);
+    void applyPatchedPages(List<List<ChapterWithMangaDto>> nextPages) {
+      final before = controller.pages ?? const <List<ChapterWithMangaDto>>[];
+      final delta = updatesFilterOffsetDelta(
+        before,
+        nextPages,
+        latestFilter.value,
+      );
+      if (delta != 0) {
+        nextOffset.value = math.max(0, nextOffset.value + delta);
+        offsetAdjustSeq.value += delta;
+      }
+      controller.value = controller.value.copyWith(pages: nextPages);
+    }
+    ref.listen(confirmedChapterReadUpdatesProvider, (_, events) {
+      if (events.isEmpty || !screenContext.mounted) return;
+      final pages = controller.pages;
+      if (pages == null || pages.isEmpty) {
+        lastAppliedReadRevision.value = events.last.revision;
+        return;
+      }
+      var currentPages = pages;
+      var changed = false;
+      for (final event in events) {
+        if (event.revision <= lastAppliedReadRevision.value) continue;
+        lastAppliedReadRevision.value = event.revision;
+        final patched = patchPagesForReadUpdate(
+          pages: currentPages,
+          chapters: event.chapters,
+        );
+        if (patched.changed) {
+          currentPages = patched.pages;
+          changed = true;
+        }
+      }
+      if (changed) applyPatchedPages(currentPages);
+    });
     // Custom covers arrive through meta the cached rows were fetched without.
     final coverRevision = ref.watch(customCoverRevisionProvider);
     final isCoverRevisionMount = useRef(true);
@@ -1395,6 +1479,7 @@ class UpdatesScreen extends HookConsumerWidget {
                     screenContext: screenContext,
                     resetList: resetList,
                     refetchChapter: (id) => refetchChapter(ref, id),
+                    applyPatchedPages: applyPatchedPages,
                     lastUpdatedAboveList: showLastUpdated,
                     einkMode: true,
                     einkResetKey: Object.hash(
@@ -1429,6 +1514,7 @@ class UpdatesScreen extends HookConsumerWidget {
                           screenContext: screenContext,
                           resetList: resetList,
                           refetchChapter: (id) => refetchChapter(ref, id),
+                          applyPatchedPages: applyPatchedPages,
                           lastUpdatedAboveList: showLastUpdated,
                         ),
                       ],
