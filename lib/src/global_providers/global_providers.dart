@@ -568,7 +568,9 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     // one that expired meanwhile binds the socket as a visitor and every
     // subscription on it fails with Unauthorized.
     onSocketOpened = () {
-      if (boundAsVisitor) return;
+      // A socket of a client already replaced, e.g. by an endpoint switch,
+      // can still open: it no longer has a token to compare.
+      if (!ref.mounted || boundAsVisitor) return;
       switch (socketOpenAction(
         sentToken: sentToken,
         currentToken: currentToken(),
@@ -589,6 +591,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     };
     // A socket the server bound as a visitor anyway, e.g. with clocks apart.
     onSubscriptionUnauthorized = () {
+      if (!ref.mounted) return;
       final now = DateTime.now();
       final last = _lastUnauthorizedSocketReconnect;
       if (!socketTokenIsLive(currentToken()) ||
