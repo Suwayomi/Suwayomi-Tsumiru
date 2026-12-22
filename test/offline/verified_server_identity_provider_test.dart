@@ -10,6 +10,7 @@ import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/first_endpoint_selection.dart';
 
 class _IdentityRepository extends OfflineServerIdentityRepository {
   _IdentityRepository(super.client);
@@ -25,6 +26,7 @@ class _Fixture {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
+          accountQueries++;
           yield Response(
             response: const {},
             data: {
@@ -65,6 +67,7 @@ class _Fixture {
   late final _IdentityRepository repository;
   late final ProviderContainer container;
   int userId = 1;
+  int accountQueries = 0;
 
   static AccountBinding binding(String account, int userId) => AccountBinding(
     address: address,
@@ -190,5 +193,21 @@ void main() {
     expect(controls.launchHold, isTrue);
     expect(controls.identityAuthorized, isFalse);
     expect(controls.identityEpoch, epoch + 1);
+  });
+
+  test('the server is checked once the first endpoint selection settles', () async {
+    final selection = fixture.container.read(firstEndpointSelectionProvider)
+      ..announce();
+    var verified = false;
+    final identity = fixture.container
+        .read(verifiedServerInstanceIdProvider.future)
+        .whenComplete(() => verified = true);
+    await pumpEventQueue();
+    expect(fixture.accountQueries, 0);
+    expect(verified, isFalse);
+
+    selection.settle();
+    expect(await identity, 'catalog-A');
+    expect(fixture.accountQueries, 1);
   });
 }

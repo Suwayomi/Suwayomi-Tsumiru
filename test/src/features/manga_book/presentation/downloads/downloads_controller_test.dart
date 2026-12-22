@@ -25,7 +25,7 @@ class _FakeRepo extends DownloadsRepository {
   _FakeRepo.scripted(this.responses)
     : super(
         _dummyClient(),
-        _dummyClient(),
+        _dummyClient,
         permissions: legacyAccountPermissions,
       );
 

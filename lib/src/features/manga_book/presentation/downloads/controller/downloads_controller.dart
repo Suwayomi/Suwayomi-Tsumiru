@@ -1,6 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../account/data/account_providers.dart';
@@ -14,8 +15,11 @@ import '../../../domain/downloads_queue/downloads_queue_model.dart';
 part 'downloads_controller.g.dart';
 
 @riverpod
-Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
-    ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
+Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) {
+  // Subscribes again on the socket of a new address.
+  ref.watch(graphQlSubscriptionClientProvider);
+  return ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
+}
 
 @riverpod
 Future<DownloadStatusDto?> downloadStatus(Ref ref) =>

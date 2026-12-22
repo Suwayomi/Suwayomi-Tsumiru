@@ -14,6 +14,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart'
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/first_endpoint_selection.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/supports_local_notifications.dart';
 import '../../auth/data/auth_credentials_store.dart';
@@ -90,6 +91,9 @@ class AccountSessionStartup {
       // listener below runs the full pass when that address changes too.
       container.listen<String>(currentServerAddressProvider, (previous, next) {
         if (!_current || previous == null || previous == next) return;
+        // The first selection's switch: the verification waits for that
+        // selection, and re-verifies by itself if it read the address before.
+        if (!container.read(firstEndpointSelectionProvider).settled) return;
         unawaited(_request(verifyOnly: true));
       }),
     );

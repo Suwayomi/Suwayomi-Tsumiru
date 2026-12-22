@@ -75,7 +75,7 @@ class _FakeUpdatesRepository extends UpdatesRepository {
           link: Link.function((request, [forward]) => const Stream.empty()),
           cache: GraphQLCache(),
         ),
-        GraphQLClient(
+        () => GraphQLClient(
           link: Link.function((request, [forward]) => const Stream.empty()),
           cache: GraphQLCache(),
         ),
