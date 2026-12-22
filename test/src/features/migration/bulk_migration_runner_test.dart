@@ -276,22 +276,37 @@ void main() {
         final runner = makeRunner(
           repo: repo,
           journal: journal,
-          entries: [
-            entry(1, fromSourceId: 's1'),
-            entry(2, fromSourceId: 's1'),
-          ],
+          entries: [entry(1, fromSourceId: 's1')],
         );
         runner.overrideTarget(1, 1, 'M1', toSourceId: 's1');
-        runner.overrideTarget(2, 200, 'T200', toSourceId: 's1');
         await runner.commit(deleteSource: deleteSource);
         expect(repo.copyCalls, isEmpty);
         expect(repo.removeCalls, isEmpty);
-        for (final e in runner.entries) {
-          expect(e.phase, BulkEntryPhase.failed);
-          expect(e.blocksMigrate, isTrue);
-          expect(e.blockKind, MigrationBlockKind.selfTarget);
-          expect(e.message, isNull);
-        }
+        final e = runner.entries.single;
+        expect(e.phase, BulkEntryPhase.failed);
+        expect(e.blocksMigrate, isTrue);
+        expect(e.blockKind, MigrationBlockKind.selfTarget);
+        expect(e.message, isNull);
+      }
+
+      await check(deleteSource: true);
+      await check(deleteSource: false);
+    });
+
+    test('another series of the same source migrates', () async {
+      Future<void> check({required bool deleteSource}) async {
+        final repo = FakeMigrationRepository();
+        final runner = makeRunner(
+          repo: repo,
+          journal: journal,
+          entries: [entry(1, fromSourceId: 's1')],
+        );
+        runner.overrideTarget(1, 200, 'T200', toSourceId: 's1');
+        expect(runner.entries.single.isSelfTarget, isFalse);
+        await runner.commit(deleteSource: deleteSource);
+        expect(runner.entries.single.phase, BulkEntryPhase.done);
+        expect(repo.copyCalls, [1]);
+        expect(repo.removeCalls, deleteSource ? [1] : isEmpty);
       }
 
       await check(deleteSource: true);

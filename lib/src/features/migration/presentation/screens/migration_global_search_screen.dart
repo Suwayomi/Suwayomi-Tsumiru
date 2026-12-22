@@ -42,7 +42,7 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
     final migrationSearchResult = ref.watch(
       migrationGlobalSearchResultsProvider(
         query: query.value,
-        excludeSourceId: sourceManga.sourceId,
+        excludeMangaId: sourceManga.id,
         targetSourceIds: targetSourceIds,
       ),
     );

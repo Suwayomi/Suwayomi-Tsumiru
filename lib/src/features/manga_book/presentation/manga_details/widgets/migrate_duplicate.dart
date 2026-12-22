@@ -65,7 +65,6 @@ Future<bool> migrateDuplicateIntoCandidate(
     toThumbnailUrl: to.displayCoverUrl,
     toSourceName: to.source?.displayName,
     toSourceId: to.sourceId,
-    allowSameSource: true,
   );
 
   unawaited(

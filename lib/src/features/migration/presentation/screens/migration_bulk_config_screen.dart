@@ -27,14 +27,6 @@ import '../../controller/bulk_migration_providers.dart';
 import '../../domain/migration_models.dart';
 import '../widgets/migration_config_sheet.dart';
 
-Set<String> migrationOriginSourceIds(
-  Iterable<MangaDto> library,
-  List<int> mangaIds,
-) => {
-  for (final m in library)
-    if (mangaIds.contains(m.id)) m.sourceId,
-};
-
 String migrationOriginSourceNames(
   Iterable<MangaDto> library,
   List<int> mangaIds,
@@ -80,13 +72,9 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
         if (allSources.any((s) => s.id == id)) id,
     ]);
     final query = useState<String>('');
-    final originIds = migrationOriginSourceIds(
-      ref.watch(libraryMangaListProvider).value ?? const [],
-      mangaIds,
-    );
     final effectiveIds = [
       for (final id in selectedIds.value)
-        if (!originIds.contains(id) && allSources.any((s) => s.id == id)) id,
+        if (allSources.any((s) => s.id == id)) id,
     ];
     final canContinue = allSources.any(
       (s) =>
@@ -157,7 +145,6 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
       body: MigrationTargetSourcePicker(
         selectedIds: selectedIds,
         query: query,
-        excludedSourceIds: originIds,
       ),
     );
     return titleTopBarSlot(
@@ -236,15 +223,11 @@ class MigrationTargetSourcePicker extends HookConsumerWidget {
     required this.selectedIds,
     this.desktop = false,
     this.query,
-    this.excludedSourceIds = const {},
   });
 
   final ValueNotifier<List<String>> selectedIds;
   final bool desktop;
   final ValueNotifier<String>? query;
-
-  /// Origin sources of the migrating series: kept in selection, never listed.
-  final Set<String> excludedSourceIds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -264,14 +247,12 @@ class MigrationTargetSourcePicker extends HookConsumerWidget {
     final selected = [
       for (final id in selectedIds.value)
         if (byId[id] != null &&
-            !excludedSourceIds.contains(id) &&
             matches(byId[id]!))
           byId[id]!,
     ];
     final available = [
       for (final s in allSources)
         if (!selectedIds.value.contains(s.id) &&
-            !excludedSourceIds.contains(s.id) &&
             matches(s))
           s,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));

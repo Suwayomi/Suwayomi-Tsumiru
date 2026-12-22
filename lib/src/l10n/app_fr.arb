@@ -2273,9 +2273,9 @@
             }
         }
     },
-    "migrationBlockedSelfTarget": "La cible est la série elle-même ou sa propre source",
+    "migrationBlockedSelfTarget": "La cible est la série elle-même",
     "@migrationBlockedSelfTarget": {
-        "description": "Reason shown when the picked migration target is the series itself or lives on its origin source"
+        "description": "Reason shown when the picked migration target is the series itself"
     },
     "migrationFailureUnsyncedReads": "Lectures hors-ligne non synchronisées. Connectez-vous, synchronisez, puis réessayez.",
     "@migrationFailureUnsyncedReads": {
