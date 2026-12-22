@@ -147,10 +147,10 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       ),
     );
     rethrow;
-  } finally {
-    // Launch work held back for the library starts now.
-    firstLoad.settle();
   }
+  // Launch work held back for the library starts once the server answered it
+  // in full; a catalog list or a failed page means it would fail too.
+  if (fromServer && list != null) firstLoad.settle();
   if (!current()) return null;
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] library-list: '
