@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/rendering.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -27,13 +29,13 @@ const double _kBadgeRadius = 8;
 /// Inverse line-height multiplier keeps the emoji line box exactly one strip tall.
 const double _kFlagFontRatio = .7;
 
-double _stripHeight(BuildContext context) {
-  final ratio = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
-    1.0,
-    1.4,
-  );
-  return 20 * ratio;
-}
+double _badgeTextScale(BuildContext context) =>
+    (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.4);
+
+double _stripHeight(BuildContext context) => 20 * _badgeTextScale(context);
+
+/// Width reserved for the "No new chapters" age badge in its strip.
+const double _kAgeBadgeRoom = 52;
 
 /// Fill segments have no padding/slant inset so artwork reaches the diagonal.
 typedef _Segment = ({Decoration decoration, Widget child, bool fill});
@@ -62,7 +64,8 @@ int? noNewChaptersAgeMonths({
   if (uploaded.isAfter(current)) return null;
   var months =
       (current.year - uploaded.year) * 12 + (current.month - uploaded.month);
-  if (current.day < uploaded.day) months -= 1;
+  final lastDay = DateTime(current.year, current.month + 1, 0).day;
+  if (current.day < min(uploaded.day, lastDay)) months -= 1;
   if (months < thresholdMonths) return null;
   return months;
 }
@@ -227,22 +230,39 @@ class MangaBadgesRow extends ConsumerWidget {
 
     final left = <_Segment>[];
     final right = <_Segment>[];
+    _Segment? age;
+    BadgeSide? ageSide;
     for (final placement in layout) {
       final segment = segmentFor(placement.badge);
       if (segment == null) continue;
+      if (placement.badge == LibraryBadge.noNewChapters) {
+        age = segment;
+        ageSide = placement.side;
+        continue;
+      }
       (placement.side == BadgeSide.left ? left : right).add(segment);
     }
+    if (age != null) {
+      if (ageSide == BadgeSide.left) {
+        left.insert(0, age);
+      } else {
+        right.add(age);
+      }
+    }
     if (left.isEmpty && right.isEmpty) return const SizedBox.shrink();
+    final ageOnRight = ageSide == BadgeSide.right;
 
     final leftStrip = _BadgeStrip(
       segments: left,
       side: BadgeSide.left,
       height: height,
+      keepCorner: !ageOnRight,
     );
     final rightStrip = _BadgeStrip(
       segments: right,
       side: BadgeSide.right,
       height: height,
+      keepCorner: ageSide != BadgeSide.left,
     );
 
     return Padding(
@@ -262,17 +282,31 @@ class MangaBadgesRow extends ConsumerWidget {
               ],
             );
           }
-          // Cap each cluster at half the cover width so clipping handles narrow cells.
+          final width = constraints.maxWidth;
+          final ageRoom = _kAgeBadgeRoom * _badgeTextScale(context);
+          final leftMax = right.isEmpty
+              ? width
+              : ageOnRight
+              ? min(width / 2, max(width - 4 - ageRoom, 0.0))
+              : ageSide == BadgeSide.left
+              ? min(width, max(width / 2, ageRoom))
+              : width / 2;
           return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             textDirection: _kPhysical,
             children: [
-              Flexible(
-                child: left.isEmpty ? const SizedBox.shrink() : leftStrip,
-              ),
-              Flexible(
-                child: right.isEmpty ? const SizedBox.shrink() : rightStrip,
-              ),
+              if (left.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: leftMax),
+                  child: leftStrip,
+                ),
+              if (left.isNotEmpty && right.isNotEmpty) const SizedBox(width: 4),
+              if (right.isNotEmpty)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: rightStrip,
+                  ),
+                ),
             ],
           );
         },
@@ -313,11 +347,13 @@ class _BadgeStrip extends StatelessWidget {
     required this.segments,
     required this.side,
     required this.height,
+    this.keepCorner = true,
   });
 
   final List<_Segment> segments;
   final BadgeSide side;
   final double height;
+  final bool keepCorner;
 
   /// Mirror diagonals toward the right-hand corner.
   bool get _mirrored => side == BadgeSide.right;
@@ -326,26 +362,21 @@ class _BadgeStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (segments.isEmpty) return const SizedBox.shrink();
 
-    if (segments.length == 1) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(_kBadgeRadius),
-        // Keep single badges the same height as multi-segment cells.
-        child: SizedBox(
-          height: height,
-          child: _cell(segments.single, isFirst: true, isLast: true),
-        ),
-      );
-    }
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(_kBadgeRadius),
       child: _OverlappingRow(
         overlap: _kBadgeSlant,
         height: height,
+        side: side,
+        keepCorner: keepCorner,
         children: [
           for (var i = 0; i < segments.length; i++)
             i == 0
-                ? _cell(segments[i], isFirst: true, isLast: false)
+                ? _cell(
+                    segments[i],
+                    isFirst: true,
+                    isLast: segments.length == 1,
+                  )
                 : ClipPath(
                     clipper: _SlantClipper(
                       slant: _kBadgeSlant,
@@ -421,15 +452,24 @@ class _OverlappingRow extends MultiChildRenderObjectWidget {
   const _OverlappingRow({
     required this.overlap,
     required this.height,
+    required this.side,
+    required this.keepCorner,
     required super.children,
   });
 
   final double overlap;
   final double height;
+  final BadgeSide side;
+  final bool keepCorner;
 
   @override
   _RenderOverlappingRow createRenderObject(BuildContext context) =>
-      _RenderOverlappingRow(overlap: overlap, stripHeight: height);
+      _RenderOverlappingRow(
+        overlap: overlap,
+        stripHeight: height,
+        side: side,
+        keepCorner: keepCorner,
+      );
 
   @override
   void updateRenderObject(
@@ -438,19 +478,28 @@ class _OverlappingRow extends MultiChildRenderObjectWidget {
   ) {
     renderObject
       ..overlap = overlap
-      ..stripHeight = height;
+      ..stripHeight = height
+      ..side = side
+      ..keepCorner = keepCorner;
   }
 }
 
 class _OverlapParentData extends ContainerBoxParentData<RenderBox> {}
 
+/// Right strips drop their first badge and left strips their last when too wide.
 class _RenderOverlappingRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _OverlapParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _OverlapParentData> {
-  _RenderOverlappingRow({required double overlap, required double stripHeight})
-    : _overlap = overlap,
-      _stripHeight = stripHeight;
+  _RenderOverlappingRow({
+    required double overlap,
+    required double stripHeight,
+    required BadgeSide side,
+    required bool keepCorner,
+  }) : _overlap = overlap,
+       _stripHeight = stripHeight,
+       _side = side,
+       _keepCorner = keepCorner;
 
   double _overlap;
   double get overlap => _overlap;
@@ -465,6 +514,22 @@ class _RenderOverlappingRow extends RenderBox
   set stripHeight(double value) {
     if (_stripHeight == value) return;
     _stripHeight = value;
+    markNeedsLayout();
+  }
+
+  BadgeSide _side;
+  BadgeSide get side => _side;
+  set side(BadgeSide value) {
+    if (_side == value) return;
+    _side = value;
+    markNeedsLayout();
+  }
+
+  bool _keepCorner;
+  bool get keepCorner => _keepCorner;
+  set keepCorner(bool value) {
+    if (_keepCorner == value) return;
+    _keepCorner = value;
     markNeedsLayout();
   }
 
@@ -486,8 +551,35 @@ class _RenderOverlappingRow extends RenderBox
       x += child.size.width - overlap;
       child = childAfter(child);
     }
-    final width = childCount == 0 ? 0.0 : x + overlap;
+    var width = childCount == 0 ? 0.0 : x + overlap;
+    final fromStart = side == BadgeSide.right;
+    var lo = firstChild;
+    var hi = lastChild;
+    var count = childCount;
+    while (count > 1 &&
+        width - (count < childCount ? overlap : 0) > constraints.maxWidth) {
+      if (fromStart) {
+        width -= lo!.size.width - overlap;
+        lo = childAfter(lo);
+      } else {
+        width -= hi!.size.width - overlap;
+        hi = childBefore(hi);
+      }
+      count--;
+    }
+    if (count < childCount) width -= overlap;
+    if (!keepCorner && width > constraints.maxWidth) width = 0;
     size = constraints.constrain(Size(width, stripHeight));
+
+    if (fromStart && childCount > 0) {
+      final shift = size.width - (x + overlap);
+      child = firstChild;
+      while (child != null) {
+        final data = child.parentData! as _OverlapParentData;
+        data.offset = data.offset.translate(shift, 0);
+        child = childAfter(child);
+      }
+    }
   }
 
   @override
