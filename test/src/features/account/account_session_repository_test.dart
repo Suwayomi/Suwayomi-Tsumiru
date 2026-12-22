@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gql/ast.dart';
 import 'package:graphql/client.dart';
+import 'package:tsumiru/src/features/account/data/account_repository.dart';
 import 'package:tsumiru/src/features/account/data/account_session_repository.dart';
+import 'package:tsumiru/src/features/account/domain/account_access.dart';
 
 class _Replies extends Link {
   _Replies(this.responses);
@@ -45,9 +47,6 @@ void main() {
   test('binds canonical identity, supports legacy validation and refuses '
       'unsafe metadata', () async {
     final canonical = _Replies([
-      data({
-        'user': {'id': 2, '__typename': 'UserType'},
-      }),
       data({'user': user}),
       identity('user-2-root'),
     ]);
@@ -57,11 +56,7 @@ void main() {
     expect(result.userId, 2);
     expect(result.username, 'Canonical');
     expect(result.catalogId, 'user-2-root');
-    expect(canonical.operations, [
-      'AccountCapability',
-      'CurrentAccount',
-      'OfflineServerIdentity',
-    ]);
+    expect(canonical.operations, ['CurrentAccount', 'OfflineServerIdentity']);
 
     // Legacy validation uses the shared identity without a current-user query.
     final legacy = _Replies([
@@ -81,13 +76,10 @@ void main() {
     ).resolve(address: 'https://server:443', loginUsername: 'legacy');
     expect(legacyResult.userId, isNull);
     expect(legacyResult.catalogId, 'legacy-root');
-    expect(legacy.operations, ['AccountCapability', 'OfflineServerIdentity']);
+    expect(legacy.operations, ['CurrentAccount', 'OfflineServerIdentity']);
 
     // Unsafe account metadata cannot become a directory.
     final unsafe = _Replies([
-      data({
-        'user': {'id': 2, '__typename': 'UserType'},
-      }),
       data({'user': user}),
       identity('../other'),
     ]);
@@ -98,4 +90,47 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test(
+    'account support and the signed-in account come from one request',
+    () async {
+      Future<(AccountCapability, int?, String)> check(Response reply) async {
+        final link = _Replies([reply]);
+        final result = await AccountRepository(
+          GraphQLClient(link: link, cache: GraphQLCache()),
+        ).checkAccount();
+        return (result.capability, result.user?.id, link.operations.join());
+      }
+
+      expect(await check(data({'user': user})), (
+        AccountCapability.supported,
+        2,
+        'CurrentAccount',
+      ));
+      // A server without accounts does not know the user field.
+      expect(
+        await check(
+          Response(
+            response: {},
+            errors: [
+              const GraphQLError(
+                message: 'Cannot query field "user" on type "Query".',
+                extensions: {'classification': 'ValidationError'},
+              ),
+            ],
+          ),
+        ),
+        (AccountCapability.unsupported, null, 'CurrentAccount'),
+      );
+      expect(
+        await check(
+          Response(
+            response: {},
+            errors: [const GraphQLError(message: 'Unauthorized')],
+          ),
+        ),
+        (AccountCapability.unknown, null, 'CurrentAccount'),
+      );
+    },
+  );
 }

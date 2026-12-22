@@ -33,7 +33,7 @@ class AccountAccess {
 }
 
 /// Evidence behind an unknown classification: link failure, GraphQL errors or returned user.
-String describeAccountResponse(QueryResult<Query$AccountCapability> result) {
+String describeAccountResponse(QueryResult<Object?> result) {
   final exception = result.exception;
   final link = exception?.linkException;
   if (link != null) {
@@ -49,9 +49,9 @@ String describeAccountResponse(QueryResult<Query$AccountCapability> result) {
   return 'user=${result.data?['user']}';
 }
 
-AccountCapability classifyAccountResponse(
-  QueryResult<Query$AccountCapability> result,
-) {
+/// Classifies the answer to any query of the `user` field, such as
+/// AccountCapability or CurrentAccount.
+AccountCapability classifyAccountResponse(QueryResult<Object?> result) {
   final exception = result.exception;
   if (exception != null) {
     if (exception.linkException != null || result.data != null) {

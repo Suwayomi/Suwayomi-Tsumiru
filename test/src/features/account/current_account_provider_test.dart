@@ -41,8 +41,9 @@ class _Repository extends AccountRepository {
       );
   Future<Fragment$AccountDto?> Function() lookup = () async => _user(1);
   @override
-  Future<AccountCapability> capability({bool Function()? stillWanted}) async =>
-      AccountCapability.supported;
+  Future<({AccountCapability capability, Fragment$AccountDto? user})>
+  checkAccount({bool Function()? stillWanted}) async =>
+      (capability: AccountCapability.supported, user: await lookup());
   @override
   Future<Fragment$AccountDto?> current() => lookup();
 }
@@ -99,5 +100,4 @@ void main() {
       );
     },
   );
-
 }
