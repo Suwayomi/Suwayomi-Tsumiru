@@ -13,6 +13,7 @@ import '../../../constants/app_sizes.dart';
 import '../../../constants/enum.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/offline/data/offline_download_providers.dart';
+import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
 import '../../../utils/theme/brand.dart';
@@ -39,6 +40,32 @@ typedef _Segment = ({Decoration decoration, Widget child, bool fill});
 
 /// Badge corners are physical; pin direction so RTL locales cannot mirror clusters.
 const _kPhysical = TextDirection.ltr;
+
+/// Whole calendar months since the latest upload, or null when the badge stays hidden.
+int? noNewChaptersAgeMonths({
+  required Enum$MangaStatus status,
+  required String? uploadDateMillis,
+  required bool isLocal,
+  required int thresholdMonths,
+  DateTime? now,
+}) {
+  if (isLocal) return null;
+  if (status == Enum$MangaStatus.COMPLETED ||
+      status == Enum$MangaStatus.CANCELLED ||
+      status == Enum$MangaStatus.ON_HIATUS) {
+    return null;
+  }
+  final millis = int.tryParse(uploadDateMillis ?? '');
+  if (millis == null || millis <= 0) return null;
+  final uploaded = DateTime.fromMillisecondsSinceEpoch(millis);
+  final current = now ?? DateTime.now();
+  if (uploaded.isAfter(current)) return null;
+  var months =
+      (current.year - uploaded.year) * 12 + (current.month - uploaded.month);
+  if (current.day < uploaded.day) months -= 1;
+  if (months < thresholdMonths) return null;
+  return months;
+}
 
 class MangaBadgesRow extends ConsumerWidget {
   const MangaBadgesRow({
@@ -89,6 +116,10 @@ class MangaBadgesRow extends ConsumerWidget {
     final downloadedBadge = ref.watch(downloadedBadgeProvider).ifNull(true);
     final languageBadge = ref.watch(languageBadgeProvider).ifNull(false);
     final sourceBadge = ref.watch(sourceBadgeProvider).ifNull(false);
+    final noNewChaptersBadge =
+        ref.watch(noNewChaptersBadgeProvider).ifNull(false);
+    final noNewChaptersThreshold =
+        ref.watch(noNewChaptersThresholdMonthsProvider).ifNull(3);
     final onDevice =
         ref.watch(onDeviceBadgeProvider).ifNull(true) &&
         (ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{})
@@ -159,6 +190,20 @@ class MangaBadgesRow extends ConsumerWidget {
                   scheme.secondary,
                   scheme.onSecondary,
                 );
+        case LibraryBadge.noNewChapters:
+          if (!noNewChaptersBadge) return null;
+          final ageMonths = noNewChaptersAgeMonths(
+            status: manga.status,
+            uploadDateMillis: manga.latestUploadedChapter?.uploadDate,
+            isLocal: isLocal,
+            thresholdMonths: noNewChaptersThreshold,
+          );
+          if (ageMonths == null) return null;
+          return _textSegment(
+            context.l10n.noNewChaptersMonths(ageMonths),
+            scheme.error,
+            scheme.onError,
+          );
         case LibraryBadge.source:
           if (!sourceBadge || source == null) return null;
           // Local Source has no extension icon to fetch.

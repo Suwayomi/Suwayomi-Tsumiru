@@ -62,6 +62,20 @@ class SourceBadge extends _$SourceBadge with SharedPreferenceClientMixin<bool> {
 }
 
 @riverpod
+class NoNewChaptersBadge extends _$NoNewChaptersBadge
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.noNewChaptersBadge);
+}
+
+@riverpod
+class NoNewChaptersThresholdMonths extends _$NoNewChaptersThresholdMonths
+    with SharedPreferenceClientMixin<int> {
+  @override
+  int? build() => initialize(DBKeys.noNewChaptersThresholdMonths);
+}
+
+@riverpod
 class OutlineOnCovers extends _$OutlineOnCovers
     with SharedPreferenceClientMixin<bool> {
   @override

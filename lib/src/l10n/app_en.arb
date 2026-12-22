@@ -1569,6 +1569,17 @@
   "continueReadingButton": "Continue reading button",
   "languageBadge": "Language",
   "sourceBadge": "Source icon",
+  "noNewChapters": "No new chapters",
+  "noNewChaptersMonths": "{count}mo",
+  "@noNewChaptersMonths": {
+    "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
   "sourceRemoved": "Source removed",
   "@sourceRemoved": {
     "description": "Downloads queue state when the series' source is no longer installed on the server"

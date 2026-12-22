@@ -491,7 +491,8 @@ enum LibraryBadge {
   downloaded('downloaded'),
   onDevice('onDevice'),
   language('language'),
-  source('source');
+  source('source'),
+  noNewChapters('noNewChapters');
 
   const LibraryBadge(this.id);
   final String id;
@@ -509,6 +510,7 @@ enum LibraryBadge {
     LibraryBadge.onDevice => context.l10n.onDevice,
     LibraryBadge.language => context.l10n.languageBadge,
     LibraryBadge.source => context.l10n.sourceBadge,
+    LibraryBadge.noNewChapters => context.l10n.noNewChapters,
   };
 }
 
