@@ -13,6 +13,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/logger/logger.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../library/data/library_first_load.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
 import '../../../data/about_repository.dart';
 import '../../../data/hosted_web_update.dart';
@@ -54,6 +55,8 @@ class UpdateAlertChecker {
       .read(settledAccountAccessProvider)
       .allows(Enum$UserPermission.MANAGE_SETTINGS);
   Future<void> start() async {
+    // Nothing here is urgent: the library's query goes first.
+    await container.read(libraryFirstLoadProvider).wait();
     await _tick(check: false);
     if (!_valid || !_canManage) return;
     final remaining =

@@ -24,6 +24,7 @@ import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart'
 import '../../../../auth/data/auth_credentials_store.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/category_repository.dart';
+import '../../../data/library_first_load.dart';
 
 part 'library_manga_list.g.dart';
 
@@ -43,6 +44,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   var sync = ref.read(offlineSyncProvider);
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
   final postWork = ref.read(libraryPostWorkQueueProvider);
+  final firstLoad = ref.read(libraryFirstLoadProvider);
   // Capture generation before fetching to order this response against progress push acknowledgements.
   final fetchGen =
       ref.read(offlineRuntimeStorageProvider)?.db.syncGeneration ?? 0;
@@ -145,6 +147,9 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       ),
     );
     rethrow;
+  } finally {
+    // Launch work held back for the library starts now.
+    firstLoad.settle();
   }
   if (!current()) return null;
   recordDiagnostic(
