@@ -10,6 +10,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/endpoint_selection.dart';
+import '../../../../utils/network/server_instance_pin.dart';
 
 /// Makes the foreground's choice for this network (see [selectServerEndpoint]):
 /// the LAN address when it confirms Suwayomi, the external one otherwise.
@@ -27,6 +28,8 @@ Future<String> pickBackgroundServerBase({
   // Test seams, forwarded to selectServerEndpoint.
   Future<bool> Function(String url)? isReachable,
   Future<List<ConnectivityResult>> Function()? networks,
+  Future<ServerProbe> Function(String url)? probeLanServer,
+  Future<String?> Function(String externalUrl)? readPin,
 }) async {
   if (lanUrl == null || lanUrl.isEmpty) return fallback;
   if (externalUrl == null || externalUrl.isEmpty) return fallback;
@@ -35,8 +38,13 @@ Future<String> pickBackgroundServerBase({
     externalUrl: externalUrl,
     lanUrl: lanUrl,
     customHeaders: customHeaders,
+    // The foreground pins it once it has verified the server.
+    expectedInstanceId: isReachable != null
+        ? null
+        : await (readPin ?? readPinnedServerInstanceId)(externalUrl),
     probe: isReachable,
     networks: networks,
+    probeLanServer: probeLanServer,
   );
   final selected = race.selected;
   recordDiagnostic(

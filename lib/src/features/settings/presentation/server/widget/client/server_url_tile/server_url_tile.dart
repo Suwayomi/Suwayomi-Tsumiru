@@ -25,6 +25,7 @@ import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../utils/network/first_endpoint_selection.dart';
+import '../../../../../../../utils/network/server_instance_pin.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
@@ -303,6 +304,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         externalUrl: external,
         lanUrl: lan,
         customHeaders: customHeaders,
+        expectedInstanceId: pinnedServerInstanceId(
+          ref.read(sharedPreferencesProvider),
+          external,
+        ),
       );
       watch.stop();
       if (!current()) return inputsChanged();

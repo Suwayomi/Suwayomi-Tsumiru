@@ -23,6 +23,8 @@ type AboutServerPayload {
   buildType: String!
   discord: String!
   github: String!
+  """Unique identifier for this server instance"""
+  instanceId: String!
   name: String!
   platformInfo: PlatformInfo!
   revision: String! @deprecated(reason: "The version includes the revision as the patch number")
