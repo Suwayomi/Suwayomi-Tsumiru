@@ -18,6 +18,7 @@ import 'package:tsumiru/src/features/history/data/history_repository.dart';
 import 'package:tsumiru/src/features/history/domain/history_item.dart';
 import 'package:tsumiru/src/features/history/presentation/history_controller.dart';
 import 'package:tsumiru/src/features/library/data/category_repository.dart';
+import 'package:tsumiru/src/features/library/domain/category/category_model.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
@@ -26,8 +27,11 @@ import 'package:tsumiru/src/features/manga_book/domain/downloads_queue/downloads
 import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/update_status/update_status_model.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_filter_controller.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import 'package:tsumiru/src/features/offline/data/offline_chapter_catchup.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
+import 'package:tsumiru/src/features/settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/utils/network/first_screen_load.dart';
@@ -46,6 +50,14 @@ class _Library extends CategoryRepository {
         ),
       );
   final response = Completer<List<MangaDto>?>();
+  @override
+  Future<List<CategoryDto>?> getCategoryList() async {
+    _asked.add('AllCategories');
+    return const [];
+  }
+
+  @override
+  Future<int?> getDefaultCategoryId() async => null;
   @override
   Future<List<MangaDto>?> getAllLibraryMangas({bool withFirstUnread = true}) =>
       response.future;
@@ -112,6 +124,22 @@ class _History extends HistoryRepository {
   }) => response.future;
 }
 
+/// A badge that counted nothing yet, and records what it asked for.
+class _Badge extends NewChapterBadgeRepository {
+  _Badge() : super(_client(), DeleteChaptersSettingsRepository(_client()));
+  @override
+  Future<String?> watermark() async {
+    _asked.add('GlobalMetas');
+    return '0';
+  }
+
+  @override
+  Future<int> newChaptersSince(
+    int watermark,
+    Input$ChapterFilterInput filter,
+  ) async => 3;
+}
+
 Future<void> _turn() => Future<void>.delayed(Duration.zero);
 
 void main() {
@@ -172,6 +200,7 @@ void main() {
           extensionRepositoryProvider.overrideWithValue(_Extensions()),
           downloadsRepositoryProvider.overrideWithValue(_Downloads()),
           updatesRepositoryProvider.overrideWithValue(_Updates()),
+          newChapterBadgeRepositoryProvider.overrideWithValue(_Badge()),
           updateRunningSocketProvider.overrideWithValue(const AsyncData(false)),
           offlineReadDatabaseProvider.overrideWithValue(null),
           offlineActiveProvider.overrideWithValue(false),
@@ -269,6 +298,35 @@ void main() {
         _asked,
         unorderedEquals(['ExtensionUpdateCount', 'UpdateProgress']),
       );
+    });
+
+    test('the new-chapter badge leaves the categories for later', () async {
+      gate().shown(StartScreen.history);
+      container.listen(updatesNewChapterCountProvider, (_, _) {});
+      await _turn();
+      expect(_asked, isEmpty);
+
+      gate().answered(StartScreen.history);
+      await _turn();
+
+      expect(await container.read(updatesNewChapterCountProvider.future), 3);
+      expect(_asked, containsAll(['AllCategories', 'GlobalMetas']));
+    });
+
+    test('a filter change recounts the new chapters', () async {
+      gate()
+        ..shown(StartScreen.history)
+        ..answered(StartScreen.history);
+      container.listen(updatesNewChapterCountProvider, (_, _) {});
+      await container.read(updatesNewChapterCountProvider.future);
+      await _turn();
+      _asked.clear();
+
+      container.read(updatesFilterUnreadProvider.notifier).update(true);
+      await _turn();
+      await container.read(updatesNewChapterCountProvider.future);
+
+      expect(_asked, contains('GlobalMetas'));
     });
 
     test('the idle socket watch leaves the server queue for later', () async {
