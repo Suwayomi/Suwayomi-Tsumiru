@@ -4,6 +4,7 @@ import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/crash/redact_tokens.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/graphql/graphql_field_support.dart';
 import '../domain/account_access.dart';
 import 'account_permission.dart';
 import 'graphql/__generated__/account.graphql.dart';
@@ -27,32 +28,33 @@ class AccountRepository {
 
   Future<({bool registration, bool user, bool codes, bool deleteUser})>
   creationPermissionCapability() => _admin(() async {
-    Future<bool> hasField(String type, String collection, String field) async {
-      final result = await client.query(
-        QueryOptions(
-          document: gql(
-            'query AccountPermissionCapability { '
-            '__type(name: "$type") { $collection { name } } }',
-          ),
-          fetchPolicy: FetchPolicy.noCache,
-        ),
-      );
-      if (result.hasException) {
-        throw OperationMessageException(result.exception!);
-      }
-      final fields = result.data?['__type']?[collection] as List<dynamic>?;
-      return fields?.any((entry) => entry['name'] == field) ?? false;
-    }
-
     return (
-      registration: await hasField(
+      registration: await hasGraphQLField(
+        client,
         'CreateRegistrationCodeInput',
         'inputFields',
         'permissions',
       ),
-      user: await hasField('RegisterInput', 'inputFields', 'userPermissions'),
-      codes: await hasField('UserCodeType', 'fields', 'permissions'),
-      deleteUser: await hasField('Mutation', 'fields', 'deleteUser'),
+      user: await hasGraphQLField(
+        client,
+        'RegisterInput',
+        'inputFields',
+        'userPermissions',
+      ),
+      codes: await hasGraphQLField(
+        client,
+        'UserCodeType',
+        'fields',
+        'permissions',
+      ),
+      deleteUser:
+          await hasGraphQLField(client, 'Mutation', 'fields', 'deleteUser') &&
+          await hasGraphQLField(
+            client,
+            'DeleteUserInput',
+            'inputFields',
+            'userId',
+          ),
     );
   });
 

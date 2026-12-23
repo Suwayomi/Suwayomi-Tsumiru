@@ -14,6 +14,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/graphql/graphql_field_support.dart';
 import '../../../account/data/account_permission.dart';
 import '../../domain/extension/extension_model.dart';
 import './graphql/__generated__/query.graphql.dart';
@@ -159,20 +160,28 @@ class ExtensionRepository {
         );
 
   Future<bool> supportsPrivateInstalls() async {
-    final result = await client.query(
-      QueryOptions(
-        document: gql(
-          '{ __type(name: "UpdateExtensionPatchInput") { inputFields { name } } }',
-        ),
-        fetchPolicy: FetchPolicy.noCache,
+    final supported = await Future.wait([
+      hasGraphQLField(
+        client,
+        'UpdateExtensionPatchInput',
+        'inputFields',
+        'installPrivately',
       ),
-    );
-    if (result.hasException) {
-      throw OperationMessageException(result.exception!);
-    }
-    final fields = result.data?['__type']?['inputFields'] as List<dynamic>?;
-    return fields?.any((entry) => entry['name'] == 'installPrivately') ??
-        false;
+      hasGraphQLField(
+        client,
+        'InstallExternalExtensionInput',
+        'inputFields',
+        'installPrivately',
+      ),
+      hasGraphQLField(client, 'ExtensionType', 'fields', 'isPrivate'),
+      hasGraphQLField(
+        client,
+        'UserPermission',
+        'enumValues',
+        'VIEW_PRIVATE_EXTENSIONS',
+      ),
+    ]);
+    return supported.every((present) => present);
   }
 }
 
