@@ -236,9 +236,10 @@ class AccountCodesScreen extends HookConsumerWidget {
                                         [
                                           if (code.user != null)
                                             code.user!.username,
-                                          context.l10n.accountCodeIssuedBy(
-                                            code.createdBy.username,
-                                          ),
+                                          if (code.createdBy.username.isNotBlank)
+                                            context.l10n.accountCodeIssuedBy(
+                                              code.createdBy.username,
+                                            ),
                                           accountCodeExpiry(
                                             context,
                                             code.expiresAt,

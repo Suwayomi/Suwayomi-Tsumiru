@@ -20,7 +20,7 @@ import '../../../domain/extension/extension_model.dart';
 
 part 'extension_controller.g.dart';
 
-final privateInstallsSupportedProvider = FutureProvider<bool>((ref) async {
+final privateInstallsSupportedProvider = FutureProvider<bool>(retry: (_, _) => null, (ref) async {
   if (ref.watch(
         settledAccountAccessProvider.select(
           (access) => access.capability,
@@ -29,13 +29,9 @@ final privateInstallsSupportedProvider = FutureProvider<bool>((ref) async {
       AccountCapability.supported) {
     return false;
   }
-  try {
-    return await ref
-        .watch(extensionRepositoryProvider)
-        .supportsPrivateInstalls();
-  } catch (_) {
-    return false;
-  }
+  return await ref
+      .watch(extensionRepositoryProvider)
+      .supportsPrivateInstalls();
 });
 
 @riverpod

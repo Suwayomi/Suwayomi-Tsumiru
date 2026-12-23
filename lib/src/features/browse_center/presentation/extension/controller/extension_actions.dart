@@ -101,7 +101,7 @@ class ExtensionActions {
         .read(authCredentialsStoreProvider.notifier)
         .captureSession();
     if (!_ref.mounted || !session()) return;
-    if (_ref.read(privateInstallsSupportedProvider).value != true) {
+    if (_ref.read(privateInstallsSupportedProvider).asData?.value != true) {
       _ref.invalidate(privateInstallsSupportedProvider);
     }
     _ref.invalidate(extensionProvider);

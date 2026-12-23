@@ -221,7 +221,7 @@ class _DialogBody extends HookConsumerWidget {
           ),
         ],
       );
-    }, refresh: () => ref.invalidate(extensionProvider));
+    }, refresh: () => ref.read(extensionActionsProvider).refreshList());
   }
 }
 

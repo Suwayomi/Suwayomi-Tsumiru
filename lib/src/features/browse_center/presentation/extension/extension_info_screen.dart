@@ -12,6 +12,7 @@ import '../../domain/content_rating.dart';
 import '../../domain/extension/extension_model.dart';
 import '../../domain/source/source_model.dart';
 import '../source/controller/source_controller.dart';
+import 'controller/extension_actions.dart';
 import 'controller/extension_controller.dart';
 import 'widgets/extension_list_tile.dart';
 
@@ -120,7 +121,7 @@ class ExtensionInfoScreen extends HookConsumerWidget {
           ),
         ],
       );
-    }, refresh: () => ref.invalidate(extensionProvider));
+    }, refresh: () => ref.read(extensionActionsProvider).refreshList());
     final scaffold = Scaffold(
       appBar: topBar
           ? null

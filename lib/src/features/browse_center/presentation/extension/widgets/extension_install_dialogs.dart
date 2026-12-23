@@ -8,6 +8,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/app_utils.dart';
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
@@ -21,7 +23,13 @@ Future<bool?> askInstallPrivately(
   WidgetRef ref,
   String name,
 ) async {
-  if (ref.read(privateInstallsSupportedProvider).value != true) return false;
+  final supported = await AppUtils.guard(
+    () => ref.read(privateInstallsSupportedProvider.future),
+    ref.read(toastProvider),
+  );
+  if (supported == null) return null;
+  if (!supported) return false;
+  if (!context.mounted) return null;
   var privately = false;
   return showDialog<bool>(
     context: context,
