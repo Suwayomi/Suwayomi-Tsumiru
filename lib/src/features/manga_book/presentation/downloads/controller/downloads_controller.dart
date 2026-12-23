@@ -1,12 +1,13 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/domain/account_access.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
-import '../../../../library/data/library_first_load.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/downloads/graphql/__generated__/fragment.graphql.dart';
@@ -20,9 +21,12 @@ Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
 
 @riverpod
 Future<DownloadStatusDto?> downloadStatus(Ref ref) async {
-  final repository = ref.watch(downloadsRepositoryProvider);
-  await afterLibraryFirstLoad(ref);
-  return repository.getDownloadStatus();
+  final firstScreen = ref.read(firstScreenLoadProvider);
+  final status = await ref
+      .watch(downloadsRepositoryProvider)
+      .getDownloadStatus();
+  if (status != null) firstScreen.answered(StartScreen.downloads);
+  return status;
 }
 
 @riverpod

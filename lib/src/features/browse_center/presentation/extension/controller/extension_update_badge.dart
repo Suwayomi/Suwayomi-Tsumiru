@@ -6,7 +6,7 @@
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../../library/data/library_first_load.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../data/extension_repository/extension_repository.dart';
 
@@ -17,7 +17,7 @@ Future<int> extensionUpdateBadgeCount(Ref ref) async {
   if (ref.watch(serverUnreachableProvider)) return 0;
   final repository = ref.watch(extensionRepositoryProvider);
   try {
-    await afterLibraryFirstLoad(ref);
+    await ref.read(firstScreenLoadProvider).wait();
     return await repository.getExtensionUpdateCount();
   } catch (_) {
     return 0;
