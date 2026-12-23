@@ -3070,7 +3070,7 @@
   "@serverUnreachableAction": {
     "description": "Button that opens the connection settings screen"
   },
-  "otherServerAtAddress": "Another Suwayomi server answers at this address. Nothing was sent to it.",
+  "otherServerAtAddress": "Another Suwayomi server answers at this address. You may be on another network. Nothing was sent to it.",
   "@otherServerAtAddress": {
     "description": "Banner shown when the server at the configured address is not the one the app was connected to"
   },
@@ -3082,7 +3082,7 @@
   "@otherServerConfirmTitle": {
     "description": "Title of the confirmation for accepting the other server"
   },
-  "otherServerConfirmMessage": "Do this if the server is yours, for example after reinstalling it. You will be signed out and need to sign in again.",
+  "otherServerConfirmMessage": "Only do this if the server is yours, for example after reinstalling it. If you are on another network, cancel: the app reconnects once you are back on yours. You will be signed out and need to sign in again.",
   "@otherServerConfirmMessage": {
     "description": "Body of the confirmation for accepting the other server"
   },

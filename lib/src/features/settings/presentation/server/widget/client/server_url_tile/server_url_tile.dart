@@ -162,13 +162,16 @@ class ServerExternalUrl extends _$ServerExternalUrl
 
   /// Accepts another server at the current address, such as one whose data
   /// was reset: signs out, so it is never sent the previous server's
-  /// credentials, and lets the next verification record it.
+  /// credentials, and lets the next verification record it. The LAN address
+  /// stays: a server set up again usually keeps it.
   Future<void> acceptServerAtAddress() async {
     final lease = ref.keepAlive();
     try {
       await ref
           .read(backgroundDownloadControllerProvider)
-          .changeIdentity(() => clearCredentialsForServerChange(ref));
+          .changeIdentity(
+            () => clearCredentialsForServerChange(ref, keepLanUrl: true),
+          );
     } finally {
       lease.close();
     }
@@ -432,14 +435,17 @@ bool _isDifferentServerBase(String? a, String? b) {
 }
 
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.
-Future<void> clearCredentialsForServerChange(Ref ref) async {
+Future<void> clearCredentialsForServerChange(
+  Ref ref, {
+  bool keepLanUrl = false,
+}) async {
   await ref.read(signedOutProvider.notifier).set(true);
   ref.read(needsReauthProvider.notifier).set(false);
   await ref.read(credentialsProvider.notifier).set(null);
   await ref
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
-  ref.read(serverLanUrlProvider.notifier).update(null);
+  if (!keepLanUrl) ref.read(serverLanUrlProvider.notifier).update(null);
   await forgetServerInstance(ref.read(sharedPreferencesProvider));
   ServerInstanceLock.instance.reset();
 }

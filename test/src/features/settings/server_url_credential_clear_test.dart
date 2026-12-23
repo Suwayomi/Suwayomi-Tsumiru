@@ -118,7 +118,7 @@ void main() {
   );
 
   test(
-    'accepting another server at the address keeps no credentials',
+    'accepting another server at the address keeps the addresses only',
     () async {
       const url = 'http://192.168.1.10:4567';
       final c = await _container();
@@ -127,6 +127,8 @@ void main() {
       final external = c.read(serverExternalUrlProvider.notifier);
       await external.update(url);
       final prefs = c.read(sharedPreferencesProvider);
+      c.listen(serverLanUrlProvider, (_, _) {}, fireImmediately: true);
+      c.read(serverLanUrlProvider.notifier).update('http://192.168.1.20:4567');
       await pinServerInstanceId(prefs, url, 'server-a');
       final store = c.read(authCredentialsStoreProvider.notifier);
       await store.saveSimpleLoginCookie('JSESSIONID=abc');
@@ -139,6 +141,7 @@ void main() {
       expect(await c.read(credentialsProvider.future), isNull);
       expect(pinnedServerInstanceId(prefs, url), isNull);
       expect(c.read(serverExternalUrlProvider), url);
+      expect(c.read(serverLanUrlProvider), 'http://192.168.1.20:4567');
     },
   );
 

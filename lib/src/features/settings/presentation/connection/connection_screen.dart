@@ -118,7 +118,7 @@ class ConnectionScreen extends HookConsumerWidget {
               child: ListView(
                 padding: settingsPagePadding(context),
                 children: [
-                  const OtherServerBanner(),
+                  const OtherServerBanner(canAccept: true),
                   // Keep recovery available after dismissal so offline mode can be re-enabled.
                   const OfflineServerMismatchBanner(showAfterDismissal: true),
                   if (isDesktopPlatform && !hosted) const LocalServerSection(),

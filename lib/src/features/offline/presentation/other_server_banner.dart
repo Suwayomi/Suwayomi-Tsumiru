@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,12 +18,15 @@ import '../../settings/presentation/server/widget/client/server_url_tile/server_
 import '../data/other_server_at_address.dart';
 import '../data/server_reachability.dart';
 
-/// Says that another Suwayomi answers at the server's address, and lets the
-/// user accept it when it is theirs, such as after a reinstall.
+/// Says that another Suwayomi answers at the server's address. Usually the
+/// device is on another network where that private address is someone else's,
+/// so only the connection settings, with [canAccept], offer to use it: it may
+/// be the user's own server after a reinstall.
 class OtherServerBanner extends ConsumerWidget {
-  const OtherServerBanner({super.key, this.onRetry});
+  const OtherServerBanner({super.key, this.onRetry, this.canAccept = false});
 
   final VoidCallback? onRetry;
+  final bool canAccept;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,22 +37,29 @@ class OtherServerBanner extends ConsumerWidget {
       content: Text(context.l10n.otherServerAtAddress),
       leading: const Icon(FluentIcons.server_24_regular),
       actions: [
-        TextButton(
-          onPressed: () => _confirmUse(context, ref),
-          child: Text(context.l10n.otherServerUse),
-        ),
-        if (onRetry != null)
+        if (canAccept)
           TextButton(
-            onPressed: () {
-              ServerInstanceLock.instance.recheckRefused();
-              ref.read(viewOfflineNowProvider.notifier).set(false);
-              ref.read(serverUnreachableProvider.notifier).set(false);
-              onRetry!();
-            },
-            child: Text(context.l10n.refresh),
+            onPressed: () => _confirmUse(context, ref),
+            child: Text(context.l10n.otherServerUse),
           ),
+        TextButton(
+          onPressed: () => _refresh(ref),
+          child: Text(context.l10n.refresh),
+        ),
       ],
     );
+  }
+
+  void _refresh(WidgetRef ref) {
+    final onRetry = this.onRetry;
+    if (onRetry == null) {
+      unawaited(ref.read(otherServerAtAddressProvider.notifier).checkAgain());
+      return;
+    }
+    ServerInstanceLock.instance.recheckRefused();
+    ref.read(viewOfflineNowProvider.notifier).set(false);
+    ref.read(serverUnreachableProvider.notifier).set(false);
+    onRetry();
   }
 
   Future<void> _confirmUse(BuildContext context, WidgetRef ref) async {
