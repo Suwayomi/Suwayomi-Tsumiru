@@ -7,8 +7,11 @@ import '../../../constants/app_sizes.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/misc/app_utils.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../widgets/web_selection_area.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -32,8 +35,16 @@ class ManageUsersScreen extends HookConsumerWidget {
     final users = access.canManageUsers
         ? ref.watch(accountUsersProvider(page))
         : null;
+    final deleting = useState(false);
+    final deleteSupported =
+        ref.watch(accountCreationPermissionsProvider).value?.deleteUser ??
+        false;
+    final permissionLabels = accountPermissionLabels(context, ref);
     Future<void> refresh() async {
       ref.invalidate(accountUsersProvider);
+      if (ref.read(accountCreationPermissionsProvider).hasError) {
+        ref.invalidate(accountCreationPermissionsProvider);
+      }
       if (access.canManageUsers) {
         await ref.read(accountUsersProvider(page).future);
       }
@@ -146,6 +157,73 @@ class ManageUsersScreen extends HookConsumerWidget {
                                             );
                                           }
                                         }
+
+                                        Future<void> deleteUser() async {
+                                          final confirmed =
+                                              await confirmAction(
+                                                context,
+                                                title: context.l10n
+                                                    .accountDeleteTitle(
+                                                      user.username,
+                                                    ),
+                                                message: context
+                                                    .l10n
+                                                    .accountDeleteMessage,
+                                                action: context.l10n.delete,
+                                              );
+                                          if (!confirmed ||
+                                              !context.mounted) {
+                                            return;
+                                          }
+                                          deleting.value = true;
+                                          try {
+                                            final deleted =
+                                                await AppUtils.guard(
+                                                  () async {
+                                                    await ref
+                                                        .read(
+                                                          accountRepositoryProvider,
+                                                        )
+                                                        .deleteAccount(user.id);
+                                                    return true;
+                                                  },
+                                                  ref.read(toastProvider),
+                                                );
+                                            if (!context.mounted) return;
+                                            ref.invalidate(
+                                              accountUsersProvider,
+                                            );
+                                            if (deleted == true &&
+                                                data.nodes.length == 1 &&
+                                                cursors.value.length > 1) {
+                                              cursors.value = cursors.value
+                                                  .sublist(
+                                                    0,
+                                                    cursors.value.length - 1,
+                                                  );
+                                            }
+                                          } finally {
+                                            if (context.mounted) {
+                                              deleting.value = false;
+                                            }
+                                          }
+                                        }
+
+                                        final canDelete =
+                                            deleteSupported &&
+                                            user.id != 1 &&
+                                            user.id != access.user?.id &&
+                                            (!user.roles.contains(
+                                                  Enum$UserRole.ADMIN,
+                                                ) ||
+                                                access.canEditRoles);
+                                        final editButton = IconButton(
+                                          tooltip: context.l10n.edit,
+                                          icon: const Icon(
+                                            FluentIcons.edit_24_regular,
+                                          ),
+                                          onPressed: editUser,
+                                        );
                                         return ListTile(
                                           title: Text(user.username),
                                           subtitle: Text(
@@ -154,15 +232,37 @@ class ManageUsersScreen extends HookConsumerWidget {
                                               Enum$UserRole.USER => context.l10n.accountRoleUser,
                                               Enum$UserRole.VISITOR => context.l10n.accountRoleVisitor,
                                               Enum$UserRole.$unknown => context.l10n.accountRoleUnknown,
-                                            }).join(', ')} · ${context.l10n.accountPermissionsSummary(accountPermissionLabels(context).keys.where(AccountAccess(capability: AccountCapability.supported, user: user).allows).length, accountPermissionLabels(context).length)}',
+                                            }).join(', ')} · ${context.l10n.accountPermissionsSummary(permissionLabels.keys.where(AccountAccess(capability: AccountCapability.supported, user: user).allows).length, permissionLabels.length)}',
                                           ),
-                                          trailing: IconButton(
-                                            tooltip: context.l10n.edit,
-                                            icon: const Icon(
-                                              FluentIcons.edit_24_regular,
-                                            ),
-                                            onPressed: editUser,
-                                          ),
+                                          trailing: deleteSupported
+                                              ? Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    editButton,
+                                                    Visibility(
+                                                      visible: canDelete,
+                                                      maintainSize: true,
+                                                      maintainAnimation: true,
+                                                      maintainState: true,
+                                                      child: IconButton(
+                                                        tooltip: canDelete
+                                                            ? context.l10n.delete
+                                                            : null,
+                                                        icon: const Icon(
+                                                          FluentIcons
+                                                              .delete_24_regular,
+                                                        ),
+                                                        onPressed:
+                                                            canDelete &&
+                                                                !deleting.value
+                                                            ? deleteUser
+                                                            : null,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                )
+                                              : editButton,
                                           onTap: editUser,
                                         );
                                       }),

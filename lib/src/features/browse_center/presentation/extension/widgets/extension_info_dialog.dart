@@ -17,7 +17,6 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../domain/content_rating.dart';
@@ -26,6 +25,7 @@ import '../../../domain/source/source_model.dart';
 import '../../source/controller/source_controller.dart';
 import '../controller/extension_actions.dart';
 import '../controller/extension_controller.dart';
+import 'extension_install_dialogs.dart';
 
 Future<void> openExtensionInfo(
   BuildContext context, {
@@ -106,6 +106,16 @@ class _DialogHeader extends ConsumerWidget {
                         style: context.theme.textTheme.titleLarge,
                       ),
                     ),
+                    if (extension != null && extension.isPrivate)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          context.l10n.extensionPrivate,
+                          style: context.theme.textTheme.titleSmall?.copyWith(
+                            color: context.theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                     if (extension != null &&
                         isNsfwFromWarning(extension.contentWarning))
                       Padding(
@@ -277,12 +287,7 @@ class _DialogActions extends StatelessWidget {
   }) async {
     if (confirm) {
       final context = ref.context;
-      if (!await confirmAction(
-            context,
-            title: context.l10n.uninstall,
-            message: context.l10n.confirmUninstallMessage,
-            action: context.l10n.uninstall,
-          ) ||
+      if (!await confirmExtensionUninstall(context, ref, extension) ||
           !context.mounted) {
         return;
       }
@@ -332,15 +337,24 @@ class _DialogActions extends StatelessWidget {
       buttons.add(
         OutlinedButton.icon(
           onPressed: canInstall && !busy
-              ? () => _run(context.l10n.installing, (actions) async {
-                  if (extension.pkgName.isBlank) {
-                    throw context.l10n.errorExtension;
-                  }
-                  await actions.install(
-                    extension.pkgName,
-                    languageCode: languageCode,
+              ? () async {
+                  final privately = await askInstallPrivately(
+                    context,
+                    ref,
+                    extension.name,
                   );
-                })
+                  if (privately == null || !context.mounted) return;
+                  await _run(context.l10n.installing, (actions) async {
+                    if (extension.pkgName.isBlank) {
+                      throw context.l10n.errorExtension;
+                    }
+                    await actions.install(
+                      extension.pkgName,
+                      languageCode: languageCode,
+                      privately: privately,
+                    );
+                  });
+                }
               : null,
           icon: const Icon(FluentIcons.arrow_circle_down_24_regular, size: 20),
           label: Text(running ?? context.l10n.install),
@@ -363,23 +377,26 @@ class _DialogActions extends StatelessWidget {
           ),
         );
       }
-      buttons.add(
-        OutlinedButton.icon(
-          onPressed: canInstall && canUninstall && !busy
-              ? () => _run(context.l10n.reinstalling, (actions) async {
-                  if (extension.pkgName.isBlank) {
-                    throw context.l10n.errorExtension;
-                  }
-                  await actions.reinstall(
-                    extension.pkgName,
-                    languageCode: languageCode,
-                  );
-                })
-              : null,
-          icon: const Icon(FluentIcons.arrow_clockwise_24_regular, size: 20),
-          label: Text(running ?? context.l10n.reinstall),
-        ),
-      );
+      if (!(extension.isPrivate && access.canEditRoles)) {
+        buttons.add(
+          OutlinedButton.icon(
+            onPressed: canInstall && canUninstall && !busy
+                ? () => _run(context.l10n.reinstalling, (actions) async {
+                    if (extension.pkgName.isBlank) {
+                      throw context.l10n.errorExtension;
+                    }
+                    await actions.reinstall(
+                      extension.pkgName,
+                      languageCode: languageCode,
+                      privately: extension.isPrivate,
+                    );
+                  })
+                : null,
+            icon: const Icon(FluentIcons.arrow_clockwise_24_regular, size: 20),
+            label: Text(running ?? context.l10n.reinstall),
+          ),
+        );
+      }
       buttons.add(
         OutlinedButton.icon(
           onPressed: canUninstall && !busy

@@ -49,6 +49,8 @@ class ExtensionInfoScreen extends HookConsumerWidget {
             title: Text(context.l10n.extensionLanguage),
             trailing: Text(extension.language?.displayName ?? extension.lang),
           ),
+          if (extension.isPrivate)
+            ListTile(title: Text(context.l10n.extensionPrivate)),
           if (isNsfwFromWarning(extension.contentWarning))
             ListTile(title: Text(context.l10n.nsfw18)),
           if (extension.extensionStore != null ||

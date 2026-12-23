@@ -6,6 +6,7 @@ fragment ExtensionDto on ExtensionType {
   isInstalled
   contentWarning
   isObsolete
+  isPrivate
   lang
   name
   pkgName

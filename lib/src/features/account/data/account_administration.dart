@@ -60,7 +60,7 @@ Input$UpdateUserInput accountPermissionUpdate({
 
 final accountCreationPermissionsProvider = FutureProvider((ref) async {
   if (!ref.watch(settledAccountAccessProvider).canManageUsers) {
-    return (registration: false, user: false, codes: false);
+    return (registration: false, user: false, codes: false, deleteUser: false);
   }
   return ref.watch(accountRepositoryProvider).creationPermissionCapability();
 });

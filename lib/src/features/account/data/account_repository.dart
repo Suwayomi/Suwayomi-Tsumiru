@@ -25,7 +25,7 @@ class AccountRepository {
 
   final GraphQLClient client;
 
-  Future<({bool registration, bool user, bool codes})>
+  Future<({bool registration, bool user, bool codes, bool deleteUser})>
   creationPermissionCapability() => _admin(() async {
     Future<bool> hasField(String type, String collection, String field) async {
       final result = await client.query(
@@ -52,6 +52,7 @@ class AccountRepository {
       ),
       user: await hasField('RegisterInput', 'inputFields', 'userPermissions'),
       codes: await hasField('UserCodeType', 'fields', 'permissions'),
+      deleteUser: await hasField('Mutation', 'fields', 'deleteUser'),
     );
   });
 
@@ -230,6 +231,22 @@ class AccountRepository {
             )
             .getData((data) => data.updateUser.user);
       });
+
+  Future<void> deleteAccount(int userId) => _admin(() {
+    if (userId == 1 || userId == access?.call().user?.id) {
+      throw const AccountPermissionDenied(Enum$UserPermission.MANAGE_USERS);
+    }
+    return client
+        .mutate$DeleteAccount(
+          Options$Mutation$DeleteAccount(
+            fetchPolicy: FetchPolicy.noCache,
+            variables: Variables$Mutation$DeleteAccount(
+              input: Input$DeleteUserInput(userId: userId),
+            ),
+          ),
+        )
+        .getData((data) {});
+  });
 
   Future<void> setPassword(Input$SetPasswordInput input) => client
       .mutate$SetAccountPassword(

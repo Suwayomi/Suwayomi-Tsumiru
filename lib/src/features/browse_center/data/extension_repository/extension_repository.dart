@@ -32,6 +32,7 @@ class ExtensionRepository {
   Future<void> installExtensionFile(
     BuildContext context, {
     PlatformFile? file,
+    bool privately = false,
   }) async {
     permissions.require(Enum$UserPermission.INSTALL_EXTERNAL_EXTENSIONS);
     if ((file?.name).isBlank) {
@@ -48,29 +49,55 @@ class ExtensionRepository {
           )
         : await http.MultipartFile.fromPath('extensionFile', file.path!);
     permissions.require(Enum$UserPermission.INSTALL_EXTERNAL_EXTENSIONS);
-    await client
-        .mutate$InstallExternalExtension(
-          Options$Mutation$InstallExternalExtension(
-            variables: Variables$Mutation$InstallExternalExtension(
-              extensionFile: upload,
+    if (privately) {
+      await client
+          .mutate$InstallExternalExtensionPrivately(
+            Options$Mutation$InstallExternalExtensionPrivately(
+              variables:
+                  Variables$Mutation$InstallExternalExtensionPrivately(
+                    extensionFile: upload,
+                  ),
             ),
-          ),
-        )
-        .getData((data) => null);
+          )
+          .getData((data) => null);
+    } else {
+      await client
+          .mutate$InstallExternalExtension(
+            Options$Mutation$InstallExternalExtension(
+              variables: Variables$Mutation$InstallExternalExtension(
+                extensionFile: upload,
+              ),
+            ),
+          )
+          .getData((data) => null);
+    }
   }
 
-  Future<void> installExtension(String pkgName) => permissions.run(
+  Future<void> installExtension(
+    String pkgName, {
+    bool privately = false,
+  }) => permissions.run(
     Enum$UserPermission.INSTALL_EXTENSIONS,
-    () => client
-        .mutate$UpdateExtension(
-          Options$Mutation$UpdateExtension(
-            variables: Variables$Mutation$UpdateExtension(
-              id: pkgName,
-              install: true,
-            ),
-          ),
-        )
-        .getData((data) {}),
+    () => privately
+        ? client
+              .mutate$InstallExtensionPrivately(
+                Options$Mutation$InstallExtensionPrivately(
+                  variables: Variables$Mutation$InstallExtensionPrivately(
+                    id: pkgName,
+                  ),
+                ),
+              )
+              .getData((data) {})
+        : client
+              .mutate$UpdateExtension(
+                Options$Mutation$UpdateExtension(
+                  variables: Variables$Mutation$UpdateExtension(
+                    id: pkgName,
+                    install: true,
+                  ),
+                ),
+              )
+              .getData((data) {}),
   );
 
   Future<void> uninstallExtension(String pkgName) => permissions.run(
@@ -119,12 +146,34 @@ class ExtensionRepository {
       .getData((data) => data.extensions.totalCount)
       .then((value) => value ?? 0);
 
-  Future<List<Extension>?> getExtensionListStream() =>
-      client.mutate$FetchExtensionListStore().getData(
-        (data) => data.fetchExtensions?.extensions
-            .map(extensionFromStoreDto)
-            .toList(),
-      );
+  Future<List<Extension>?> getExtensionListStream({
+    bool withPrivate = false,
+  }) => withPrivate
+      ? client.mutate$FetchExtensionListPrivate().getData(
+          (data) => data.fetchExtensions?.extensions.toList(),
+        )
+      : client.mutate$FetchExtensionListStore().getData(
+          (data) => data.fetchExtensions?.extensions
+              .map(extensionFromStoreDto)
+              .toList(),
+        );
+
+  Future<bool> supportsPrivateInstalls() async {
+    final result = await client.query(
+      QueryOptions(
+        document: gql(
+          '{ __type(name: "UpdateExtensionPatchInput") { inputFields { name } } }',
+        ),
+        fetchPolicy: FetchPolicy.noCache,
+      ),
+    );
+    if (result.hasException) {
+      throw OperationMessageException(result.exception!);
+    }
+    final fields = result.data?['__type']?['inputFields'] as List<dynamic>?;
+    return fields?.any((entry) => entry['name'] == 'installPrivately') ??
+        false;
+  }
 }
 
 @riverpod

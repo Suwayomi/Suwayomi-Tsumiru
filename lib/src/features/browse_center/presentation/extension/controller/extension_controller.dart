@@ -4,12 +4,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
+import '../../../../account/data/account_providers.dart';
+import '../../../../account/domain/account_access.dart';
 import '../../../../settings/presentation/browse/widgets/show_nsfw_switch/show_nsfw_switch.dart';
 import '../../../data/extension_repository/extension_repository.dart';
 import '../../../domain/content_rating.dart';
@@ -17,12 +20,30 @@ import '../../../domain/extension/extension_model.dart';
 
 part 'extension_controller.g.dart';
 
+final privateInstallsSupportedProvider = FutureProvider<bool>((ref) async {
+  if (ref.watch(
+        settledAccountAccessProvider.select(
+          (access) => access.capability,
+        ),
+      ) !=
+      AccountCapability.supported) {
+    return false;
+  }
+  try {
+    return await ref
+        .watch(extensionRepositoryProvider)
+        .supportsPrivateInstalls();
+  } catch (_) {
+    return false;
+  }
+});
+
 @riverpod
-Future<List<Extension>?> extension(Ref ref) {
-  final result =
-      ref.watch(extensionRepositoryProvider).getExtensionListStream();
+Future<List<Extension>?> extension(Ref ref) async {
+  final repository = ref.watch(extensionRepositoryProvider);
   ref.keepAlive();
-  return result;
+  final supported = await ref.watch(privateInstallsSupportedProvider.future);
+  return repository.getExtensionListStream(withPrivate: supported);
 }
 
 @riverpod

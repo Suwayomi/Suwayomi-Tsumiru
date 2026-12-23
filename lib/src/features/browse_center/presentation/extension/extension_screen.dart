@@ -135,6 +135,12 @@ class ExtensionScreen extends HookConsumerWidget {
 
     final extensionMap = {...?extensionMapData.value};
     final installed = extensionMap.remove("installed");
+    final installedPublic = installed
+        ?.where((extension) => !extension.isPrivate)
+        .toList();
+    final installedPrivate = installed
+        ?.where((extension) => extension.isPrivate)
+        .toList();
     final update = extensionMap.remove("update");
     final all = extensionMap.remove("all");
 
@@ -200,11 +206,18 @@ class ExtensionScreen extends HookConsumerWidget {
                   child: Text(context.l10n.updateAll),
                 ),
               ),
-            if (installed.isNotBlank)
+            if (installedPublic.isNotBlank)
               ...extensionSet(
                 key: const ValueKey("installed"),
                 title: languageMap["installed"]?.displayName ?? "",
-                extensions: installed,
+                extensions: installedPublic,
+                desktop: desktop,
+              ),
+            if (installedPrivate.isNotBlank)
+              ...extensionSet(
+                key: const ValueKey("private"),
+                title: context.l10n.extensionInstalledPrivately,
+                extensions: installedPrivate,
                 desktop: desktop,
               ),
             if (all.isNotBlank)

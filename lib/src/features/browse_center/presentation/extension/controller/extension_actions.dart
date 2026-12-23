@@ -26,25 +26,45 @@ class ExtensionActions {
 
   ExtensionRepository get _repository => _ref.read(extensionRepositoryProvider);
 
-  Future<void> install(String pkgName, {String? languageCode}) =>
-      _refreshAfter((current) => _install(pkgName, languageCode, current));
+  Future<void> install(
+    String pkgName, {
+    String? languageCode,
+    bool privately = false,
+  }) => _refreshAfter(
+    (current) => _install(
+      pkgName,
+      languageCode,
+      current,
+      privately: privately,
+    ),
+  );
 
-  Future<void> reinstall(String pkgName, {String? languageCode}) =>
-      _refreshAfter((current) async {
-        final repository = _repository;
-        repository.permissions.require(Enum$UserPermission.INSTALL_EXTENSIONS);
-        repository.permissions.require(
-          Enum$UserPermission.UNINSTALL_EXTENSIONS,
-        );
-        await repository.uninstallExtension(pkgName);
-        if (!current()) return;
-        await _install(pkgName, languageCode, current);
-      });
+  Future<void> reinstall(
+    String pkgName, {
+    String? languageCode,
+    bool privately = false,
+  }) => _refreshAfter((current) async {
+    final repository = _repository;
+    repository.permissions.require(Enum$UserPermission.INSTALL_EXTENSIONS);
+    repository.permissions.require(
+      Enum$UserPermission.UNINSTALL_EXTENSIONS,
+    );
+    await repository.uninstallExtension(pkgName);
+    if (!current()) return;
+    await _install(pkgName, languageCode, current, privately: privately);
+  });
 
-  Future<void> installFile(BuildContext context, {PlatformFile? file}) =>
-      _refreshAfter(
-        (_) => _repository.installExtensionFile(context, file: file),
-      );
+  Future<void> installFile(
+    BuildContext context, {
+    PlatformFile? file,
+    bool privately = false,
+  }) => _refreshAfter(
+    (_) => _repository.installExtensionFile(
+      context,
+      file: file,
+      privately: privately,
+    ),
+  );
 
   Future<void> update(String pkgName) =>
       _refreshAfter((_) => _repository.updateExtension(pkgName));
@@ -58,9 +78,10 @@ class ExtensionActions {
   Future<void> _install(
     String pkgName,
     String? languageCode,
-    bool Function() current,
-  ) async {
-    await _repository.installExtension(pkgName);
+    bool Function() current, {
+    bool privately = false,
+  }) async {
+    await _repository.installExtension(pkgName, privately: privately);
     if (!current()) return;
     if (languageCode.isNotBlank) _enableSourceLanguage(languageCode!);
   }
@@ -80,6 +101,9 @@ class ExtensionActions {
         .read(authCredentialsStoreProvider.notifier)
         .captureSession();
     if (!_ref.mounted || !session()) return;
+    if (_ref.read(privateInstallsSupportedProvider).value != true) {
+      _ref.invalidate(privateInstallsSupportedProvider);
+    }
     _ref.invalidate(extensionProvider);
     await _ref.read(extensionProvider.future);
     if (!_ref.mounted || !session()) return;
