@@ -1569,6 +1569,25 @@
   "continueReadingButton": "Continue reading button",
   "languageBadge": "Language",
   "sourceBadge": "Source icon",
+  "noNewChapters": "No new chapters",
+  "noNewChaptersAfter": "After {count, plural, =1{1 month} other{{count} months}}",
+  "@noNewChaptersAfter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noNewChaptersMonths": "{count}mo",
+  "@noNewChaptersMonths": {
+    "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
   "sourceRemoved": "Source removed",
   "@sourceRemoved": {
     "description": "Downloads queue state when the series' source is no longer installed on the server"
@@ -3954,6 +3973,10 @@
   "extensionStoresEmpty": "You haven't added an extension store yet",
   "@extensionStoresEmpty": {
     "description": "Empty state text on the Extension stores screen"
+  },
+  "installFromFile": "Install from file",
+  "@installFromFile": {
+    "description": "Button that installs an extension from an APK file on the Extensions tab"
   },
   "nStores": "{count, plural, =1{1 store} other{{count} stores}}",
   "@nStores": {

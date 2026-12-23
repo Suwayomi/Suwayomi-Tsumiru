@@ -493,6 +493,8 @@ class _DisplayColumn extends ConsumerWidget {
           provider: outlineOnCoversProvider,
           onChanged: ref.read(outlineOnCoversProvider.notifier).update,
         ),
+        FilterSectionHeading(context.l10n.badgeLayout),
+        const BadgeLayoutList(),
       ],
     );
   }
@@ -505,6 +507,10 @@ class _BadgesColumn extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unreadMode =
         ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
+    final noNewChapters = ref.watch(noNewChaptersBadgeProvider) ?? false;
+    final thresholdMonths =
+        ref.watch(noNewChaptersThresholdMonthsProvider) ??
+        DBKeys.noNewChaptersThresholdMonths.initial as int;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -560,8 +566,34 @@ class _BadgesColumn extends ConsumerWidget {
           provider: languageBadgeProvider,
           onChanged: ref.read(languageBadgeProvider.notifier).update,
         ),
-        FilterSectionHeading(context.l10n.badgeLayout),
-        const BadgeLayoutList(),
+        _PanelCheckRow(
+          title: context.l10n.noNewChapters,
+          provider: noNewChaptersBadgeProvider,
+          onChanged: ref.read(noNewChaptersBadgeProvider.notifier).update,
+        ),
+        if (noNewChapters)
+          Padding(
+            padding: const EdgeInsets.only(left: 32),
+            child: RadioGroup<int>(
+              groupValue: thresholdMonths,
+              onChanged: (months) => ref
+                  .read(noNewChaptersThresholdMonthsProvider.notifier)
+                  .update(months),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final months in const [1, 3, 6])
+                    _PanelRadioRow<int>(
+                      value: months,
+                      onChanged: (next) => ref
+                          .read(noNewChaptersThresholdMonthsProvider.notifier)
+                          .update(next),
+                      title: context.l10n.noNewChaptersAfter(months),
+                    ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }

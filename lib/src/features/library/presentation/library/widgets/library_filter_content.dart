@@ -55,7 +55,10 @@ class LibraryFilterContent extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: SingleChildScrollView(child: LibraryFilterSegments()),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.only(right: 16),
+                    child: LibraryFilterSegments(),
+                  ),
                 ),
                 SizedBox(width: 24),
                 Expanded(child: _FilterRightColumn()),
@@ -398,7 +401,7 @@ typedef CategoryFilterSelection = ({
   Set<String> include,
   Set<String> exclude,
   ValueChanged<bool>? setEnabled,
-  void Function(int categoryId) toggle,
+  void Function(int categoryId, {bool fresh}) toggle,
 });
 
 bool? nextCategoryFilterValue(bool? current) {
@@ -419,20 +422,19 @@ CategoryFilterSelection buildCategorySelection({
 }) {
   final includeSet = (include ?? const <String>[]).toSet();
   final excludeSet = (exclude ?? const <String>[]).toSet();
-  void toggle(int id) {
+  void toggle(int id, {bool fresh = false}) {
+    final baseInclude = fresh ? <String>{} : includeSet;
+    final baseExclude = fresh ? <String>{} : excludeSet;
     final s = id.toString();
     final next = nextCategoryFilterValue(
-      excludeSet.contains(s) ? false : (includeSet.contains(s) ? true : null),
+      baseExclude.contains(s) ? false : (baseInclude.contains(s) ? true : null),
     );
-    final newInclude = Set<String>.from(includeSet)..remove(s);
-    final newExclude = Set<String>.from(excludeSet)..remove(s);
+    final newInclude = Set<String>.from(baseInclude)..remove(s);
+    final newExclude = Set<String>.from(baseExclude)..remove(s);
     if (next == true) newInclude.add(s);
     if (next == false) newExclude.add(s);
     write(newInclude.toList(), newExclude.toList());
-    if (setEnabled != null &&
-        (newInclude.isNotEmpty || newExclude.isNotEmpty)) {
-      setEnabled(true);
-    }
+    setEnabled?.call(newInclude.isNotEmpty || newExclude.isNotEmpty);
   }
 
   return (
@@ -445,10 +447,16 @@ CategoryFilterSelection buildCategorySelection({
 }
 
 CategoryFilterSelection libraryCategoryFilterSelection(WidgetRef ref) {
+  final include = ref.watch(libraryFilterCategoriesIncludeProvider);
+  final exclude = ref.watch(libraryFilterCategoriesExcludeProvider);
   return buildCategorySelection(
-    include: ref.watch(libraryFilterCategoriesIncludeProvider),
-    exclude: ref.watch(libraryFilterCategoriesExcludeProvider),
-    enabled: ref.watch(libraryFilterCategoriesProvider) ?? false,
+    include: include,
+    exclude: exclude,
+    enabled: libraryCategoryFilterApplies(
+      ref.watch(libraryFilterCategoriesProvider),
+      include,
+      exclude,
+    ),
     write: (include, exclude) {
       ref
           .read(libraryFilterCategoriesIncludeProvider.notifier)
@@ -462,7 +470,7 @@ CategoryFilterSelection libraryCategoryFilterSelection(WidgetRef ref) {
   );
 }
 
-class LibraryCategoryFilter extends ConsumerWidget {
+class LibraryCategoryFilter extends HookConsumerWidget {
   const LibraryCategoryFilter({
     super.key,
     this.source = libraryCategoryFilterSelection,
@@ -479,6 +487,7 @@ class LibraryCategoryFilter extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final menuOpen = useState(false);
     final s = source(ref);
     final categories = ref.watch(categoryControllerProvider).value ?? const [];
     String nameFor(String id) =>
@@ -487,58 +496,146 @@ class LibraryCategoryFilter extends ConsumerWidget {
             .map((c) => c.name)
             .firstOrNull ??
         id;
-    final summary = s.include.isEmpty && s.exclude.isEmpty
-        ? context.l10n.anyCategory
-        : [
-            for (final id in s.include) '+${nameFor(id)}',
-            for (final id in s.exclude) '−${nameFor(id)}',
-          ].join(', ');
     final scheme = context.theme.colorScheme;
     final setEnabled = s.setEnabled;
+    final desktop = context.usesDesktopShell;
+    final off = desktop && setEnabled != null && !s.enabled;
+    final include = off ? const <String>{} : s.include;
+    final exclude = off ? const <String>{} : s.exclude;
+    final summary = include.isEmpty && exclude.isEmpty
+        ? context.l10n.anyCategory
+        : [
+            for (final id in include) '+${nameFor(id)}',
+            for (final id in exclude) '−${nameFor(id)}',
+          ].join(', ');
+    final showCounts = desktop && source == libraryCategoryFilterSelection;
+    final inLibrary = {
+      for (final c in categories)
+        c.id: showCounts
+            ? ref.watch(categoryMangaListProvider(c.id)).value?.length
+            : null,
+    };
+    final box = Container(
+      padding: const EdgeInsets.only(left: 12, top: 4, bottom: 4, right: 4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              summary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.theme.textTheme.bodyMedium?.copyWith(
+                color: include.isEmpty && exclude.isEmpty
+                    ? scheme.onSurfaceVariant
+                    : null,
+              ),
+            ),
+          ),
+          if (desktop)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Icon(
+                menuOpen.value
+                    ? FluentIcons.chevron_up_24_regular
+                    : FluentIcons.chevron_down_24_regular,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          else
+            TextButton(
+              onPressed: () => _openDialog(context, source),
+              child: Text(context.l10n.edit),
+            ),
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         FilterSectionHeading(context.l10n.categories),
-        InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: setEnabled == null
-              ? () => _openDialog(context, source)
-              : () => setEnabled(!s.enabled),
-          child: Container(
-            padding: const EdgeInsets.only(
-              left: 12,
-              top: 4,
-              bottom: 4,
-              right: 4,
-            ),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.theme.textTheme.bodyMedium?.copyWith(
-                      color: s.include.isEmpty && s.exclude.isEmpty
-                          ? scheme.onSurfaceVariant
-                          : null,
+        if (desktop)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final themed = context.theme.menuTheme.style;
+              final outline = BorderSide(color: scheme.outline);
+              return MenuAnchor(
+                onOpen: () => menuOpen.value = true,
+                onClose: () => menuOpen.value = false,
+                alignmentOffset: const Offset(0, 4),
+                style: MenuStyle(
+                  backgroundColor:
+                      themed?.backgroundColor ??
+                      WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+                  side: themed?.side ?? WidgetStatePropertyAll(outline),
+                  shape:
+                      themed?.shape ??
+                      WidgetStatePropertyAll(
+                        RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: outline,
+                        ),
+                      ),
+                  visualDensity: themed?.visualDensity ?? VisualDensity.standard,
+                  minimumSize: WidgetStatePropertyAll(Size(width, 0)),
+                  maximumSize: WidgetStatePropertyAll(Size(width, 320)),
+                ),
+                menuChildren: [
+                  for (final cat in categories)
+                    MenuItemButton(
+                      style: MenuItemButton.styleFrom(
+                        minimumSize: Size(width, 40),
+                      ),
+                      closeOnActivate: false,
+                      leadingIcon: _categoryFilterStateIcon(
+                        context,
+                        off ? null : _categoryFilterStateFor(s, cat.id),
+                      ),
+                      onPressed: () => s.toggle(cat.id, fresh: off),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              cat.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (inLibrary[cat.id] != null) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              '${inLibrary[cat.id]}',
+                              style: context.theme.textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
+                ],
+                builder: (context, menu, _) => InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                  child: box,
                 ),
-                TextButton(
-                  onPressed: () => _openDialog(context, source),
-                  child: Text(context.l10n.edit),
-                ),
-              ],
-            ),
+              );
+            },
+          )
+        else
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: setEnabled == null || (s.include.isEmpty && s.exclude.isEmpty)
+                ? () => _openDialog(context, source)
+                : () => setEnabled(!s.enabled),
+            child: box,
           ),
-        ),
       ],
     );
   }
@@ -778,6 +875,28 @@ class LibraryTagFilter extends HookConsumerWidget {
 }
 
 /// null ignores a category, true includes, false excludes; any selection enables the filter.
+bool? _categoryFilterStateFor(CategoryFilterSelection s, int id) {
+  final idStr = id.toString();
+  if (s.exclude.contains(idStr)) return false;
+  if (s.include.contains(idStr)) return true;
+  return null;
+}
+
+Widget _categoryFilterStateIcon(BuildContext context, bool? value) {
+  final activeColor = context.theme.colorScheme.primary;
+  final excludeColor = context.theme.colorScheme.error;
+  if (value == null) {
+    return Icon(
+      FluentIcons.checkbox_unchecked_24_regular,
+      color: context.theme.unselectedWidgetColor,
+    );
+  } else if (value == true) {
+    return Icon(FluentIcons.checkbox_checked_24_regular, color: activeColor);
+  } else {
+    return Icon(FluentIcons.dismiss_square_24_regular, color: excludeColor);
+  }
+}
+
 class CategoryFilterDialog extends ConsumerWidget {
   const CategoryFilterDialog({
     super.key,
@@ -786,32 +905,10 @@ class CategoryFilterDialog extends ConsumerWidget {
 
   final CategoryFilterSource source;
 
-  Widget _leadingIcon(BuildContext context, bool? value) {
-    final activeColor = context.theme.colorScheme.primary;
-    final excludeColor = context.theme.colorScheme.error;
-    if (value == null) {
-      return Icon(
-        FluentIcons.checkbox_unchecked_24_regular,
-        color: context.theme.unselectedWidgetColor,
-      );
-    } else if (value == true) {
-      return Icon(FluentIcons.checkbox_checked_24_regular, color: activeColor);
-    } else {
-      return Icon(FluentIcons.dismiss_square_24_regular, color: excludeColor);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(categoryControllerProvider);
     final s = source(ref);
-
-    bool? stateFor(int id) {
-      final idStr = id.toString();
-      if (s.exclude.contains(idStr)) return false;
-      if (s.include.contains(idStr)) return true;
-      return null;
-    }
 
     final categories = categoriesAsync.value ?? [];
 
@@ -826,9 +923,9 @@ class CategoryFilterDialog extends ConsumerWidget {
                 itemCount: categories.length,
                 itemBuilder: (context, index) {
                   final cat = categories[index];
-                  final state = stateFor(cat.id);
+                  final state = _categoryFilterStateFor(s, cat.id);
                   return ListTile(
-                    leading: _leadingIcon(context, state),
+                    leading: _categoryFilterStateIcon(context, state),
                     title: Text(cat.name),
                     onTap: () => s.toggle(cat.id),
                   );

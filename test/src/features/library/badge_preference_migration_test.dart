@@ -67,6 +67,30 @@ void main() {
 
   });
 
+  test('saved right-side lists gain the no-new-chapters badge once', () async {
+    final prefs = await _migrated({
+      'badgeRightSide': ['onDevice', 'language', 'source'],
+    });
+    expect(prefs.getStringList('badgeRightSide'), [
+      'onDevice',
+      'language',
+      'source',
+      'noNewChapters',
+    ]);
+
+    await prefs.setStringList('badgeRightSide', [
+      'onDevice',
+      'language',
+      'source',
+    ]);
+    await migrateBadgePreferences(prefs);
+    expect(prefs.getStringList('badgeRightSide'), [
+      'onDevice',
+      'language',
+      'source',
+    ]);
+  });
+
   test('a later deliberate change survives the next launch', () async {
     final prefs = await _migrated({'unreadBadge': false, 'localBadge': true});
     expect(prefs.getInt('unreadBadgeMode'), UnreadBadgeMode.hidden.index);

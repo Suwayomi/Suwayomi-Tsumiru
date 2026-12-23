@@ -68,6 +68,7 @@ per-session seed), `trackerScore` (normalised 0–10 across scales).
 | Mode | Widget | Notes |
 |---|---|---|
 | `grid` | `MangaCoverGridTile` | Width-based auto-columns or fixed count |
+| `comfortableGrid` | `MangaCoverGridTile` | Default for new installs; title below the cover |
 | `list` | `MangaCoverListTile` | Fixed itemExtent 96 |
 | `descriptiveList` | `MangaCoverDescriptiveListTile` | Fixed itemExtent 176 |
 | `coverOnly` | `MangaCoverGridTile(showTitle: false)` | Same grid delegate as grid; distinct icon (`view_comfy_rounded`) |
@@ -84,6 +85,17 @@ is 0 the width-based auto-delegate (`mangaCoverGridDelegate`, default 192 px) is
 is on. Providers live in `manga_cover/providers/`, shared with browse.
 Continue-reading overlay button (`showContinueReadingButtonProvider`) opens the
 first unread chapter directly.
+
+`noNewChaptersBadge` (default **false**) shows the whole months since the latest
+chapter upload once it reaches `noNewChaptersThresholdMonths` (1, 3 or 6, default 3).
+Completed, cancelled, on-hiatus and local series never show it.
+
+`badgeOrder` and `badgeRightSide` hold the badge layout. When a cover is too narrow,
+`MangaBadgesRow` drops whole badges starting furthest from their corner. Each side
+keeps its own corner badge, and the no-new-chapters badge is pinned to the corner
+of its side, so on the right it outlives the other right badges. When both corner
+badges cannot fit whole, the right one disappears; the left corner badge is never
+pushed out.
 
 ## Grouping
 
@@ -109,13 +121,15 @@ The library selection bar offers per-series server download presets: Next and Un
 The organizer sheet (`LibraryMangaOrganizer`) has four tabs:
 
 - **Filter** — tri-state filters (unread, downloaded, completed, started, bookmarked,
-  on-device, lewd); minimum-rating row; category include/exclude dialog; tag
+  on-device, lewd); minimum-rating row; category include/exclude (dialog on phones,
+  dropdown in the desktop shell); tag
   include/exclude dialog (options from `libraryTagListProvider`); per-tracker tri-state
   rows. Single logged-in tracker collapses heading + row into one "Tracked" toggle tile
   (Komikku LibrarySettingsDialog.kt:190-215 parity).
 - **Sort** — `MangaSort` radio + direction toggle.
 - **Display** — display mode radio; portrait/landscape column count sliders;
-  badge toggles (downloaded, unread, continue-reading, language, local, source);
+  badge toggles (downloaded, unread, continue-reading, language, local, source,
+  no new chapters);
   tab-section toggles (category tabs, show hidden, item count).
 - **Group** — grouping mode radio (BY_TRACK_STATUS shown only when trackers present).
 
@@ -125,10 +139,11 @@ The organizer sheet (`LibraryMangaOrganizer`) has four tabs:
 `mangaFilter{Downloaded,Unread,Completed,Started,Bookmarked,Offline,Lewd}` (`null`),
 per-tracker filter map, category include/exclude lists, tag include/exclude lists
 (`filterTags`/`filterTagsInclude`/`filterTagsExclude`), `mangaFilterMinRating` (0),
-`libraryDisplayMode` (`grid`), `libraryPortraitColumns` (0 = auto),
+`libraryDisplayMode` (`comfortableGrid`), `libraryPortraitColumns` (0 = auto),
 `libraryLandscapeColumns` (0 = auto), `downloadedBadge` (`false`),
 `unreadBadge` (`true`), `languageBadge` (`false`), `useLangIcon` (`false`),
-`localBadge` (`false`), `sourceBadge` (`false`),
+`localBadge` (`false`), `sourceBadge` (`false`), `noNewChaptersBadge` (`false`),
+`noNewChaptersThresholdMonths` (3),
 `showContinueReadingButton` (`false`), `categoryTabs` (`true`),
 `showHiddenCategories` (`false`), `categoryNumberOfItems` (`false`),
 `libraryGroupType` (0 = BY_DEFAULT), `gridMangaCoverMinWidth` (unset by default; falls back to `128.0` on compact screens and `160.0` in the desktop shell).

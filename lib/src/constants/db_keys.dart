@@ -62,11 +62,13 @@ enum DBKeys {
   readProgressBar(false),
   languageBadge(false),
   sourceBadge(false),
+  noNewChaptersBadge(false),
+  noNewChaptersThresholdMonths(3),
   libraryGridStyle(LibraryGridStyle.uniform),
   outlineOnCovers(true),
   // Persist LibraryBadge ids; badgeRightSide assigns physical top-right placement.
   badgeOrder(<String>[]),
-  badgeRightSide(<String>['onDevice', 'language', 'source']),
+  badgeRightSide(<String>['onDevice', 'language', 'source', 'noNewChapters']),
   limitTitleLines(true),
   listScale(1.0),
   libraryGroupStyle(LibraryGroupStyle.tabs),
@@ -103,7 +105,7 @@ enum DBKeys {
   chapterSort(ChapterSort.source),
   chapterSortDirection(false), // asc=true, dsc=false
   chapterDisplay(ChapterDisplay.sourceTitle),
-  libraryDisplayMode(DisplayMode.grid),
+  libraryDisplayMode(DisplayMode.comfortableGrid),
   sourceDisplayMode(DisplayMode.grid),
   globalSearchSourceFilter(GlobalSearchSourceFilter.pinned),
   gridMangaCoverMinWidth(null),

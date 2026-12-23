@@ -936,6 +936,14 @@ class LibraryEntryFilters extends _$LibraryEntryFilters {
   void update(Map<String, bool?> value) => state = value;
 }
 
+bool libraryCategoryFilterApplies(
+  bool? enabled,
+  List<String>? include,
+  List<String>? exclude,
+) =>
+    (enabled ?? false) &&
+    ((include?.isNotEmpty ?? false) || (exclude?.isNotEmpty ?? false));
+
 @riverpod
 int libraryFilterActiveCount(Ref ref) {
   final options = ref.watch(
@@ -952,7 +960,13 @@ int libraryFilterActiveCount(Ref ref) {
     if (ref.watch(provider) != null) count++;
   }
   if ((ref.watch(libraryMangaFilterMinRatingProvider) ?? 0) > 0) count++;
-  if (ref.watch(libraryFilterCategoriesProvider).ifNull(false)) count++;
+  if (libraryCategoryFilterApplies(
+    ref.watch(libraryFilterCategoriesProvider),
+    ref.watch(libraryFilterCategoriesIncludeProvider),
+    ref.watch(libraryFilterCategoriesExcludeProvider),
+  )) {
+    count++;
+  }
   if (ref.watch(libraryFilterTagsProvider).ifNull(false)) count++;
   return count;
 }

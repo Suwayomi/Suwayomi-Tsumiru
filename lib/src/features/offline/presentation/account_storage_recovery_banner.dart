@@ -153,7 +153,7 @@ class _ProgressChoicesState extends State<_ProgressChoices> {
     return AlertDialog(
       title: Text(l10n.offlineRecoveryReview),
       content: SizedBox(
-        width: double.maxFinite,
+        width: context.usesDesktopShell ? 560 : double.maxFinite,
         height: MediaQuery.sizeOf(context).height * .6,
         child: ListView.builder(
           itemCount: widget.conflicts.length + 1,

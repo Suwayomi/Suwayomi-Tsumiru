@@ -10,18 +10,79 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../constants/language_list.dart';
+import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../account/data/account_providers.dart';
+import '../../data/extension_store_repository/extension_store_repository.dart';
 import '../../domain/extension/extension_model.dart';
+import '../../domain/extension_store/extension_store_model.dart';
 import '../browse/browse_no_search_results.dart';
 import '../browse/browse_section_grid.dart';
+import '../extension_store/widgets/add_store_dialog.dart';
 import 'controller/extension_actions.dart';
 import 'controller/extension_controller.dart';
 import 'widgets/extension_card.dart';
 import 'widgets/extension_list_tile.dart';
+import 'widgets/install_extension_file.dart';
+
+class _EmptyExtensionsState extends ConsumerWidget {
+  const _EmptyExtensionsState({required this.onRefresh});
+
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final access = ref.watch(settledAccountAccessProvider);
+    final canManageStores = access.allows(
+      Enum$UserPermission.MANAGE_EXTENSION_STORES,
+    );
+    final canInstall = access.allows(
+      Enum$UserPermission.INSTALL_EXTERNAL_EXTENSIONS,
+    );
+    final storeData = ref.watch(extensionStoreListProvider);
+    final noStores =
+        storeData.hasValue &&
+        (storeData.value?.stores ?? const <ExtensionStore>[]).isEmpty;
+    final showAddStore = noStores && canManageStores;
+
+    return Emoticons(
+      title: showAddStore
+          ? context.l10n.extensionStoresEmpty
+          : context.l10n.extensionListEmpty,
+      button: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (showAddStore)
+            FilledButton(
+              onPressed: () => showAddStoreDialog(context, {
+                ...?storeData.value?.stores.map((store) => store.indexUrl),
+              }),
+              child: Text(context.l10n.addExtensionStore),
+            ),
+          if (canInstall)
+            OutlinedButton(
+              onPressed: () => extensionFilePicker(ref, context),
+              child: Text(context.l10n.installFromFile),
+            ),
+          TextButton(
+            onPressed: () {
+              // ignore: unused_result
+              ref.refresh(extensionStoreListProvider.future);
+              onRefresh();
+            },
+            child: Text(context.l10n.refresh),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class ExtensionScreen extends HookConsumerWidget {
   const ExtensionScreen({super.key});
@@ -111,13 +172,7 @@ class ExtensionScreen extends HookConsumerWidget {
             extensionMap.values.any((list) => list.isNotBlank);
         if (!hasVisible) {
           if (query.isNotBlank) return const BrowseNoSearchResults();
-          return Emoticons(
-            title: context.l10n.extensionListEmpty,
-            button: TextButton(
-              onPressed: refresh,
-              child: Text(context.l10n.refresh),
-            ),
-          );
+          return _EmptyExtensionsState(onRefresh: refresh);
         }
         final scrollView = CustomScrollView(
           slivers: [

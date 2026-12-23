@@ -12,12 +12,27 @@ import '../../../constants/enum.dart';
 /// Marks completed migration so later user choices survive relaunch.
 const kBadgePrefsMigratedKey = 'badgePrefsRevampMigrated';
 
+const kBadgeNoNewChaptersRightSideMigratedKey =
+    'badgeNoNewChaptersRightSideMigrated';
+
 const _kLegacyUnreadBadge = 'unreadBadge';
 const _kLegacyLocalBadge = 'localBadge';
 const _kLegacyUseLangIcon = 'useLangIcon';
 
 /// Migrates legacy badge preferences once, preserving disabled unread badges and source icons.
 Future<void> migrateBadgePreferences(SharedPreferences prefs) async {
+  if (prefs.getBool(kBadgeNoNewChaptersRightSideMigratedKey) != true) {
+    final rightSide = prefs.getStringList(DBKeys.badgeRightSide.name);
+    if (rightSide != null &&
+        !rightSide.contains(LibraryBadge.noNewChapters.id)) {
+      await prefs.setStringList(DBKeys.badgeRightSide.name, [
+        ...rightSide,
+        LibraryBadge.noNewChapters.id,
+      ]);
+    }
+    await prefs.setBool(kBadgeNoNewChaptersRightSideMigratedKey, true);
+  }
+
   if (prefs.getBool(kBadgePrefsMigratedKey) == true) return;
 
   if (prefs.getBool(_kLegacyUnreadBadge) == false &&
