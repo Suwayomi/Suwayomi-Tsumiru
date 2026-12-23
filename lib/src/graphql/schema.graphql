@@ -921,6 +921,7 @@ type ExtensionType {
   isNsfw: Boolean! @deprecated(reason: "Removed in extension api v1.6, replace with contentWarning")
   isObsolete: Boolean!
   isPrivate: Boolean!
+  isPrivateOwner: Boolean!
   jarUrl: String
   lang: String!
   name: String!

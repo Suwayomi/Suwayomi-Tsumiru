@@ -174,6 +174,7 @@ class ExtensionRepository {
         'installPrivately',
       ),
       hasGraphQLField(client, 'ExtensionType', 'fields', 'isPrivate'),
+      hasGraphQLField(client, 'ExtensionType', 'fields', 'isPrivateOwner'),
       hasGraphQLField(
         client,
         'UserPermission',

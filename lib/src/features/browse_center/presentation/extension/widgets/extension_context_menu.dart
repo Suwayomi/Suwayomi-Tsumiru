@@ -48,6 +48,8 @@ Future<void> showExtensionContextMenu({
   final canUninstall = access.allows(Enum$UserPermission.UNINSTALL_EXTENSIONS);
   final installed = extension.isInstalled.ifNull();
   final hasUpdate = extension.hasUpdate.ifNull();
+  final showReinstall = extension.showsReinstall(access);
+  final showUninstall = extension.showsUninstall(access);
 
   final extensionSources =
       ref
@@ -88,7 +90,8 @@ Future<void> showExtensionContextMenu({
             label: context.l10n.settings,
           ),
         ),
-      const PopupMenuDivider(),
+      if (hasUpdate || !installed || showReinstall || showUninstall)
+        const PopupMenuDivider(),
       if (hasUpdate)
         PopupMenuItem(
           enabled: canInstall,
@@ -99,7 +102,7 @@ Future<void> showExtensionContextMenu({
           ),
         ),
       if (installed) ...[
-        if (!(extension.isPrivate && access.canEditRoles))
+        if (showReinstall)
           PopupMenuItem(
             enabled: canInstall && canUninstall,
             onTap: () => guard(
@@ -114,14 +117,15 @@ Future<void> showExtensionContextMenu({
               label: context.l10n.reinstall,
             ),
           ),
-        PopupMenuItem(
-          enabled: canUninstall,
-          onTap: uninstall,
-          child: _RedMenuRow(
-            icon: FluentIcons.delete_24_regular,
-            label: '${context.l10n.uninstall}...',
+        if (showUninstall)
+          PopupMenuItem(
+            enabled: canUninstall,
+            onTap: uninstall,
+            child: _RedMenuRow(
+              icon: FluentIcons.delete_24_regular,
+              label: '${context.l10n.uninstall}...',
+            ),
           ),
-        ),
       ] else
         PopupMenuItem(
           enabled: canInstall,

@@ -311,6 +311,7 @@ class _DialogActions extends StatelessWidget {
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
     );
+    final showUninstall = extension.showsUninstall(access);
     final running = runningAction.value;
     final busy = running != null;
     final installed = extension.isInstalled.ifNull();
@@ -318,20 +319,23 @@ class _DialogActions extends StatelessWidget {
     final languageCode = extension.language?.code;
     final buttons = <Widget>[];
     if (extension.isObsolete.ifNull()) {
+      final obsoleteLabel = Text(
+        running ?? context.l10n.obsolete,
+        style: TextStyle(color: context.colorScheme.error),
+      );
       buttons.add(
-        OutlinedButton(
-          onPressed: installed && canUninstall && !busy
-              ? () => _run(
-                  context.l10n.uninstalling,
-                  (actions) => actions.uninstall(extension.pkgName),
-                  confirm: true,
-                )
-              : null,
-          child: Text(
-            running ?? context.l10n.obsolete,
-            style: TextStyle(color: context.colorScheme.error),
-          ),
-        ),
+        showUninstall
+            ? OutlinedButton(
+                onPressed: installed && canUninstall && !busy
+                    ? () => _run(
+                        context.l10n.uninstalling,
+                        (actions) => actions.uninstall(extension.pkgName),
+                        confirm: true,
+                      )
+                    : null,
+                child: obsoleteLabel,
+              )
+            : obsoleteLabel,
       );
     } else if (!installed) {
       buttons.add(
@@ -377,7 +381,7 @@ class _DialogActions extends StatelessWidget {
           ),
         );
       }
-      if (!(extension.isPrivate && access.canEditRoles)) {
+      if (extension.showsReinstall(access)) {
         buttons.add(
           OutlinedButton.icon(
             onPressed: canInstall && canUninstall && !busy
@@ -397,22 +401,24 @@ class _DialogActions extends StatelessWidget {
           ),
         );
       }
-      buttons.add(
-        OutlinedButton.icon(
-          onPressed: canUninstall && !busy
-              ? () => _run(
-                  context.l10n.uninstalling,
-                  (actions) => actions.uninstall(extension.pkgName),
-                  confirm: true,
-                )
-              : null,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: context.colorScheme.error,
+      if (showUninstall) {
+        buttons.add(
+          OutlinedButton.icon(
+            onPressed: canUninstall && !busy
+                ? () => _run(
+                    context.l10n.uninstalling,
+                    (actions) => actions.uninstall(extension.pkgName),
+                    confirm: true,
+                  )
+                : null,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: context.colorScheme.error,
+            ),
+            icon: const Icon(FluentIcons.delete_24_regular, size: 20),
+            label: Text(running ?? context.l10n.uninstall),
           ),
-          icon: const Icon(FluentIcons.delete_24_regular, size: 20),
-          label: Text(running ?? context.l10n.uninstall),
-        ),
-      );
+        );
+      }
     }
     return Wrap(spacing: 8, runSpacing: 8, children: buttons);
   }

@@ -15,6 +15,7 @@ import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../account/domain/account_access.dart';
 import '../../../domain/extension/extension_model.dart';
 import '../controller/extension_controller.dart';
 
@@ -53,6 +54,14 @@ Future<bool?> askInstallPrivately(
     ),
     animationStyle: context.motionStyle,
   );
+}
+
+extension ExtensionPrivacyRules on Extension {
+  bool showsUninstall(AccountAccess access) =>
+      !isPrivate || isPrivateOwner || access.canEditRoles;
+
+  bool showsReinstall(AccountAccess access) =>
+      !isPrivate || (isPrivateOwner && !access.canEditRoles);
 }
 
 Future<bool> confirmExtensionUninstall(
