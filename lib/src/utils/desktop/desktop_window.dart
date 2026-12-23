@@ -25,7 +25,10 @@ final kMinWindowSize = isDesktopPlatform && Platform.isLinux
 const kDefaultWindowSize = Size(1280, 900);
 
 /// Restore and prepare the hidden desktop window; no-op on web/mobile.
-Future<void> initDesktopWindow(SharedPreferences prefs) async {
+Future<void> initDesktopWindow(
+  SharedPreferences prefs, {
+  Future<void> Function()? onBeforeClose,
+}) async {
   if (!isDesktopPlatform) return;
 
   await windowManager.ensureInitialized();
@@ -71,7 +74,7 @@ Future<void> initDesktopWindow(SharedPreferences prefs) async {
     }
     await windowManager.setPreventClose(true);
     await initDesktopFullscreen();
-    attachWindowGeometryListener(prefs);
+    attachWindowGeometryListener(prefs, onBeforeClose: onBeforeClose);
     // Wait for Flutter's first frame before showing the window to avoid a blank startup.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await windowManager.show();

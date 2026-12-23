@@ -10,6 +10,7 @@ import '../../../../../../widgets/emoticons.dart';
 import '../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../account/data/account_providers.dart';
+import '../../../../../local_server/data/local_server_controller.dart';
 import '../../../../controller/server_controller.dart';
 import '../../../../domain/settings/settings.dart';
 import '../../../../search/settings_search_registry.dart';
@@ -94,6 +95,7 @@ class AutomaticBackupSection extends ConsumerWidget {
                       context.l10n.backupLocation,
                     ),
                     value: data.backupPath,
+                    pickDirectory: ref.watch(localServerEnabledProvider),
                     onChanged: canManage
                         ? repository.updateBackupLocation
                         : null,

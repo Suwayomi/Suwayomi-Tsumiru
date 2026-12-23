@@ -16,8 +16,9 @@ import 'window_geometry_store.dart';
 
 /// Debounce resize saves: Linux emits continuous onWindowResize, never onWindowResized.
 class WindowGeometryListener with WindowListener {
-  WindowGeometryListener(this._prefs);
+  WindowGeometryListener(this._prefs, {this.onBeforeClose});
   final SharedPreferences _prefs;
+  final Future<void> Function()? onBeforeClose;
   Timer? _debounce;
   bool _persisting = false;
   Future<void>? _inFlight;
@@ -80,14 +81,18 @@ class WindowGeometryListener with WindowListener {
     try {
       await _flush().timeout(const Duration(seconds: 2));
     } catch (_) {
-    } finally {
-      if (Platform.isWindows) {
-        // window_manager#478: destroy() stalls for seconds on Windows.
-        await windowManager.setPreventClose(false);
-        await windowManager.close();
-      } else {
-        await windowManager.destroy();
-      }
+    }
+    if (onBeforeClose != null) {
+      try {
+        await onBeforeClose!().timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
+    if (Platform.isWindows) {
+      // window_manager#478: destroy() stalls for seconds on Windows.
+      await windowManager.setPreventClose(false);
+      await windowManager.close();
+    } else {
+      await windowManager.destroy();
     }
   }
 
@@ -103,6 +108,11 @@ class WindowGeometryListener with WindowListener {
   }
 }
 
-void attachWindowGeometryListener(SharedPreferences prefs) {
-  windowManager.addListener(WindowGeometryListener(prefs));
+void attachWindowGeometryListener(
+  SharedPreferences prefs, {
+  Future<void> Function()? onBeforeClose,
+}) {
+  windowManager.addListener(
+    WindowGeometryListener(prefs, onBeforeClose: onBeforeClose),
+  );
 }

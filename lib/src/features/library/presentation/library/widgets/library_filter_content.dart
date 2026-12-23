@@ -18,6 +18,7 @@ import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
+import '../../../../offline/data/offline_repository.dart';
 import '../../../../tracking/data/tracker_repository.dart';
 import '../../category/controller/edit_category_controller.dart';
 import '../controller/category_library_options.dart';
@@ -202,15 +203,16 @@ class LibraryFilterSegments extends ConsumerWidget {
           provider: activeLibraryOptionsProvider.select((v) => v.downloaded),
           onChanged: ref.read(activeLibraryOptionsProvider.notifier).downloaded,
         ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterHeaderStorage,
-          provider: libraryMangaFilterOfflineProvider,
-          onChanged: ref
-              .read(libraryMangaFilterOfflineProvider.notifier)
-              .update,
-          includedLabel: context.l10n.filterOptionOnDevice,
-          excludedLabel: context.l10n.filterOptionRemote,
-        ),
+        if (ref.watch(offlineEnabledProvider))
+          LibraryTriStateSegment(
+            heading: context.l10n.filterHeaderStorage,
+            provider: libraryMangaFilterOfflineProvider,
+            onChanged: ref
+                .read(libraryMangaFilterOfflineProvider.notifier)
+                .update,
+            includedLabel: context.l10n.filterOptionOnDevice,
+            excludedLabel: context.l10n.filterOptionRemote,
+          ),
         LibraryTriStateSegment(
           heading: context.l10n.filterHeaderReadStatus,
           provider: activeLibraryOptionsProvider.select((v) => v.unread),

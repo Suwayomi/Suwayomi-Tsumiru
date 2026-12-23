@@ -13,6 +13,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../features/offline/data/offline_download_providers.dart';
+import '../../../../../features/offline/data/offline_repository.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
@@ -386,7 +387,9 @@ class CategoryMangaListWithQueryAndFilter
     final mangaFilterCompleted = ref.watch(libraryMangaFilterCompletedProvider);
     final mangaFilterStarted = options.started;
     final mangaFilterBookmarked = options.bookmarked;
-    final mangaFilterOffline = ref.watch(libraryMangaFilterOfflineProvider);
+    final mangaFilterOffline = ref.watch(offlineEnabledProvider)
+        ? ref.watch(libraryMangaFilterOfflineProvider)
+        : null;
     final offlineMangaIds =
         ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{};
     final mangaFilterLewd = ref.watch(libraryMangaFilterLewdProvider);
@@ -833,7 +836,9 @@ class GroupedMangaListWithQueryAndFilter
     final mangaFilterBookmarked = ref.watch(
       libraryMangaFilterBookmarkedProvider,
     );
-    final mangaFilterOffline = ref.watch(libraryMangaFilterOfflineProvider);
+    final mangaFilterOffline = ref.watch(offlineEnabledProvider)
+        ? ref.watch(libraryMangaFilterOfflineProvider)
+        : null;
     final offlineMangaIds =
         ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{};
     final mangaFilterLewd = ref.watch(libraryMangaFilterLewdProvider);
@@ -953,7 +958,7 @@ int libraryFilterActiveCount(Ref ref) {
   );
   var count = options.filterCount;
   for (final provider in [
-    libraryMangaFilterOfflineProvider,
+    if (ref.watch(offlineEnabledProvider)) libraryMangaFilterOfflineProvider,
     libraryMangaFilterCompletedProvider,
     libraryMangaFilterLewdProvider,
   ]) {

@@ -12,8 +12,13 @@ import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../../data/server_settings_repository.dart';
 
 class SocksProxySection extends ConsumerWidget {
-  const SocksProxySection({super.key, required this.socksProxyDto});
+  const SocksProxySection({
+    super.key,
+    required this.socksProxyDto,
+    this.first = false,
+  });
   final SocksProxyDto socksProxyDto;
+  final bool first;
   @override
   Widget build(context, ref) {
     final canManage = ref
@@ -23,7 +28,7 @@ class SocksProxySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingsGroupHeading(label: context.l10n.socksProxy),
+        SettingsGroupHeading(label: context.l10n.socksProxy, first: first),
         SettingsGroupCard(
           children: [
             SettingsHighlightTarget(

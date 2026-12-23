@@ -17,6 +17,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../features/auth/data/auth_coordinator.dart';
 import '../../../../../../features/auth/presentation/auth_failure_text.dart';
 import '../../../../../../features/auth/presentation/sign_in_action.dart';
+import '../../../../../../features/local_server/data/local_server_controller.dart';
 import '../../../../../../global_providers/global_providers.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
@@ -32,7 +33,12 @@ part 'login_credentials_popup.g.dart';
 class AuthUsername extends _$AuthUsername
     with SharedPreferenceClientMixin<String> {
   @override
-  String? build() => initialize(DBKeys.authUsername);
+  String? build() {
+    final local = ref.watch(localServerEnabledProvider);
+    return initialize(
+      local ? DBKeys.localServerAuthUsername : DBKeys.authUsername,
+    );
+  }
 }
 
 class LoginCredentialsPopup extends HookConsumerWidget {

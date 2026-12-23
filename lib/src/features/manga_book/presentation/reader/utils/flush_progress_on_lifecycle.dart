@@ -10,6 +10,16 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+final _activeFlushers = <Future<void> Function()>[];
+
+Future<void> flushPendingReaderProgress() async {
+  for (final flush in List.of(_activeFlushers)) {
+    try {
+      await flush().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+}
+
 /// Flush on hidden/exitRequested with bounded, error-tolerant writes; window close may skip pop/dispose.
 void useFlushProgressOnAppLifecycle(Future<void> Function() flush) {
   final flushRef = useRef(flush);
@@ -22,6 +32,7 @@ void useFlushProgressOnAppLifecycle(Future<void> Function() flush) {
       } catch (_) {}
     }
 
+    _activeFlushers.add(safeFlush);
     final listener = AppLifecycleListener(
       onHide: () => unawaited(safeFlush()),
       onExitRequested: () async {
@@ -29,6 +40,9 @@ void useFlushProgressOnAppLifecycle(Future<void> Function() flush) {
         return AppExitResponse.exit;
       },
     );
-    return listener.dispose;
+    return () {
+      _activeFlushers.remove(safeFlush);
+      listener.dispose();
+    };
   }, const []);
 }

@@ -36,8 +36,6 @@
 	<string>$(SPARKLE_PUBLIC_KEY)</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>

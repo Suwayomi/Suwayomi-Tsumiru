@@ -341,8 +341,10 @@ AuthType? detectAuthType({
           ? AuthType.simpleLogin
           : null;
     }
-    // Without an observable login redirect, UI login is the compatible fallback.
-    if (rootStatus == 200 || rootStatus == null) return AuthType.uiLogin;
+    // Without an observable login redirect, UI login is the compatible fallback (including headless webUIEnabled=false 404).
+    if (rootStatus == 200 || rootStatus == 404 || rootStatus == null) {
+      return AuthType.uiLogin;
+    }
   }
 
   return null;

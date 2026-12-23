@@ -13,6 +13,7 @@ import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../account/data/account_providers.dart';
+import '../../../../../local_server/data/local_server_controller.dart';
 import '../../../../controller/server_controller.dart';
 import '../../../../domain/settings/settings.dart';
 import '../../../../search/settings_search_registry.dart';
@@ -210,32 +211,34 @@ class MiscSettingsSection extends ConsumerWidget {
             ],
           ],
         ),
-        const SizedBox(height: 16),
-        SettingsGroupCard(
-          children: [
-            SettingsHighlightTarget(
-              id: 'systemTrayIcon',
-              child: CompactSwitchListTile(
-                title: Text(context.l10n.systemTrayIcon),
-                subtitle: Text(context.l10n.systemTrayIconDescription),
-                value: miscSettingsDto.systemTrayEnabled,
-                onChanged: canManage
-                    ? (isEnabled) async {
-                        final value = await AppUtils.guard(
-                          () => repository.toggleSystemTrayEnabled(isEnabled),
-                          ref.read(toastProvider),
-                        );
-                        if (value != null && context.mounted) {
-                          ref
-                              .read(settingsProvider.notifier)
-                              .updateState(value);
+        if (!ref.watch(localServerEnabledProvider)) ...[
+          const SizedBox(height: 16),
+          SettingsGroupCard(
+            children: [
+              SettingsHighlightTarget(
+                id: 'systemTrayIcon',
+                child: CompactSwitchListTile(
+                  title: Text(context.l10n.systemTrayIcon),
+                  subtitle: Text(context.l10n.systemTrayIconDescription),
+                  value: miscSettingsDto.systemTrayEnabled,
+                  onChanged: canManage
+                      ? (isEnabled) async {
+                          final value = await AppUtils.guard(
+                            () => repository.toggleSystemTrayEnabled(isEnabled),
+                            ref.read(toastProvider),
+                          );
+                          if (value != null && context.mounted) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .updateState(value);
+                          }
                         }
-                      }
-                    : null,
+                      : null,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }

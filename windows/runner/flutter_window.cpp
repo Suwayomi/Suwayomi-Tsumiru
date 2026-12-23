@@ -25,6 +25,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  local_server_bridge_ = std::make_unique<LocalServerBridge>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // Show the hidden window once Flutter draws, even if Dart startup fails.
@@ -39,6 +41,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (local_server_bridge_) {
+    local_server_bridge_->ShutdownSync();
+    local_server_bridge_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -64,6 +70,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case kWmLocalServerStopped:
+      if (local_server_bridge_) {
+        local_server_bridge_->HandleWindowMessage(message, wparam, lparam);
+      }
+      return 0;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

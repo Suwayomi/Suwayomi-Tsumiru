@@ -68,6 +68,8 @@ final class TsumiruSparkleUpdater {
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
+    // Migrate sandboxed container data before Flutter starts and touches UserDefaults or Application Support.
+    SandboxContainerMigration.runOnceIfNeeded()
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
@@ -98,6 +100,23 @@ class MainFlutterWindow: NSWindow {
         default:
           result(FlutterMethodNotImplemented)
         }
+      }
+    }
+    let localServerChannel = FlutterMethodChannel(
+      name: "tsumiru/local_server",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    localServerChannel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any]
+      let pid = (args?["pid"] as? NSNumber)?.int32Value ?? 0
+      switch call.method {
+      case "registerPid":
+        TsumiruLocalServerLifecycle.shared.register(pid: pid)
+        result(nil)
+      case "clearPid":
+        TsumiruLocalServerLifecycle.shared.clear(pid: pid)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
       }
     }
     super.awakeFromNib()

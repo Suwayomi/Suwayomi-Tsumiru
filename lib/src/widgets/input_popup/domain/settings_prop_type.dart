@@ -11,6 +11,7 @@ sealed class SettingsPropType<T> with _$SettingsPropType {
     String? value,
     SettingsUpdateRequest<T, String>? onChanged,
     @Default(false) bool canObscure,
+    @Default(false) bool pickDirectory,
     List<String>? autofillHints,
   }) = TextFieldProp;
   const factory SettingsPropType.numberPicker({

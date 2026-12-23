@@ -14,6 +14,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../account/data/account_repository.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'background/catchup_work_spec.dart';
@@ -118,6 +119,7 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
   final address = ref.watch(currentServerAddressProvider);
   final identityAddress = ref.watch(serverIdentityAddressProvider);
   final authType = ref.watch(authTypeKeyProvider);
+  final localServer = ref.watch(localServerEnabledProvider);
   final repository = ref.watch(offlineServerIdentityRepositoryProvider);
   final credentials = await ref.watch(authCredentialsStoreProvider.future);
   final store = ref.read(authCredentialsStoreProvider.notifier);
@@ -155,11 +157,13 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       if (!valid()) {
         throw StateError('Server identity changed during verification');
       }
-      await preferences.setString(offlineLastServerIdKey(preferences), id);
-      await preferences.setString(
-        offlineLastServerAddressKey(preferences),
-        identityAddress,
-      );
+      if (!localServer) {
+        await preferences.setString(offlineLastServerIdKey(preferences), id);
+        await preferences.setString(
+          offlineLastServerAddressKey(preferences),
+          identityAddress,
+        );
+      }
       await controls.setIdentityAuthorized(true);
       await controls.setLaunchHold(false);
     });

@@ -16,6 +16,7 @@ import '../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../browse_center/data/extension_store_repository/extension_store_repository.dart';
+import '../../../local_server/data/local_server_controller.dart';
 import '../../controller/server_controller.dart';
 import '../../domain/settings/settings.dart';
 import '../../search/settings_search_registry.dart';
@@ -102,6 +103,9 @@ class BrowseSettingsScreen extends ConsumerWidget {
                                   context.l10n.localSourceLocation,
                                 ),
                                 value: browseSettings?.localSourcePath,
+                                pickDirectory: ref.watch(
+                                  localServerEnabledProvider,
+                                ),
                                 onChanged: canManage
                                     ? repository.updateLocalSourcePath
                                     : null,

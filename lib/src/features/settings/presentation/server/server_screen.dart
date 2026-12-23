@@ -14,6 +14,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../local_server/data/local_server_controller.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
 class ServerScreen extends ConsumerWidget {
@@ -23,6 +24,7 @@ class ServerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final access = ref.watch(settledAccountAccessProvider);
     final canManage = access.allows(Enum$UserPermission.MANAGE_SETTINGS);
+    final localServerOn = ref.watch(localServerEnabledProvider);
     const chevron = Icon(FluentIcons.chevron_right_24_regular);
 
     final topBar = showsMergedTopBar(context);
@@ -65,7 +67,7 @@ class ServerScreen extends ConsumerWidget {
                       trailing: chevron,
                       onTap: () => const ServerNetworkRoute().push(context),
                     ),
-                  if (canManage)
+                  if (canManage && !localServerOn)
                     SettingsGroupRow(
                       icon: FluentIcons.window_24_regular,
                       title: context.l10n.webInterface,

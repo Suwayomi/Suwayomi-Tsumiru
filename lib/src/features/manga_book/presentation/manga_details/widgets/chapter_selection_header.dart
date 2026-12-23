@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../offline/data/offline_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import 'chapter_context_menu.dart';
@@ -81,16 +82,17 @@ class ChapterSelectionHeader extends ConsumerWidget {
           refresh: refresh,
         ),
       ),
-      _HeaderAction(
-        icon: FluentIcons.arrow_circle_down_24_regular,
-        label: context.l10n.keepOffline,
-        onTap: () => keepChaptersOffline(
-          context: context,
-          ref: ref,
-          chapters: selected,
-          refresh: refresh,
+      if (ref.watch(offlineEnabledProvider))
+        _HeaderAction(
+          icon: FluentIcons.arrow_circle_down_24_regular,
+          label: context.l10n.keepOffline,
+          onTap: () => keepChaptersOffline(
+            context: context,
+            ref: ref,
+            chapters: selected,
+            refresh: refresh,
+          ),
         ),
-      ),
       _HeaderAction(
         icon: FluentIcons.cloud_arrow_down_24_regular,
         label: context.l10n.download,

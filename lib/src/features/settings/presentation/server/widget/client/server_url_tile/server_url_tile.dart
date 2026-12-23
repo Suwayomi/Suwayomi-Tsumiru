@@ -29,6 +29,7 @@ import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart'
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../../about/data/hosted_web_update.dart';
+import '../../../../../../local_server/data/local_server_controller.dart';
 import '../../../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../connection/prompt_sign_in.dart';
 import '../../credential_popup/credentials_popup.dart';
@@ -42,10 +43,15 @@ part 'server_url_tile.g.dart';
 @riverpod
 class ServerUrl extends _$ServerUrl with SharedPreferenceClientMixin<String> {
   @override
-  String? build() => initialize(
-    DBKeys.serverUrl,
-    initial: kIsWeb ? webInitialServerUrl() : DBKeys.serverUrl.initial,
-  );
+  String? build() {
+    if (ref.watch(localServerEnabledProvider)) {
+      return ref.watch(localServerActiveUrlProvider);
+    }
+    return initialize(
+      DBKeys.serverUrl,
+      initial: kIsWeb ? webInitialServerUrl() : DBKeys.serverUrl.initial,
+    );
+  }
 
   @override
   Future<void> update(String? value) async {
@@ -88,6 +94,9 @@ class ServerExternalUrl extends _$ServerExternalUrl
     with SharedPreferenceClientMixin<String> {
   @override
   String? build() {
+    if (ref.watch(localServerEnabledProvider)) {
+      return ref.watch(localServerActiveUrlProvider);
+    }
     final prefs = ref.watch(sharedPreferencesProvider);
     return initialize(
       DBKeys.serverExternalUrl,
@@ -170,7 +179,10 @@ class ServerExternalUrl extends _$ServerExternalUrl
 class ServerLanUrl extends _$ServerLanUrl
     with SharedPreferenceClientMixin<String> {
   @override
-  String? build() => initialize(DBKeys.serverLanUrl);
+  String? build() {
+    if (ref.watch(localServerEnabledProvider)) return null;
+    return initialize(DBKeys.serverLanUrl);
+  }
 
   @override
   void update(String? value) {
@@ -206,6 +218,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
 
   @override
   String? build() {
+    if (ref.watch(localServerEnabledProvider)) {
+      ref.read(firstEndpointSelectionProvider).settle();
+      return ref.watch(localServerActiveUrlProvider);
+    }
     final external =
         ref.watch(serverExternalUrlProvider) ?? DBKeys.serverUrl.initial;
     // Settled once the first selection is over, whatever its outcome.
@@ -243,7 +259,7 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// handover reads the endpoint that probe selects rather than the stale one.
   Future<void> refresh({String trigger = 'connection-failure'}) {
     final firstSelection = ref.read(firstEndpointSelectionProvider);
-    if (ref.read(hostedWebProvider)) {
+    if (ref.read(hostedWebProvider) || ref.read(localServerEnabledProvider)) {
       firstSelection.settle();
       return Future<void>.value();
     }
@@ -459,7 +475,13 @@ class ServerUrlTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final serverUrl = ref.watch(serverExternalUrlProvider);
+    final localOn = ref.watch(localServerEnabledProvider);
+    final prefs = ref.watch(sharedPreferencesProvider);
+    final serverUrl = localOn
+        ? (prefs.getString(DBKeys.serverExternalUrl.name) ??
+              prefs.getString(DBKeys.serverUrl.name) ??
+              DBKeys.serverUrl.initial as String)
+        : ref.watch(serverExternalUrlProvider);
     return SettingsPropTile(
       title: context.l10n.serverUrl,
       subtitle: serverUrl,

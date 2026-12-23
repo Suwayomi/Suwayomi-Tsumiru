@@ -17,6 +17,7 @@ import '../../../utils/motion/reduce_motion.dart';
 import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/signed_out.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import '../data/auth_lifecycle_observer.dart';
 import '../data/auth_recovery_target.dart';
@@ -43,6 +44,7 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
     WidgetsBinding.instance.addObserver(_authObserver);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (_localServerNotReady()) return;
       if (ref.read(needsReauthProvider) ||
           ref.read(accountNoticeProvider) != null) {
         if (!ref.read(hostedWebProvider)) {
@@ -54,6 +56,10 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
       }
     });
   }
+
+  bool _localServerNotReady() =>
+      ref.read(localServerEnabledProvider) &&
+      !ref.read(localServerStateProvider).isRunning;
 
   @override
   void dispose() {
@@ -127,13 +133,34 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<bool>(needsReauthProvider, (prev, next) {
-      if (next) {
-        ref.read(authModeReconcilerProvider).reconcile(authFailure: true);
-      }
-      if (ref.read(hostedWebProvider)) {
+    bool suppressed() => ref.read(hostedWebProvider) || _localServerNotReady();
+    ref.listen<bool>(localServerStateProvider.select((s) => s.isRunning), (
+      prev,
+      next,
+    ) {
+      if (!ref.read(localServerEnabledProvider)) return;
+      if (!next) {
         _clearBanner();
         return;
+      }
+      if (prev == false) {
+        if (ref.read(hostedWebProvider)) return;
+        if (ref.read(needsReauthProvider) ||
+            ref.read(accountNoticeProvider) != null) {
+          _showBanner();
+          if (ref.read(authRecoveryTargetProvider) != null) _openSignIn();
+        } else {
+          ref.read(authModeReconcilerProvider).reconcile();
+        }
+      }
+    });
+    ref.listen<bool>(needsReauthProvider, (prev, next) {
+      if (suppressed()) {
+        _clearBanner();
+        return;
+      }
+      if (next) {
+        ref.read(authModeReconcilerProvider).reconcile(authFailure: true);
       }
       if (next || ref.read(accountNoticeProvider) != null) {
         _showBanner();
@@ -143,12 +170,12 @@ class _ReauthBannerHostState extends ConsumerState<ReauthBannerHost> {
     });
     ref.listen<AccountNoticeKind?>(accountNoticeProvider, (previous, next) {
       _clearBanner();
-      if (ref.read(hostedWebProvider)) return;
+      if (suppressed()) return;
       if (next != null || ref.read(needsReauthProvider)) _showBanner();
     });
     ref.listen<AuthType?>(authRecoveryTargetProvider, (previous, next) {
       _clearBanner();
-      if (ref.read(hostedWebProvider)) return;
+      if (suppressed()) return;
       if (next != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;

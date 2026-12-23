@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../local_server/data/local_server_controller.dart';
 import 'credential_snapshot.dart';
 import 'secure_credentials_provider.dart';
 
@@ -22,6 +23,7 @@ class CustomHttpHeadersStore extends AsyncNotifier<Map<String, String>> {
 
   @override
   Future<Map<String, String>> build() async {
+    if (ref.watch(localServerEnabledProvider)) return const {};
     final prefs = ref.read(sharedPreferencesProvider);
     final vault = credentialSnapshot(ref.read(secureStorageProvider), prefs);
     await vault.ensureLoaded(prefs);
@@ -29,6 +31,7 @@ class CustomHttpHeadersStore extends AsyncNotifier<Map<String, String>> {
   }
 
   Future<void> _persist(Map<String, String> headers) async {
+    if (ref.read(localServerEnabledProvider)) return;
     state = AsyncData(Map<String, String>.from(headers));
     final prefs = ref.read(sharedPreferencesProvider);
     await credentialSnapshot(

@@ -429,19 +429,20 @@ Future<void> showChapterContextMenu({
         ),
       ),
       const PopupMenuDivider(),
-      PopupMenuItem(
-        enabled: canDownload,
-        onTap: () => keepChaptersOffline(
-          context: context,
-          ref: ref,
-          chapters: targets,
-          refresh: (_) => refresh(),
+      if (ref.read(offlineEnabledProvider))
+        PopupMenuItem(
+          enabled: canDownload,
+          onTap: () => keepChaptersOffline(
+            context: context,
+            ref: ref,
+            chapters: targets,
+            refresh: (_) => refresh(),
+          ),
+          child: ChapterMenuRow(
+            icon: FluentIcons.arrow_circle_down_24_regular,
+            label: context.l10n.keepOffline,
+          ),
         ),
-        child: ChapterMenuRow(
-          icon: FluentIcons.arrow_circle_down_24_regular,
-          label: context.l10n.keepOffline,
-        ),
-      ),
       PopupMenuItem(
         enabled: canDownload,
         onTap: () => queueServerDownload(

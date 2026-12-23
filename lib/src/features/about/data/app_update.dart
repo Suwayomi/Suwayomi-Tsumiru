@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -13,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import '../../../constants/app_distribution.dart';
+import '../../../utils/network/verified_download.dart';
 
 const _channel = MethodChannel('tsumiru/app_update');
 
@@ -315,11 +315,9 @@ Future<void> pruneStaleAppUpdate(String installedVersion) async {
 
 const _maxUnpackedUpdateBytes = 1024 * 1024 * 1024;
 
-String _digestHex(String digest) =>
-    digest.substring('sha256:'.length).toLowerCase();
+String _digestHex(String digest) => normaliseSha256Hex(digest);
 
-Future<String> _sha256File(File file) async =>
-    (await sha256.bind(file.openRead()).first).toString();
+Future<String> _sha256File(File file) => sha256FileHex(file);
 
 Future<String?> _extractWindowsUpdate(
   String zipPath,
@@ -351,15 +349,16 @@ Future<String?> _extractWindowsUpdate(
     final written = <String>[];
     final seen = <String>{};
     for (final entry in archive) {
-      final raw = entry.name;
-      if (entry.isSymbolicLink || raw.contains(':') || raw.contains('\x00')) {
+      if (entry.isSymbolicLink) return null;
+      final target = resolveSafeArchiveEntryPath(
+        rootNorm: incomingRoot,
+        rawName: entry.name,
+      );
+      if (target == null) return null;
+      if (target.isEmpty) {
+        if (entry.isDirectory) continue;
         return null;
       }
-      final target = p.normalize(
-        p.join(incomingRoot, raw.replaceAll('\\', '/')),
-      );
-      if (target == incomingRoot && entry.isDirectory) continue;
-      if (!p.isWithin(incomingRoot, target)) return null;
       if (entry.isDirectory) {
         await Directory(target).create(recursive: true);
       } else {
@@ -605,35 +604,17 @@ Future<void> launchLinuxAppImageAfterExit(
   );
 }
 
-class AppUpdateCancelled implements Exception {
+class AppUpdateCancelled extends VerifiedDownloadCancelled {
   const AppUpdateCancelled();
 }
 
-class _DigestSink implements Sink<Digest> {
-  Digest? value;
-  @override
-  void add(Digest data) => value ??= data;
-  @override
-  void close() {}
-}
-
 class AppUpdateDownloadTask {
-  final http.Client _client;
-  bool _cancelled = false;
+  final VerifiedDownloadTask _task;
 
   AppUpdateDownloadTask({http.Client? client})
-      : _client = client ?? http.Client();
+      : _task = VerifiedDownloadTask(client: client);
 
-  void cancel() {
-    _cancelled = true;
-    _client.close();
-  }
-
-  void _throwIfCancelled() {
-    if (_cancelled) throw const AppUpdateCancelled();
-  }
-
-  static const _timeout = Duration(seconds: 30);
+  void cancel() => _task.cancel();
 
   Future<File> download({
     required Uri url,
@@ -643,93 +624,31 @@ class AppUpdateDownloadTask {
     required Directory dir,
     required void Function(int received, int total) onProgress,
   }) async {
-    if (url.scheme != 'https') {
-      throw StateError('Update URL must be https: $url');
-    }
-    if (expectedSize <= 0 || expectedSize > maxUpdateAssetBytes) {
-      throw StateError('Refusing asset of $expectedSize bytes');
-    }
+    final fileName = appUpdateFileName();
+    final sidecar = File(p.join(dir.path, 'update.json'));
     try {
-      var current = url;
-      http.StreamedResponse? response;
-      for (var i = 0; i < 10; i++) {
-        _throwIfCancelled();
-        final request = http.Request('GET', current)..followRedirects = false;
-        final streamed = await _client.send(request).timeout(_timeout);
-        if (streamed.isRedirect) {
-          await streamed.stream.drain<void>();
-          final location = streamed.headers['location'];
-          if (location == null) throw StateError('Redirect without location');
-          final next = current.resolve(location);
-          if (next.scheme != 'https') {
-            throw StateError('Redirect left https: $next');
-          }
-          current = next;
-          continue;
-        }
-        response = streamed;
-        break;
-      }
-      final body = response;
-      if (body == null) throw StateError('Too many redirects');
-      if (body.statusCode != 200) {
-        await body.stream.drain<void>();
-        throw StateError('Download failed: HTTP ${body.statusCode}');
-      }
-      final fileName = appUpdateFileName();
-      final part = File(p.join(dir.path, '$fileName.part'));
-      var ok = false;
+      final file = await _task.downloadToFile(
+        url: url,
+        destination: File(p.join(dir.path, fileName)),
+        expectedSha256: expectedDigest,
+        expectedSize: expectedSize,
+        maxBytes: maxUpdateAssetBytes,
+        onProgress: onProgress,
+      );
+      final tmpSidecar = File('${sidecar.path}.tmp');
+      await tmpSidecar.writeAsString(
+        json.encode({'version': version, 'digest': expectedDigest}),
+        flush: true,
+      );
       try {
-        final output = part.openWrite();
-        final digests = _DigestSink();
-        final hash = sha256.startChunkedConversion(digests);
-        var received = 0;
-        try {
-          await for (final chunk in body.stream.timeout(_timeout)) {
-            _throwIfCancelled();
-            received += chunk.length;
-            if (received > expectedSize) {
-              throw StateError('Download grew past asset size');
-            }
-            hash.add(chunk);
-            output.add(chunk);
-            onProgress(received, expectedSize);
-          }
-          _throwIfCancelled();
-          hash.close();
-          await output.close();
-        } catch (_) {
-          hash.close();
-          await output.close();
-          rethrow;
-        }
-        if (received != expectedSize) {
-          throw StateError('Size mismatch: got $received, want $expectedSize');
-        }
-        final actual = digests.value.toString();
-        if (actual != _digestHex(expectedDigest)) {
-          throw StateError('Digest mismatch');
-        }
-        final sidecar = File(p.join(dir.path, 'update.json'));
+        await tmpSidecar.rename(sidecar.path);
+      } on FileSystemException {
         if (await sidecar.exists()) await sidecar.delete();
-        final file = await part.rename(p.join(dir.path, fileName));
-        await sidecar.writeAsString(
-          json.encode({'version': version, 'digest': expectedDigest}),
-        );
-        ok = true;
-        return file;
-      } finally {
-        if (!ok) {
-          try {
-            if (await part.exists()) await part.delete();
-          } catch (_) {}
-        }
+        await tmpSidecar.rename(sidecar.path);
       }
-    } catch (_) {
-      if (_cancelled) throw const AppUpdateCancelled();
-      rethrow;
-    } finally {
-      _client.close();
+      return file;
+    } on VerifiedDownloadCancelled {
+      throw const AppUpdateCancelled();
     }
   }
 }

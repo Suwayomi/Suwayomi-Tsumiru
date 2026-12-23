@@ -12,6 +12,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../account/data/signed_out.dart';
 import '../../account/domain/account_binding.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'auth_session_transition.dart';
 import 'basic_auth_migration.dart';
@@ -115,7 +116,12 @@ class AuthCredentialsState {
 class AuthCredentialsStore extends _$AuthCredentialsStore {
   @override
   Future<AuthCredentialsState> build() async {
-    final vault = _vault;
+    final localServer = ref.watch(localServerEnabledProvider);
+    final vault = credentialSnapshot(
+      ref.read(secureStorageProvider),
+      ref.read(sharedPreferencesProvider),
+      localServer: localServer,
+    );
     await vault.ensureLoaded(ref.read(sharedPreferencesProvider));
     final accessToken = vault[kUiAccessTokenSecureKey];
     final refreshToken = vault[kUiRefreshTokenSecureKey];
@@ -139,6 +145,7 @@ class AuthCredentialsStore extends _$AuthCredentialsStore {
   CredentialSnapshot get _vault => credentialSnapshot(
     ref.read(secureStorageProvider),
     ref.read(sharedPreferencesProvider),
+    localServer: ref.read(localServerEnabledProvider),
   );
 
   Future<bool> _persist(Map<String, String?> changes) =>
@@ -512,14 +519,19 @@ class AuthCredentialsStore extends _$AuthCredentialsStore {
 
 
   Future<void> clearBasicCredentials() async {
-    await clearLegacyBasicCredentials(ref.read(sharedPreferencesProvider));
+    if (!ref.read(localServerEnabledProvider)) {
+      await clearLegacyBasicCredentials(ref.read(sharedPreferencesProvider));
+    }
     await ref.read(credentialsProvider.notifier).set(null);
   }
 
   Future<void> clearAllForServerSwitch() => _mutate(() async {
     _serverEpoch++;
     _sessionEpoch++;
-    await clearLegacyBasicCredentials(ref.read(sharedPreferencesProvider));
+    final localServer = ref.read(localServerEnabledProvider);
+    if (!localServer) {
+      await clearLegacyBasicCredentials(ref.read(sharedPreferencesProvider));
+    }
     state = AsyncData(
       const AuthCredentialsState.empty().copyWith(
         sessionEpoch: _sessionEpoch,
@@ -528,7 +540,7 @@ class AuthCredentialsStore extends _$AuthCredentialsStore {
     );
     // Proxy headers describe the endpoint, not the account, so they stay.
     await _persist({
-      kLegacyPasswordSecureKey: null,
+      if (!localServer) kLegacyPasswordSecureKey: null,
       kSimpleLoginCookieSecureKey: null,
       kUiAccessTokenSecureKey: null,
       kUiRefreshTokenSecureKey: null,

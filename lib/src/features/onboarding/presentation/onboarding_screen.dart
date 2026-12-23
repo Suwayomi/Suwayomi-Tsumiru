@@ -23,6 +23,7 @@ import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/network/graphql_errors.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../../utils/theme/brand.dart';
 import '../../../widgets/custom_circular_progress_indicator.dart';
@@ -38,6 +39,8 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/auth_failure_text.dart';
 import '../../auth/presentation/sign_in_action.dart';
+import '../../local_server/data/local_server_controller.dart';
+import '../../local_server/presentation/local_server_onboarding_card.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
 import '../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../settings/presentation/connection/custom_headers_section.dart';
@@ -85,6 +88,14 @@ class OnboardingScreen extends HookConsumerWidget {
 
     void finish() {
       preferences.setInt('onboarding.step', 0);
+      if (isDesktopPlatform) {
+        final localServer = ref.read(localServerControllerProvider);
+        if (localServer.enabled &&
+            !localServer.state.isRunning &&
+            !localServer.state.isBusy) {
+          localServer.setEnabled(false);
+        }
+      }
       ref.read(onboardingCompleteProvider.notifier).update(true);
       const LibraryRoute(categoryId: 0).go(context);
     }
@@ -1091,11 +1102,36 @@ class _ServerStep extends HookConsumerWidget {
       onVerifiedChanged(false);
     }
 
+    final localServerEnabled =
+        isDesktopPlatform && ref.watch(localServerEnabledProvider);
+    final localServerState = isDesktopPlatform
+        ? ref.watch(localServerStateProvider)
+        : null;
+
     useEffect(() {
       if (nextRequest == 0) return null;
       Future.microtask(() async {
-        if (!context.mounted ||
-            state.value == _TestState.testing ||
+        if (!context.mounted) return;
+        if (localServerEnabled) {
+          final controller = ref.read(localServerControllerProvider);
+          if (controller.state.isRunning) {
+            onVerifiedChanged(true);
+            onSignedIn();
+            return;
+          }
+          if (controller.state.isBusy) return;
+          final ok = await controller.start(
+            beforeSessionReady: () async {
+              await preferences.setInt('onboarding.step', 2);
+            },
+          );
+          if (ok && context.mounted) {
+            onVerifiedChanged(true);
+            onSignedIn();
+          }
+          return;
+        }
+        if (state.value == _TestState.testing ||
             state.value == _TestState.signingIn ||
             state.value == _TestState.searching) {
           return;
@@ -1115,15 +1151,20 @@ class _ServerStep extends HookConsumerWidget {
     }, [nextRequest]);
 
     final busy =
+        (localServerEnabled && (localServerState?.isBusy ?? false)) ||
         state.value == _TestState.testing ||
         state.value == _TestState.signingIn ||
         state.value == _TestState.searching;
-    final activity = switch (state.value) {
-      _TestState.testing => context.l10n.onboardingCheckingConnection,
-      _TestState.signingIn => context.l10n.onboardingSigningIn,
-      _TestState.searching => context.l10n.onboardingSearching,
-      _ => null,
-    };
+    final activity = localServerEnabled
+        ? (localServerState?.isBusy == true
+              ? context.l10n.localServerStatusStarting
+              : null)
+        : switch (state.value) {
+            _TestState.testing => context.l10n.onboardingCheckingConnection,
+            _TestState.signingIn => context.l10n.onboardingSigningIn,
+            _TestState.searching => context.l10n.onboardingSearching,
+            _ => null,
+          };
     useEffect(() {
       Future.microtask(() {
         if (context.mounted) onActivityChanged(activity);
@@ -1151,6 +1192,25 @@ class _ServerStep extends HookConsumerWidget {
           ),
         ),
         const SizedBox(height: 20),
+        if (isDesktopPlatform) ...[
+          LocalServerOnboardingCard(
+            onToggle: (on) {
+              if (!on) {
+                resetToIdle();
+              } else {
+                onVerifiedChanged(
+                  ref.read(localServerControllerProvider).state.isRunning,
+                );
+              }
+            },
+            onReady: () {
+              onVerifiedChanged(true);
+              onSignedIn();
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (!localServerEnabled) ...[
         TextField(
           controller: urlController,
           enabled: !busy,
@@ -1409,6 +1469,7 @@ class _ServerStep extends HookConsumerWidget {
             label: Text(context.l10n.onboardingNoServerLink),
           ),
         ),
+        ],
       ],
     );
   }

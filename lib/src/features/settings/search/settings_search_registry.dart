@@ -13,15 +13,20 @@ import 'package:material_ui/material_ui.dart';
 import '../../../constants/app_distribution.dart';
 import '../../../constants/app_theme.dart';
 import '../../../constants/enum.dart';
+import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
+import '../../../utils/platform/is_flatpak.dart';
 import '../../../utils/platform/platform_runtime.dart';
 import '../../../utils/platform/supports_local_notifications.dart';
 import '../../about/data/hosted_web_update.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
+import '../../auth/data/auth_session_status.dart';
+import '../../auth/data/auth_state.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../manga_book/presentation/reader/controller/reader_load_ahead.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
 import '../../offline/data/background/catchup_settings.dart';
@@ -1378,6 +1383,7 @@ bool _imagesRowVisible(WidgetRef ref) {
 }
 
 bool _webInterfaceVisible(WidgetRef ref) =>
+    !ref.watch(localServerEnabledProvider) &&
     _serverReachable(ref) &&
     ref
         .watch(settledAccountAccessProvider)
@@ -1390,14 +1396,20 @@ List<SettingsSearchEntry> get serverNetworkSettingsSearchEntries => [
     title: (l) => l.ip,
     breadcrumb: (l) => '${l.server} › ${l.network} › ${l.serverBindings}',
     open: (c) => const ServerNetworkRoute(highlight: 'serverIpAddress').push(c),
-    visible: (ref, _) => _serverReachable(ref) && _canManageSettings(ref),
+    visible: (ref, _) =>
+        !ref.watch(localServerEnabledProvider) &&
+        _serverReachable(ref) &&
+        _canManageSettings(ref),
   ),
   SettingsSearchEntry(
     id: 'serverPort',
     title: (l) => l.serverPort,
     breadcrumb: (l) => '${l.server} › ${l.network} › ${l.serverBindings}',
     open: (c) => const ServerNetworkRoute(highlight: 'serverPort').push(c),
-    visible: (ref, _) => _serverReachable(ref) && _canManageSettings(ref),
+    visible: (ref, _) =>
+        !ref.watch(localServerEnabledProvider) &&
+        _serverReachable(ref) &&
+        _canManageSettings(ref),
   ),
   SettingsSearchEntry(
     id: 'enableSocksProxy',
@@ -1520,6 +1532,7 @@ List<SettingsSearchEntry> get serverNetworkSettingsSearchEntries => [
     breadcrumb: (l) => '${l.server} › ${l.network} › ${l.kcefWebView}',
     open: (c) => const ServerNetworkRoute(highlight: 'webview').push(c),
     visible: (ref, _) =>
+        !(isFlatpak && ref.watch(localServerEnabledProvider)) &&
         _serverReachable(ref) &&
         _canManageSettings(ref) &&
         ref.watch(webViewSettingsProvider).value != null,
@@ -1600,6 +1613,7 @@ List<SettingsSearchEntry> get serverWebInterfaceSettingsSearchEntries => [
       highlight: 'webInterfaceCheckUpdate',
     ).push(c),
     visible: (ref, _) =>
+        !ref.watch(localServerEnabledProvider) &&
         _serverReachable(ref) &&
         _canManageSettings(ref) &&
         ref.watch(settledAccountAccessProvider).capability !=
@@ -1940,7 +1954,10 @@ List<SettingsSearchEntry> get serverLogsSettingsSearchEntries => [
     title: (l) => l.systemTrayIcon,
     breadcrumb: (l) => '${l.server} › ${l.logs}',
     open: (c) => const ServerLogsRoute(highlight: 'systemTrayIcon').push(c),
-    visible: (ref, _) => _serverReachable(ref) && _canManageSettings(ref),
+    visible: (ref, _) =>
+        !ref.watch(localServerEnabledProvider) &&
+        _serverReachable(ref) &&
+        _canManageSettings(ref),
   ),
   SettingsSearchEntry(
     id: 'logFileCleanup',
@@ -1978,6 +1995,44 @@ List<SettingsSearchEntry> get serverLogsSettingsSearchEntries => [
 
 List<SettingsSearchEntry> get connectionSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'localServerHost',
+    title: (l) => l.localServerHostToggle,
+    breadcrumb: (l) => '${l.connection} › ${l.localServerSectionTitle}',
+    open: (c) => const ConnectionRoute(highlight: 'localServerHost').push(c),
+    visible: (ref, _) => isDesktopPlatform && !ref.watch(hostedWebProvider),
+  ),
+  SettingsSearchEntry(
+    id: 'localServerPort',
+    title: (l) => l.localServerPort,
+    breadcrumb: (l) => '${l.connection} › ${l.localServerSectionTitle}',
+    open: (c) => const ConnectionRoute(highlight: 'localServerPort').push(c),
+    visible: (ref, _) =>
+        isDesktopPlatform &&
+        !ref.watch(hostedWebProvider) &&
+        ref.watch(localServerEnabledProvider),
+  ),
+  SettingsSearchEntry(
+    id: 'localServerLanAccess',
+    title: (l) => l.localServerLanAccess,
+    breadcrumb: (l) => '${l.connection} › ${l.localServerSectionTitle}',
+    open: (c) =>
+        const ConnectionRoute(highlight: 'localServerLanAccess').push(c),
+    visible: (ref, _) =>
+        isDesktopPlatform &&
+        !ref.watch(hostedWebProvider) &&
+        ref.watch(localServerEnabledProvider),
+  ),
+  SettingsSearchEntry(
+    id: 'localServerChannel',
+    title: (l) => l.localServerChannel,
+    breadcrumb: (l) => '${l.connection} › ${l.localServerSectionTitle}',
+    open: (c) => const ConnectionRoute(highlight: 'localServerChannel').push(c),
+    visible: (ref, _) =>
+        isDesktopPlatform &&
+        !ref.watch(hostedWebProvider) &&
+        ref.watch(localServerEnabledProvider),
+  ),
+  SettingsSearchEntry(
     id: 'serverUrl',
     title: (l) => l.serverUrl,
     breadcrumb: (l) => '${l.connection} › ${l.server}',
@@ -1997,21 +2052,57 @@ List<SettingsSearchEntry> get connectionSettingsSearchEntries => [
     title: (l) => l.authType,
     breadcrumb: (l) => '${l.connection} › ${l.accountTitle}',
     open: (c) => const ConnectionRoute(highlight: 'authentication').push(c),
-    visible: (ref, _) => !ref.watch(hostedWebProvider),
+    visible: (ref, _) =>
+        !ref.watch(hostedWebProvider) &&
+        (!ref.watch(localServerEnabledProvider) ||
+            (ref.watch(authTypeKeyProvider) ?? AuthType.none) !=
+                AuthType.none ||
+            ref.watch(hasStoredCredentialsProvider) ||
+            ref.watch(needsReauthProvider)),
+  ),
+  SettingsSearchEntry(
+    id: 'accountChangePassword',
+    title: (l) => l.accountChangePassword,
+    breadcrumb: (l) => '${l.connection} › ${l.accountTitle}',
+    open: (c) =>
+        const ConnectionRoute(highlight: 'accountChangePassword').push(c),
+    visible: (ref, _) =>
+        ref.watch(showAccountEntryProvider) &&
+        ref.watch(hasStoredCredentialsProvider) &&
+        ref.watch(currentAccountProvider) != null,
+  ),
+  SettingsSearchEntry(
+    id: 'accountPermissions',
+    title: (l) => l.accountPermissions,
+    breadcrumb: (l) => '${l.connection} › ${l.accountTitle}',
+    open: (c) => const ConnectionRoute(highlight: 'accountPermissions').push(c),
+    visible: (ref, _) =>
+        ref.watch(showAccountEntryProvider) &&
+        ref.watch(hasStoredCredentialsProvider) &&
+        ref.watch(currentAccountProvider) != null,
+  ),
+  SettingsSearchEntry(
+    id: 'accountSignOut',
+    title: (l) => l.accountSignOut,
+    breadcrumb: (l) => '${l.connection} › ${l.accountTitle}',
+    open: (c) => const ConnectionRoute(highlight: 'accountSignOut').push(c),
+    visible: (ref, _) =>
+        ref.watch(showAccountEntryProvider) &&
+        ref.watch(hasStoredCredentialsProvider),
   ),
   SettingsSearchEntry(
     id: 'customHeaders',
     title: (l) => l.customHeaders,
     breadcrumb: (l) => '${l.connection} › ${l.customHeaders}',
     open: (c) => const ConnectionRoute(highlight: 'customHeaders').push(c),
-    visible: (_, _) => true,
+    visible: (ref, _) => !ref.watch(localServerEnabledProvider),
   ),
   SettingsSearchEntry(
     id: 'openInWeb',
     title: (l) => l.webUI,
     breadcrumb: (l) => '${l.connection} › ${l.server}',
     open: (c) => const ConnectionRoute(highlight: 'openInWeb').push(c),
-    visible: (_, _) => !kIsWeb,
+    visible: (ref, _) => !kIsWeb && !ref.watch(localServerEnabledProvider),
   ),
   SettingsSearchEntry(
     id: 'serverRequestTimeout',

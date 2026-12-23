@@ -4851,5 +4851,113 @@
   "offlineStorageSwitchLostCardConfirm": "The SD card isn't available, so downloads on it can't be removed. Tsumiru will clear its on-device download list and start fresh on internal storage. Reading progress and keep rules are kept.",
   "offlineStorageClearAndSwitch": "Clear and switch",
   "offlineStorageSwitchAction": "Switch",
-  "offlineStorageSwitchFailed": "Could not switch storage location. Try again."
+  "offlineStorageSwitchFailed": "Could not switch storage location. Try again.",
+  "localServerSectionTitle": "Local server",
+  "localServerHostToggle": "Host server",
+  "localServerHostSubtitle": "Run a local Suwayomi server automatically when Tsumiru opens",
+  "localServerOnboardingTitle": "Host server on this computer",
+  "localServerOnboardingSubtitle": "Downloads Suwayomi-Server and Java (~235 MB) once and runs it automatically when Tsumiru opens.",
+  "localServerSetupButton": "Set up local server",
+  "localServerStatus": "Status",
+  "localServerStatusStarting": "Starting local server…",
+  "localServerStatusStopping": "Stopping local server…",
+  "localServerStatusDownloadingRuntime": "Downloading Java runtime…",
+  "localServerStatusDownloadingServer": "Downloading Suwayomi-Server…",
+  "localServerStatusExtracting": "Preparing Java runtime…",
+  "localServerStatusRunning": "Running",
+  "localServerStatusRunningDetail": "Running ({detail})",
+  "@localServerStatusRunningDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "localServerStatusOff": "Off",
+  "localServerStatusError": "Error",
+  "localServerDataFolder": "Data folder",
+  "localServerDataFolderDefault": "Default (app data folder)",
+  "localServerChooseFolder": "Choose folder",
+  "localServerOpenFolder": "Open folder",
+  "localServerResetFolder": "Use default folder",
+  "localServerNasWarningTitle": "Network folder selected",
+  "localServerNasWarningBody": "Suwayomi's database (H2) can corrupt on a network share if the connection drops. Keep the data folder on a local drive and point Downloads, Local source, or Backups at your NAS instead.",
+  "localServerPortalWarningTitle": "Make sure this folder is on a local drive",
+  "localServerPortalWarningBody": "Flatpak cannot tell whether this folder is local or on a network share. Suwayomi's database (H2) can corrupt on a network share if the connection drops; keep the data folder on a local drive and point Downloads, Local source, or Backups at your NAS instead.",
+  "localServerUseAnyway": "Use anyway",
+  "localServerSwitchFolderTitle": "Change server data folder?",
+  "localServerSwitchFolderBody": "The local server will restart using {folder}. Your previous folder will not be deleted.",
+  "@localServerSwitchFolderBody": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "localServerRestart": "Restart server",
+  "localServerCheckUpdate": "Check for server update",
+  "localServerUpdateReady": "Update {version} ready",
+  "@localServerUpdateReady": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "localServerRestartToUpdate": "Restart to update",
+  "localServerUpToDate": "Local server is up to date",
+  "localServerUpdateCheckFailed": "Could not check for server updates",
+  "localServerViewLog": "Server log",
+  "localServerLogEmpty": "No log output yet.",
+  "localServerRemoveFiles": "Remove local server files",
+  "localServerRemoveFilesTitle": "Remove local server files?",
+  "localServerRemoveFilesBody": "Deletes the downloaded Java runtime and Suwayomi-Server files. Your library data folder is kept.",
+  "localServerRemoveAllBody": "Deletes the downloaded runtime, server JAR, and the default server data folder (including library and downloads inside it).",
+  "localServerAlsoDeleteData": "Also delete default server data folder",
+  "localServerRemove": "Remove",
+  "localServerRemotePreserved": "Remote server settings are saved and will resume if you turn Host server off.",
+  "localServerUseRemote": "Use remote server",
+  "localServerErrorDataDir": "The selected server data folder is unavailable. Reconnect the drive or choose another folder.",
+  "localServerErrorDownload": "Could not download the local server files. Check your internet connection and try again.",
+  "localServerErrorVerify": "Downloaded files failed checksum verification. Try again.",
+  "localServerErrorCrashed": "The local server stopped unexpectedly.",
+  "localServerErrorStart": "Could not start the local server.",
+  "localServerErrorPortUnavailable": "The configured server port is in use or unavailable. Choose another port or reset to the default.",
+  "localServerPort": "Server port",
+  "localServerPortDefault": "{port} (default)",
+  "@localServerPortDefault": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "localServerPortHint": "Enter a port between 1024 and 65535.",
+  "localServerPortOutOfRange": "Port must be between 1024 and 65535.",
+  "localServerPortUnavailable": "Port {port} is already in use or blocked by the system. Choose another port.",
+  "@localServerPortUnavailable": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "localServerPortReset": "Use default",
+  "localServerLanAccess": "Allow local network access",
+  "localServerLanAccessSubtitle": "Let phones and other devices on your network connect while Tsumiru is open. Anyone on your network can access the library without a password.",
+  "localServerLanAddress": "Network address",
+  "localServerLanUnavailable": "No local network IP found",
+  "localServerChannel": "Server channel",
+  "localServerChannelStable": "Stable",
+  "localServerChannelPreview": "Preview",
+  "localServerChannelSwitchTitle": "Switch server channel?",
+  "localServerChannelSwitchBody": "Tsumiru will download the latest {channel} build of Suwayomi-Server and restart.",
+  "@localServerChannelSwitchBody": {
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
+  "localServerChannelDowngradeBody": "Switching from Preview back to Stable may fail if Preview upgraded the database schema. Tsumiru backs up database.mv.db automatically before switching, and you can switch back to Preview if needed."
 }

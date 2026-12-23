@@ -46,6 +46,7 @@ class SettingsPropPopUp<T> extends ConsumerWidget {
         value: String? value,
         onChanged: SettingsUpdateRequest<T, String>? onChange,
         canObscure: bool canObscure,
+        pickDirectory: bool pickDirectory,
         autofillHints: List<String>? autofillHints,
       ) =>
         TextFieldDialog(
@@ -55,6 +56,7 @@ class SettingsPropPopUp<T> extends ConsumerWidget {
           value: value,
           onChanged: (value) => settingsUpdateReq(value, onChange),
           canObscure: canObscure,
+          pickDirectory: pickDirectory,
           autofillHints: autofillHints,
           description: description,
         ),

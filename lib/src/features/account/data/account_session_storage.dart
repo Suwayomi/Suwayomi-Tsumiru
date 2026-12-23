@@ -14,6 +14,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/auth_session_transition.dart';
+import '../../local_server/data/local_server_controller.dart';
 import '../../offline/data/account_storage_paths.dart';
 import '../../offline/data/account_storage_recovery.dart';
 import '../../offline/data/account_storage_recovery_state.dart';
@@ -147,12 +148,14 @@ class AccountSessionStorage implements AuthSessionTransition {
   }
 
   Object _owner() {
+    final localServer = _ref.read(localServerEnabledProvider);
     final mode = _ref.read(authTypeKeyProvider);
     final binding = _ref
         .read(authCredentialsStoreProvider)
         .value
         ?.accountBinding;
     return (
+      localServer,
       mode,
       mode == AuthType.uiLogin
           ? binding?.catalogId
@@ -177,10 +180,12 @@ class AccountSessionStorage implements AuthSessionTransition {
         .read(authCredentialsStoreProvider)
         .value
         ?.accountBinding;
-    final uiLogin = _ref.read(authTypeKeyProvider) == AuthType.uiLogin;
+    final localServer = _ref.read(localServerEnabledProvider);
+    final uiLogin =
+        !localServer && _ref.read(authTypeKeyProvider) == AuthType.uiLogin;
     // Background work checks this record against the identity address.
     final address = _ref.read(serverIdentityAddressProvider);
-    final canOpen = !uiLogin || binding != null;
+    final canOpen = !localServer && (!uiLogin || binding != null);
     final legacyOwner = preferences.getString(
       DBKeys.offlineCatalogServerId.name,
     );
@@ -289,7 +294,8 @@ class AccountSessionStorage implements AuthSessionTransition {
             );
             await preferences.setBool(
               offlineNonAccountScopedKey,
-              storage != null && isNonAccountStoragePath(storage.paths.baseDir),
+              storage != null &&
+                  isNonAccountStoragePath(storage.paths.baseDir),
             );
             _ref.read(accountStorageRecoveryProvider.notifier).update(null);
             return storage;

@@ -16,6 +16,7 @@ import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../widgets/compact_switch.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../../../local_server/data/local_server_controller.dart';
 import '../../../../../../offline/data/background/background_download_controller_shim.dart';
 import '../server_url_tile/server_url_tile.dart'
     show clearCredentialsForServerChange;
@@ -48,10 +49,13 @@ class ServerPort extends _$ServerPort with SharedPreferenceClientMixin<int> {
 class ServerPortToggle extends _$ServerPortToggle
     with SharedPreferenceClientMixin<bool> {
   @override
-  bool? build() => initialize(
-    DBKeys.serverPortToggle,
-    initial: kIsWeb ? false : DBKeys.serverPortToggle.initial,
-  );
+  bool? build() {
+    if (ref.watch(localServerEnabledProvider)) return false;
+    return initialize(
+      DBKeys.serverPortToggle,
+      initial: kIsWeb ? false : DBKeys.serverPortToggle.initial,
+    );
+  }
 
   @override
   Future<void> update(bool? value) async {
