@@ -112,14 +112,7 @@ class SyncYomiSettingsBody extends ConsumerWidget {
             _SyncYomiFields(settings: settings),
             const SizedBox(height: 16),
             SettingsGroupCard(
-              children: [
-                _SyncNowSection(
-                  canStart:
-                      settings.enabled &&
-                      settings.host.isNotBlank &&
-                      settings.apiKey.isNotBlank,
-                ),
-              ],
+              children: [_SyncNowSection(canStart: settings.canSync)],
             ),
           ],
         );
