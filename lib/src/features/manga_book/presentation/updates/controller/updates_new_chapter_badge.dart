@@ -156,7 +156,6 @@ Future<int> updatesNewChapterCount(Ref ref) async {
     }
   });
   final tabSelected = ref.watch(updatesTabSelectedProvider);
-  ref.watch(updatesBadgeFilterInputProvider);
   try {
     final repository = ref.watch(newChapterBadgeRepositoryProvider);
     if (tabSelected) {
@@ -166,6 +165,8 @@ Future<int> updatesNewChapterCount(Ref ref) async {
       return 0;
     }
     await ref.read(firstScreenLoadProvider).wait();
+    // Not before the wait: this filter loads the categories.
+    ref.watch(updatesBadgeFilterInputProvider);
     final watermark = await repository.watermark();
     if (watermark == null) {
       await repository.markSeen();
