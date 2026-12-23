@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/chapter/chapter_model.dart';
@@ -23,6 +24,7 @@ import 'package:tsumiru/src/features/manga_book/presentation/updates/widgets/cha
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+import 'package:tsumiru/src/utils/network/first_screen_load.dart';
 
 ChapterWithMangaDto _row(
   int id, {
@@ -201,6 +203,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(updatesRepo.requestedOffsets, [0]);
+      // The first page is what launch work waits for when the app opens here.
+      final firstScreen = container.read(firstScreenLoadProvider)
+        ..shown(StartScreen.updates);
+      expect(firstScreen.isSettled, isTrue);
       final tilesBefore = tester
           .widgetList<ChapterMangaListTile>(find.byType(ChapterMangaListTile))
           .toList();

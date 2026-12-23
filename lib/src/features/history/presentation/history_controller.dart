@@ -7,8 +7,10 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
+import '../../../constants/enum.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../utils/network/first_screen_load.dart';
 import '../data/history_repository.dart';
 import '../domain/history_group.dart';
 import '../domain/history_item.dart';
@@ -19,10 +21,12 @@ part 'history_controller.g.dart';
 class ReadingHistory extends _$ReadingHistory {
   @override
   Future<List<HistoryItemDto>?> build() async {
+    final firstScreen = ref.read(firstScreenLoadProvider);
     final inLibrary = ref.watch(historyFilterInLibraryProvider);
     final items = await ref
         .watch(historyRepositoryProvider)
         .getReadingHistory(inLibrary: inLibrary);
+    firstScreen.answered(StartScreen.history);
     // The provider may be disposed during fetch; keepAlive requires a mounted ref.
     if (ref.mounted) ref.keepAlive();
     return items;

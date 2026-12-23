@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:tsumiru/src/features/library/data/library_first_load.dart';
 import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads_queue/downloads_queue_model.dart';
@@ -133,9 +132,6 @@ void main() {
     };
     final container = ProviderContainer(
       overrides: [
-        libraryFirstLoadProvider.overrideWithValue(
-          LibraryFirstLoad()..settle(),
-        ),
         downloadsRepositoryProvider.overrideWithValue(repo),
         downloadUpdatesProvider.overrideWith(
           (ref) => const Stream<DownloadUpdatesDto?>.empty(),
@@ -177,9 +173,6 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
-          libraryFirstLoadProvider.overrideWithValue(
-            LibraryFirstLoad()..settle(),
-          ),
           downloadsRepositoryProvider.overrideWithValue(repo),
           downloadUpdatesProvider.overrideWith((ref) => feed.stream),
         ],
@@ -241,9 +234,6 @@ void main() {
 
         final container = ProviderContainer(
           overrides: [
-            libraryFirstLoadProvider.overrideWithValue(
-              LibraryFirstLoad()..settle(),
-            ),
             downloadsRepositoryProvider.overrideWithValue(repo),
             downloadUpdatesProvider.overrideWith((ref) => feed.stream),
           ],
@@ -288,9 +278,6 @@ void main() {
         addTearDown(clearedFeed.close);
         final cleared = ProviderContainer(
           overrides: [
-            libraryFirstLoadProvider.overrideWithValue(
-              LibraryFirstLoad()..settle(),
-            ),
             downloadsRepositoryProvider.overrideWithValue(clearedRepo),
             downloadUpdatesProvider.overrideWith((ref) => clearedFeed.stream),
           ],

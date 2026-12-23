@@ -14,11 +14,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/logger/logger.dart';
+import '../../../utils/network/first_screen_load.dart';
 import '../../auth/data/auth_credentials_store.dart';
-import '../../library/data/library_first_load.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
+import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import 'background/background_download_controller_shim.dart';
@@ -53,7 +54,11 @@ void _changed() => offlineCatchUpActivity.changed();
 
 final _subscriptions = <ProviderSubscription<Object?>>[];
 
+/// Bumped on detach, so a start still held back does not attach afterwards.
+int _attachment = 0;
+
 void detachChapterCatchUp() {
+  _attachment++;
   for (final subscription in _subscriptions) {
     subscription.close();
   }
@@ -127,27 +132,31 @@ void initChapterCatchUp(ProviderContainer container) {
     }
   });
   _subscriptions.add(updateSubscription);
-  final downloadSubscription = container.listen(downloadsMapProvider, (
-    previous,
-    next,
-  ) {
-    if ((previous?.isNotEmpty ?? false) && next.isEmpty) {
-      if (_running) {
-        _drainMissedDuringPass = true;
-      } else {
-        unawaited(pullAfterServerDownloads(container));
-      }
-    }
-  });
-  _subscriptions.add(downloadSubscription);
-  // The library's query goes first: their scans slowed each other on the
-  // server. An update ending or a download drain still starts a pass at once.
+  // The launch pass and the server queue wait for the screen on display: their
+  // queries slowed its own on the server. An update ending still starts a pass
+  // at once.
   final current = container
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
+  final attachment = _attachment;
   unawaited(
-    container.read(libraryFirstLoadProvider).wait().then((_) async {
-      if (current()) await runKeepRuleCatchUp(container);
+    container.read(firstScreenLoadProvider).wait().then((_) async {
+      if (attachment != _attachment || !current()) return;
+      _subscriptions.add(
+        container.listen<Map<int, DownloadDto>>(downloadsMapProvider, (
+          previous,
+          next,
+        ) {
+          if ((previous?.isNotEmpty ?? false) && next.isEmpty) {
+            if (_running) {
+              _drainMissedDuringPass = true;
+            } else {
+              unawaited(pullAfterServerDownloads(container));
+            }
+          }
+        }),
+      );
+      await runKeepRuleCatchUp(container);
     }),
   );
 }

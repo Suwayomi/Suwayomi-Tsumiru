@@ -15,10 +15,12 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
+import '../../../../constants/enum.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/motion/reduce_motion.dart';
+import '../../../../utils/network/first_screen_load.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -863,6 +865,7 @@ class UpdatesScreen extends HookConsumerWidget {
       return (items: <ChapterWithMangaDto>[], hasNextPage: false);
     }
     final gen = generation.value;
+    final firstScreen = ref.read(firstScreenLoadProvider);
     final initial = ref.read(updatesFilterProvider);
     // Category ids resolve against the library list; wait so the first request is not unresolved.
     if (initial.categoriesInclude.values.isNotEmpty ||
@@ -883,6 +886,8 @@ class UpdatesScreen extends HookConsumerWidget {
         offset: offset,
         filter: activeFilter,
       );
+      // Counts even if a notification tap already left this screen.
+      if (page != null) firstScreen.answered(StartScreen.updates);
       if (!context.mounted || generation.value != gen || page == null) {
         return (items: <ChapterWithMangaDto>[], hasNextPage: false);
       }
