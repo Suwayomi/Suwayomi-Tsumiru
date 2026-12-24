@@ -119,6 +119,7 @@ def main():
         ("assets/icons/logo_on_light.png", light, 512),
         ("flatpak/app.tsumiru.Tsumiru.png", linux_icon, 512),
         ("flatpak/io.github.aaronbamblett.tsumiru.png", linux_icon, 512),
+        ("fastlane/metadata/android/en-US/images/icon.png", linux_icon, 512),
     ]:
         save(path, render(art, size))
 

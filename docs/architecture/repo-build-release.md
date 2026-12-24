@@ -61,6 +61,8 @@ resizing passes on macOS. Other platforms retain their renderer defaults.
 
 ## CI quality gates
 
+**`fdroid-check.yml`** builds the reproducible F-Droid APKs on `ubuntu-latest` (`tool/build_fdroid_apks.sh`), signs them with a throwaway key via `.github/scripts/sign-fdroid-apks.sh`, and rebuilds and verifies them inside `debian:trixie-slim` with `fdroidserver` (`fdroid lint -f`, `fdroid build`, `fdroid scanner`, and `common.verify_apks`). On tagged releases, `release-fork.yml`'s `build-fdroid` job signs the three F-Droid APKs with `NEW_KEYSTORE_*` and uploads them to a draft release on `tsumiru-app/fdroid-releases` (`FDROID_RELEASE_TOKEN`), which `publish` flips live alongside the main release so Obtainium users on `Suwayomi/Suwayomi-Tsumiru` never see duplicate APKs. `android/app/build.gradle` omits the Play dependency metadata block from APKs (`dependenciesInfo { includeInApk = false }`) and applies `signingConfigs.release` only when `android/key.properties` is present so F-Droid can produce unsigned APKs for byte-for-byte comparison.
+
 **`flathub-check.yml`** regenerates the Flathub manifest for the tested commit, builds offline in the Freedesktop 26.08 sandbox, lints the manifest and repository, and uploads `flathub-manifest` on relevant PRs, release tags and manual runs.
 
 **`pr-checks.yml`** runs on every PR to `main`: `flutter pub get → flutter gen-l10n → build_runner build → flutter analyze → flutter test`. Analyze runs with `--no-fatal-warnings --no-fatal-infos`, so only real errors (or a failing test) block the merge — the repo's inherited warnings/infos are reported but don't gate. This is the safety net that keeps a broken build from merging.

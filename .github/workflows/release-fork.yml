@@ -7,7 +7,7 @@
 #
 # Release stays a DRAFT until complete: every platform attaches its artifact to
 # a draft release, and the separate `publish` job flips it to published only
-# after all six builds succeed. A failed platform leaves the release a draft.
+# after all release builds succeed. A failed build leaves the release a draft.
 # So the release is never public with missing artifacts.
 #
 # Maintainer flow for a release (e.g. v0.7.2):
@@ -36,6 +36,7 @@ on:
 
 env:
   pkg_name: tsumiru
+  FDROID_RELEASE_REPO: tsumiru-app/fdroid-releases
   # Sparkle EdDSA public key (not secret).
   SPARKLE_PUBLIC_KEY: "bdrSqdmfis1vnHIklj0BcRGmMCIDdhX9Yk+fyDslCuo="
 
@@ -80,6 +81,7 @@ jobs:
         shell: bash
         run: |
           tag_ver="${GITHUB_REF_NAME#v}"
+          tag_ver="${tag_ver%%-*}"
           pubspec_ver="$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
           if [ "$tag_ver" != "$pubspec_ver" ]; then
             echo "::error::Tag $GITHUB_REF_NAME (version $tag_ver) does not match pubspec.yaml version $pubspec_ver"
@@ -600,8 +602,8 @@ jobs:
         with:
           files: dist/*
           fail_on_unmatched_files: true
-          # Keep the release a DRAFT while every platform attaches. It is
-          # published only by the `publish` job below, once all six builds
+          # Keep the release a DRAFT while every build attaches. It is
+          # published only by the `publish` job below, once all release builds
           # have succeeded, so users never see a release with missing or
           # partial artifacts. action-gh-release leaves an existing release's
           # body untouched when no body is given, so notes set on the draft
@@ -610,21 +612,116 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  build-fdroid:
+    name: Build android (F-Droid)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify tag matches pubspec version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          tag_ver="${GITHUB_REF_NAME#v}"
+          tag_ver="${tag_ver%%-*}"
+          pubspec_ver="$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+          if [ "$tag_ver" != "$pubspec_ver" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME (version $tag_ver) does not match pubspec.yaml version $pubspec_ver"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+          pub-cache: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Build reproducible F-Droid APKs
+        run: |
+          tag_safe="${GITHUB_REF_NAME//\//-}"
+          tool/build_fdroid_apks.sh --out dist --tag "$tag_safe"
+
+      - name: Sign F-Droid APKs
+        env:
+          NEW_KEYSTORE_BASE64: ${{ secrets.NEW_KEYSTORE_BASE64 }}
+          NEW_KEYSTORE: ${{ runner.temp }}/new-keystore.p12
+          NEW_KEYSTORE_PASSWORD: ${{ secrets.NEW_KEYSTORE_PASSWORD }}
+          NEW_KEY_ALIAS: ${{ secrets.NEW_KEY_ALIAS }}
+          NEW_KEY_PASSWORD: ${{ secrets.NEW_KEY_PASSWORD }}
+          NEW_CERT_SHA256: d5f1244fdf0cf9181b7f063d908469857024221d8d31d8064850890c0814e61e
+        run: |
+          if [ -z "$NEW_KEYSTORE_BASE64" ]; then
+            case "$GITHUB_REF" in
+              refs/tags/*)
+                echo "::error::NEW_KEYSTORE_BASE64 is required for tagged releases"
+                exit 1
+                ;;
+            esac
+            echo "::warning::NEW_KEYSTORE_BASE64 is not set; skipping F-Droid APK signing"
+            exit 0
+          fi
+          tag_safe="${GITHUB_REF_NAME//\//-}"
+          umask 077
+          trap 'rm -f "$NEW_KEYSTORE"' EXIT
+          printf '%s' "$NEW_KEYSTORE_BASE64" | base64 --decode > "$NEW_KEYSTORE"
+          .github/scripts/sign-fdroid-apks.sh \
+            "dist/${pkg_name}-${tag_safe}-fdroid-armeabi-v7a.apk" \
+            "dist/${pkg_name}-${tag_safe}-fdroid-arm64-v8a.apk" \
+            "dist/${pkg_name}-${tag_safe}-fdroid-x86_64.apk"
+
+      - name: Upload F-Droid APKs to draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.FDROID_RELEASE_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::FDROID_RELEASE_TOKEN is required to upload F-Droid APKs to $FDROID_RELEASE_REPO"
+            exit 1
+          fi
+          if view_err="$(gh release view "$TAG" --repo "$FDROID_RELEASE_REPO" 2>&1 >/dev/null)"; then
+            gh release upload "$TAG" dist/* --repo "$FDROID_RELEASE_REPO" --clobber
+          elif grep -qi 'release not found' <<< "$view_err"; then
+            gh release create "$TAG" dist/* \
+              --repo "$FDROID_RELEASE_REPO" \
+              --target main \
+              --draft \
+              --title "$TAG" \
+              --notes "Signed reproducible F-Droid reference APKs for [$SOURCE_REPO $TAG](https://github.com/$SOURCE_REPO/releases/tag/$TAG)."
+          else
+            echo "::error::Failed to query $FDROID_RELEASE_REPO release $TAG: $view_err"
+            exit 1
+          fi
+
   publish:
     name: Publish the release
-    # Runs only after EVERY matrix build job succeeds. If any platform fails,
-    # this job is skipped and the release stays a draft for the maintainer to
-    # fix and re-run, so an incomplete release is never made public.
-    needs: build
+    # Runs only after every matrix build job and the F-Droid job succeed. If
+    # any build fails, this job is skipped and the release stays a draft for
+    # the maintainer to fix and re-run, so an incomplete release is never made
+    # public.
+    needs: [build, build-fdroid]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Publish now that all six platforms have attached
+      - name: Publish now that all builds have attached
         id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FDROID_TOKEN: ${{ secrets.FDROID_RELEASE_TOKEN }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
@@ -636,6 +733,11 @@ jobs:
             echo "::error::Release $TAG has an empty body; leaving it as a draft. Add notes, then re-run this job."
             exit 1
           fi
+          if [ -z "$FDROID_TOKEN" ]; then
+            echo "::error::FDROID_RELEASE_TOKEN is required to publish $FDROID_RELEASE_REPO $TAG; leaving both releases as drafts."
+            exit 1
+          fi
+          GH_TOKEN="$FDROID_TOKEN" gh release view "$TAG" --repo "$FDROID_RELEASE_REPO" >/dev/null
           # A draft flagged as a pre-release was marked that way deliberately:
           # publish it, but never as Latest, so updaters that ask for the
           # latest release keep pointing at the last full one. The flag also
@@ -643,9 +745,11 @@ jobs:
           pre=$(gh release view "$TAG" --repo "$REPO" --json isPrerelease -q .isPrerelease)
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
           if [ "$pre" = "true" ]; then
+            GH_TOKEN="$FDROID_TOKEN" gh release edit "$TAG" --repo "$FDROID_RELEASE_REPO" --draft=false --prerelease
             gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease
           else
-            gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+            GH_TOKEN="$FDROID_TOKEN" gh release edit "$TAG" --repo "$FDROID_RELEASE_REPO" --draft=false --prerelease=false --latest
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease=false --latest
           fi
       # The docs site bakes release data in at build time; nudge it to rebuild
       # so tsumiru.app shows this release immediately instead of on the next
