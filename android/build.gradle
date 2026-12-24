@@ -6,8 +6,25 @@ allprojects {
 }
 
 rootProject.buildDir = '../build'
-subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withReader('UTF-8') { localProps.load(it) }
+}
+def androidSdkDir = localProps.getProperty('sdk.dir') ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+
+subprojects { subproject ->
+    subproject.buildDir = "${rootProject.buildDir}/${subproject.name}"
+    subproject.plugins.withId('com.android.library') {
+        if (subproject.name == 'jni') {
+            subproject.android.defaultConfig.externalNativeBuild.cmake {
+                if (androidSdkDir) {
+                    cFlags "-ffile-prefix-map=${androidSdkDir}=/android-sdk"
+                }
+                arguments "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=none"
+            }
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(':app')

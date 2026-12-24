@@ -95,7 +95,7 @@ jobs:
       - name: Ensure Android SDK 37, CMake 3.22.1, and NDK r28c
         run: |
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358" >/dev/null
+            "platforms;android-37.0" "cmake;3.22.1" "ndk;28.2.13676358" >/dev/null
 
       - name: Prepare fdroiddata workspace
         run: |
@@ -142,7 +142,7 @@ jobs:
           PY
 
           cat > "$RUNNER_TEMP/fdroid-scripts/verify_repro.py" <<'PY'
-          import os, sys, tempfile
+          import difflib, glob, os, subprocess, sys, tempfile
           os.chdir("/fdroiddata")
           from fdroidserver import common
           common.get_config()
@@ -151,6 +151,15 @@ jobs:
           with tempfile.TemporaryDirectory() as td:
               res = common.verify_apks(signed, unsigned, td)
               if res is not None:
+                  aapt2s = sorted(glob.glob("/android-sdk/build-tools/*/aapt2"))
+                  if aapt2s:
+                      dump = lambda apk: subprocess.check_output(
+                          [aapt2s[-1], "dump", "xmltree", apk, "--file", "AndroidManifest.xml"],
+                          text=True,
+                      ).splitlines()
+                      diff = "\n".join(difflib.unified_diff(dump(signed), dump(unsigned), fromfile="ubuntu", tofile="debian", lineterm=""))
+                      if diff:
+                          print("AndroidManifest.xml diff:\n" + diff)
                   raise SystemExit(f"Reproducibility check failed for {signed}: {res}")
           # Confirms fdroidserver's single-signer parser accepts the APK (it rejects rotated v2/v3 certs).
           fp = common.apk_signer_fingerprint(signed)
