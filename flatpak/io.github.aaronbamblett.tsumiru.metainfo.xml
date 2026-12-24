@@ -82,14 +82,12 @@
     <release version="1.8.0" date="2026-12-23">
       <description>
         <ul>
-          <li>Added Host server on desktop under Connection and in first-run setup to download and run a local Suwayomi server automatically when Tsumiru opens</li>
-          <li>Added Data folder, Server port, Allow local network access and Server channel controls for the hosted desktop server</li>
+          <li>Added Host server on desktop under Connection and in first-run setup to download and run a local Suwayomi server automatically, with Data folder, Server port, Allow local network access and Server channel controls</li>
           <li>Added Storage location under Downloads on Android so on-device downloads can be stored on a removable SD card</li>
           <li>Added new-chapter notifications on iOS</li>
           <li>Added a No new chapters badge under Display showing how many months have passed since a series' last chapter</li>
           <li>Added a right-click context menu on series cards in the library on desktop</li>
           <li>Added separate Side padding and Side padding with gaps settings for Long strip and Long strip with gaps</li>
-          <li>Added a Get apps button to the web app linking to the native apps</li>
           <li>Added Check for updates on launch under About to turn off automatic startup update checks while keeping manual Check for updates working</li>
           <li>Added native self-updates on macOS so Check for updates downloads and installs new releases in one click</li>
           <li>Signed and notarized the macOS app with Apple so it opens without the unidentified developer warning</li>
