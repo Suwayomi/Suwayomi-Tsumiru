@@ -79,6 +79,49 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="1.8.0" date="2026-12-23">
+      <description>
+        <ul>
+          <li>Added Host server on desktop under Connection and in first-run setup to download and run a local Suwayomi server automatically when Tsumiru opens</li>
+          <li>Added Data folder, Server port, Allow local network access and Server channel controls for the hosted desktop server</li>
+          <li>Added Storage location under Downloads on Android so on-device downloads can be stored on a removable SD card</li>
+          <li>Added new-chapter notifications on iOS</li>
+          <li>Added a No new chapters badge under Display showing how many months have passed since a series' last chapter</li>
+          <li>Added a right-click context menu on series cards in the library on desktop</li>
+          <li>Added separate Side padding and Side padding with gaps settings for Long strip and Long strip with gaps</li>
+          <li>Added a Get apps button to the web app linking to the native apps</li>
+          <li>Added Check for updates on launch under About to turn off automatic startup update checks while keeping manual Check for updates working</li>
+          <li>Added native self-updates on macOS so Check for updates downloads and installs new releases in one click</li>
+          <li>Signed and notarized the macOS app with Apple so it opens without the unidentified developer warning</li>
+          <li>Required choosing Open Anyway once when upgrading on macOS from an earlier unsigned build and Always Allow once per saved login to keep existing data</li>
+          <li>Changed new installs to start with Comfortable grid in the library</li>
+          <li>Removed the Split tall images setting because tall pages in long strip are now always split automatically</li>
+          <li>Kept long-strip scrolling smooth on very tall pages on Android without blocking the UI</li>
+          <li>Reduced memory use on very tall long-strip pages across iOS, macOS, Linux and Windows</li>
+          <li>Reduced thumbnail memory use across History, Updates, Downloads, Search and Migration and decoded desktop long-strip pages once instead of twice</li>
+          <li>Opened Choose a match when migrating a single series so you can compare candidates and chapters before picking one</li>
+          <li>Kept both covers level and always showed the latest chapter on bulk migration review cards</li>
+          <li>Reduced network connections opened by Search my network and reused the faster sweep for the Find button in Settings</li>
+          <li>Closed the live server connection in the background when nothing needs it to save battery</li>
+          <li>Changed the library category filter to a dropdown with per-category counts on desktop and tablet</li>
+          <li>Added buttons to empty Extensions and Extension stores pages to add a store or install from a file</li>
+          <li>Hid cover badges whole when they do not fit instead of clipping them</li>
+          <li>Added Sign out, Change password and Permissions to Settings search</li>
+          <li>Fell back to showing the normal page instead of a broken image if splitting a tall page fails</li>
+          <li>Fixed a blank library when using the Staggered grid style on desktop</li>
+          <li>Fixed tracker sign-in failing to return to the app on macOS, Windows and Linux</li>
+          <li>Fixed long-pressing a chapter in the wide chapter list not selecting it</li>
+          <li>Fixed AVIF covers and tall AVIF pages failing to display on Android</li>
+          <li>Fixed the library category filter staying active when no category is selected</li>
+          <li>Fixed the Filter panel scrollbar covering controls on desktop</li>
+          <li>Fixed five dialogs stretching across wide windows</li>
+          <li>Fixed background downloads failing instead of pausing when storage is full or an SD card is removed or read-only</li>
+          <li>Fixed Updates losing scroll position or skipping rows in filtered pages when chapters are marked read</li>
+          <li>Fixed automatic delete-while-reading missing duplicate scanlator copies or deleting server downloads before read state is confirmed</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.8.0</url>
+    </release>
     <release version="1.7.0" date="2026-12-08">
       <description>
         <ul>
