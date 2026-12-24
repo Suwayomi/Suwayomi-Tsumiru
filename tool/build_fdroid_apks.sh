@@ -4,6 +4,7 @@ set -euo pipefail
 SQLITE_URL="https://sqlite.org/2026/sqlite-amalgamation-3540100.zip"
 SQLITE_SHA256="0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9"
 MAL_CLIENT_ID="f1a45d9f5e88ec92a5cd0b663a3c64d3"
+NDK_VERSION="28.2.13676358"
 
 OUT_DIR="dist"
 TAG=""
@@ -21,12 +22,22 @@ done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+[[ ! -f android/key.properties ]] || { echo "ERROR: android/key.properties present; F-Droid build must produce unsigned APKs" >&2; exit 1; }
+
 BASE_VERCODE="$(sed -n -E 's/^version:[[:space:]]*[0-9.]+\+([0-9]+).*/\1/p' pubspec.yaml)"
 VERSION_NAME="$(sed -n -E 's/^version:[[:space:]]*([0-9.]+)\+.*/\1/p' pubspec.yaml)"
 [[ -n "$BASE_VERCODE" && -n "$VERSION_NAME" ]] || { echo "Failed to parse pubspec.yaml version" >&2; exit 1; }
 [[ -n "$TAG" ]] || TAG="v${VERSION_NAME}"
 
-export PUB_CACHE="${PUB_CACHE:-$ROOT/.pub-cache}"
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+[[ -n "$SDK_ROOT" && -d "$SDK_ROOT" ]] || { echo "ANDROID_HOME / ANDROID_SDK_ROOT not set" >&2; exit 1; }
+NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
+if [[ ! -d "$NDK_DIR" ]]; then
+  { yes || true; } | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+fi
+export ANDROID_NDK_HOME="$NDK_DIR"
+export ANDROID_NDK_ROOT="$NDK_DIR"
+export PUB_CACHE="$ROOT/.pub-cache"
 
 PUBSPEC_BAK="$(mktemp)"
 cp pubspec.yaml "$PUBSPEC_BAK"
@@ -50,7 +61,11 @@ flutter pub get --enforce-lockfile
 flutter gen-l10n
 dart run build_runner build --delete-conflicting-outputs
 
-AAPT2="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -n 1)"
+AAPT2=""
+for candidate in "$SDK_ROOT"/build-tools/*/aapt2; do
+  [[ -x "$candidate" ]] && AAPT2="$candidate"
+done
+[[ -n "$AAPT2" ]] || { echo "aapt2 not found under $SDK_ROOT/build-tools" >&2; exit 1; }
 mkdir -p "$OUT_DIR"
 
 for abi in "${ABIS[@]}"; do
@@ -61,6 +76,8 @@ for abi in "${ABIS[@]}"; do
     *) echo "Unsupported ABI: $abi" >&2; exit 2 ;;
   esac
 
+  rm -rf build/app build/native_assets
+
   flutter build apk --release --split-per-abi --target-platform="$target" \
     -P force-version-code-ignoring-abi=true \
     --build-number="$vercode" \
@@ -70,15 +87,17 @@ for abi in "${ABIS[@]}"; do
   apk="build/app/outputs/flutter-apk/app-${abi}-release.apk"
   [[ -f "$apk" ]] || { echo "Missing built APK: $apk" >&2; exit 1; }
 
-  if "$AAPT2" dump permissions "$apk" | grep -q 'android.permission.REQUEST_INSTALL_PACKAGES'; then
+  perms="$("$AAPT2" dump permissions "$apk")"
+  if grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$perms"; then
     echo "ERROR: REQUEST_INSTALL_PACKAGES present in F-Droid APK $apk" >&2
     exit 1
   fi
-  if unzip -p "$apk" 'classes*.dex' | grep -a -q 'application/vnd.android.package-archive'; then
+  if unzip -p "$apk" 'classes*.dex' | grep -a -F 'application/vnd.android.package-archive' >/dev/null; then
     echo "ERROR: sideload install channel present in F-Droid APK $apk" >&2
     exit 1
   fi
-  if ! "$AAPT2" dump badging "$apk" | grep -q "versionCode='${vercode}'"; then
+  badging="$("$AAPT2" dump badging "$apk")"
+  if ! grep -q "versionCode='${vercode}'" <<< "$badging"; then
     echo "ERROR: expected versionCode='${vercode}' in $apk" >&2
     exit 1
   fi

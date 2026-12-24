@@ -3,11 +3,15 @@ name: F-Droid check
 on:
   pull_request:
     paths:
+      - .fvmrc
       - pubspec.yaml
       - pubspec.lock
       - android/**
+      - hook/**
+      - native/**
       - fastlane/**
       - tool/build_fdroid_apks.sh
+      - .github/scripts/apksigner-common.sh
       - .github/scripts/sign-fdroid-apks.sh
       - .github/workflows/fdroid-check.yml
   push:
@@ -24,9 +28,9 @@ permissions:
 
 jobs:
   ubuntu-build:
-    name: Build F-Droid APK (Ubuntu)
+    name: Build F-Droid APKs (Ubuntu)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -35,6 +39,7 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
+          pub-cache: false
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -43,8 +48,8 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Build arm64-v8a F-Droid APK
-        run: tool/build_fdroid_apks.sh --abi arm64-v8a --out dist --tag pr-check
+      - name: Build F-Droid APKs
+        run: tool/build_fdroid_apks.sh --out dist --tag pr-check
 
       - name: Sign with throwaway test key
         run: |
@@ -59,13 +64,16 @@ jobs:
           NEW_KEY_ALIAS=testkey \
           NEW_KEY_PASSWORD=testpass \
           NEW_CERT_SHA256="$cert_sha256" \
-            .github/scripts/sign-fdroid-apks.sh dist/tsumiru-pr-check-fdroid-arm64-v8a.apk
+            .github/scripts/sign-fdroid-apks.sh \
+              dist/tsumiru-pr-check-fdroid-armeabi-v7a.apk \
+              dist/tsumiru-pr-check-fdroid-arm64-v8a.apk \
+              dist/tsumiru-pr-check-fdroid-x86_64.apk
 
       - uses: actions/upload-artifact@v7
         with:
-          name: fdroid-pr-apk
+          name: fdroid-pr-apks
           path: |
-            dist/tsumiru-pr-check-fdroid-arm64-v8a.apk
+            dist/tsumiru-pr-check-fdroid-*.apk
             dist/test-cert-sha256.txt
           retention-days: 3
 
@@ -73,7 +81,7 @@ jobs:
     name: Rebuild & verify in Debian Trixie (fdroidserver)
     needs: ubuntu-build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,63 +89,77 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: fdroid-pr-apk
+          name: fdroid-pr-apks
           path: ${{ runner.temp }}/ubuntu-out
 
       - name: Ensure Android SDK 37 and NDK r28c
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" >/dev/null
 
       - name: Prepare fdroiddata workspace
         run: |
-          mkdir -p "$RUNNER_TEMP/fdroid-work"
-          git clone --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$RUNNER_TEMP/fdroid-work/fdroidserver"
-          mkdir -p "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata" "$RUNNER_TEMP/fdroid-work/fdroiddata/srclibs"
-          cat > "$RUNNER_TEMP/fdroid-work/fdroiddata/srclibs/flutter.yml" <<'EOF'
-          RepoType: git
-          Repo: https://github.com/flutter/flutter.git
-          EOF
+          mkdir -p "$RUNNER_TEMP/fdroid-scripts" "$RUNNER_TEMP/fdroid-work/runner-work"
+          git init -q "$RUNNER_TEMP/fdroidserver"
+          git -C "$RUNNER_TEMP/fdroidserver" remote add origin https://gitlab.com/fdroid/fdroidserver.git
+          git -C "$RUNNER_TEMP/fdroidserver" fetch --depth 1 origin 08c94c9e0062da004b841727164a55301127d07b
+          git -C "$RUNNER_TEMP/fdroidserver" checkout -q FETCH_HEAD
+
+          git clone --depth 1 --filter=blob:none --no-checkout \
+            https://gitlab.com/fdroid/fdroiddata.git "$RUNNER_TEMP/fdroid-work/fdroiddata"
+          git -C "$RUNNER_TEMP/fdroid-work/fdroiddata" sparse-checkout set config srclibs/flutter.yml
+          git -C "$RUNNER_TEMP/fdroid-work/fdroiddata" checkout -q
+          mkdir -p "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata"
           cp fastlane/fdroid/io.github.aaronbamblett.tsumiru.yml "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata/"
+
           vername="$(sed -n -E 's/^version:[[:space:]]*([0-9.]+)\+.*/\1/p' pubspec.yaml)"
           base_vercode="$(sed -n -E 's/^version:[[:space:]]*[0-9.]+\+([0-9]+).*/\1/p' pubspec.yaml)"
-          arm64_vercode=$((base_vercode * 10 + 2))
           sha="$(git rev-parse HEAD)"
-          echo "arm64_vercode=$arm64_vercode" >> "$GITHUB_ENV"
-          cat > "$RUNNER_TEMP/fdroid-work/patch_recipe.py" <<'PY'
+
+          cat > "$RUNNER_TEMP/fdroid-scripts/patch_recipe.py" <<'PY'
           import re, sys
           path, vername, base_vc, sha = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
           text = open(path, encoding="utf-8").read()
           text = re.sub(r"^Repo: .*$", "Repo: /source-repo", text, flags=re.M)
-          text = re.sub(r"^\s*binary: .*\n", "", text, flags=re.M)
+          text = re.sub(r"^\s*binary:[^\n]*(?:\n[ \t]{6,}\S[^\n]*)*\n", "", text, flags=re.M)
           text = re.sub(r"^AllowedAPKSigningKeys: .*\n", "", text, flags=re.M)
-          text = re.sub(r"versionName: .*", f"versionName: {vername}", text)
-          text = re.sub(r"commit: .*", f"commit: {sha}", text)
           codes = [base_vc * 10 + 1, base_vc * 10 + 2, base_vc * 10 + 3]
-          it = iter(codes)
-          text = re.sub(r"versionCode: \d+", lambda _: f"versionCode: {next(it)}", text)
+
+          def replace_tail(pattern, values, s):
+              matches = list(re.finditer(pattern, s))
+              if len(matches) < len(values):
+                  raise SystemExit(f"Expected at least {len(values)} matches for {pattern}")
+              for m, val in reversed(list(zip(matches[-len(values):], values))):
+                  s = s[:m.start()] + val + s[m.end():]
+              return s
+
+          text = replace_tail(r"versionName: .*", [f"versionName: {vername}"] * 3, text)
+          text = replace_tail(r"versionCode: \d+", [f"versionCode: {c}" for c in codes], text)
+          text = replace_tail(r"commit: .*", [f"commit: {sha}"] * 3, text)
           text = re.sub(r"CurrentVersion: .*", f"CurrentVersion: {vername}", text)
           text = re.sub(r"CurrentVersionCode: \d+", f"CurrentVersionCode: {codes[-1]}", text)
           open(path, "w", encoding="utf-8").write(text)
           PY
-          cat > "$RUNNER_TEMP/fdroid-work/verify_repro.py" <<'PY'
+
+          cat > "$RUNNER_TEMP/fdroid-scripts/verify_repro.py" <<'PY'
           import os, sys, tempfile
           os.chdir("/fdroiddata")
           from fdroidserver import common
           common.get_config()
-          signed = "/ubuntu-out/tsumiru-pr-check-fdroid-arm64-v8a.apk"
-          unsigned = sys.argv[1]
+          signed, unsigned = sys.argv[1], sys.argv[2]
           expected_fp = open("/ubuntu-out/test-cert-sha256.txt", encoding="utf-8").read().strip()
           with tempfile.TemporaryDirectory() as td:
               res = common.verify_apks(signed, unsigned, td)
               if res is not None:
-                  raise SystemExit(f"Reproducibility check failed: {res}")
+                  raise SystemExit(f"Reproducibility check failed for {signed}: {res}")
+          # Confirms fdroidserver's single-signer parser accepts the APK (it rejects rotated v2/v3 certs).
           fp = common.apk_signer_fingerprint(signed)
           if fp != expected_fp:
-              raise SystemExit(f"Signer fingerprint mismatch: got {fp}, expected {expected_fp}")
-          print("PASS: Ubuntu APK and Debian Trixie fdroidserver APK are bit-for-bit reproducible.")
+              raise SystemExit(f"Signer fingerprint mismatch for {signed}: got {fp}, expected {expected_fp}")
+          print(f"PASS: {os.path.basename(signed)} is bit-for-bit reproducible.")
           PY
-          cat > "$RUNNER_TEMP/fdroid-work/run_in_container.sh" <<EOF
+
+          cat > "$RUNNER_TEMP/fdroid-scripts/run_in_container.sh" <<EOF
           #!/usr/bin/env bash
           set -euo pipefail
           export ANDROID_HOME=/android-sdk ANDROID_SDK_ROOT=/android-sdk
@@ -149,21 +171,30 @@ jobs:
           cd /fdroiddata
           git config --global --add safe.directory /source-repo
           git config --global --add safe.directory /fdroidserver
-          fdroid lint io.github.aaronbamblett.tsumiru
-          python3 /fdroid-work/patch_recipe.py /fdroiddata/metadata/io.github.aaronbamblett.tsumiru.yml "$vername" "$base_vercode" "$sha"
-          fdroid build -v --no-tarball --test "io.github.aaronbamblett.tsumiru:$arm64_vercode"
-          unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
-          fdroid scanner -v "\$unsigned"
-          python3 /fdroid-work/verify_repro.py "\$unsigned"
+          fdroid lint -f io.github.aaronbamblett.tsumiru
+          python3 /fdroid-scripts/patch_recipe.py /fdroiddata/metadata/io.github.aaronbamblett.tsumiru.yml "$vername" "$base_vercode" "$sha"
+          for entry in "armeabi-v7a:$((base_vercode * 10 + 1))" "arm64-v8a:$((base_vercode * 10 + 2))" "x86_64:$((base_vercode * 10 + 3))"; do
+            abi="\${entry%%:*}"
+            vc="\${entry##*:}"
+            fdroid build -v --no-tarball --test "io.github.aaronbamblett.tsumiru:\$vc"
+            unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-\${abi}-release.apk"
+            fdroid scanner -v "\$unsigned"
+            python3 /fdroid-scripts/verify_repro.py "/ubuntu-out/tsumiru-pr-check-fdroid-\${abi}.apk" "\$unsigned"
+          done
           EOF
-          chmod +x "$RUNNER_TEMP/fdroid-work/run_in_container.sh"
+          chmod +x "$RUNNER_TEMP/fdroid-scripts/run_in_container.sh"
 
       - name: Run fdroid lint, build, scanner, and verify_apks in Debian Trixie
         run: |
+          HOST_UID="$(id -u)"
+          HOST_GID="$(id -g)"
           docker run --rm \
-            -v "$RUNNER_TEMP/fdroid-work:/fdroid-work" \
+            -e HOST_UID="$HOST_UID" \
+            -e HOST_GID="$HOST_GID" \
+            -v "$RUNNER_TEMP/fdroid-scripts:/fdroid-scripts:ro" \
+            -v "$RUNNER_TEMP/fdroidserver:/fdroidserver:ro" \
             -v "$RUNNER_TEMP/fdroid-work/fdroiddata:/fdroiddata" \
-            -v "$RUNNER_TEMP/fdroid-work/fdroidserver:/fdroidserver:ro" \
+            -v "$RUNNER_TEMP/fdroid-work/runner-work:/home/runner/work/Suwayomi-Tsumiru" \
             -v "$GITHUB_WORKSPACE:/source-repo:ro" \
             -v "$RUNNER_TEMP/ubuntu-out:/ubuntu-out:ro" \
             -v "$ANDROID_HOME:/android-sdk:ro" \
@@ -171,8 +202,8 @@ jobs:
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
                 fdroidserver openjdk-21-jdk-headless apksigner git curl unzip xz-utils patch ca-certificates file binutils >/dev/null
-              useradd -m builder
-              mkdir -p /home/runner/work/Suwayomi-Tsumiru
+              groupadd -o -g "$HOST_GID" builder
+              useradd -o -u "$HOST_UID" -g "$HOST_GID" -m builder
               chown -R builder:builder /home/runner/work /fdroiddata
-              su -s /bin/bash builder -c "/fdroid-work/run_in_container.sh"
+              su -s /bin/bash builder -c "/fdroid-scripts/run_in_container.sh"
             '

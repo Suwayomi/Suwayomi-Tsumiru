@@ -45,7 +45,6 @@ android {
     namespace "io.github.aaronbamblett.tsumiru"
     dependenciesInfo {
         includeInApk = false
-        includeInBundle = false
     }
     compileOptions {
         // Required by flutter_local_notifications (uses java.time on older APIs).

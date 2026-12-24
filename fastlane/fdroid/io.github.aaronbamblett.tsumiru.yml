@@ -21,7 +21,8 @@ Builds:
       - mkdir -p /home/runner/work/Suwayomi-Tsumiru
       - chown -R vagrant /home/runner/work/Suwayomi-Tsumiru
     output: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-    binary: https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/download/v%v/tsumiru-v%v-fdroid-armeabi-v7a.apk
+    binary: 
+      https://github.com/tsumiru-app/fdroid-releases/releases/download/v%v/tsumiru-v%v-fdroid-armeabi-v7a.apk
     srclibs:
       - flutter@stable
     rm:
@@ -39,7 +40,7 @@ Builds:
       - cd ..
       - mv io.github.aaronbamblett.tsumiru $repo
       - pushd $repo
-      - curl -L -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
+      - curl -fsSL --retry 3 -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
       - echo '0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9  sqlite.zip'
         | sha256sum -c
       - mkdir -p third_party/sqlite
@@ -63,8 +64,7 @@ Builds:
       - pushd $repo
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform=android-arm
-        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$
-        --dart-define=TSUMIRU_GOOGLE_PLAY=true
+        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$ --dart-define=TSUMIRU_GOOGLE_PLAY=true
         --dart-define=MAL_CLIENT_ID=f1a45d9f5e88ec92a5cd0b663a3c64d3
       - popd
       - mv $repo io.github.aaronbamblett.tsumiru
@@ -78,7 +78,8 @@ Builds:
       - mkdir -p /home/runner/work/Suwayomi-Tsumiru
       - chown -R vagrant /home/runner/work/Suwayomi-Tsumiru
     output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-    binary: https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/download/v%v/tsumiru-v%v-fdroid-arm64-v8a.apk
+    binary: 
+      https://github.com/tsumiru-app/fdroid-releases/releases/download/v%v/tsumiru-v%v-fdroid-arm64-v8a.apk
     srclibs:
       - flutter@stable
     rm:
@@ -96,7 +97,7 @@ Builds:
       - cd ..
       - mv io.github.aaronbamblett.tsumiru $repo
       - pushd $repo
-      - curl -L -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
+      - curl -fsSL --retry 3 -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
       - echo '0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9  sqlite.zip'
         | sha256sum -c
       - mkdir -p third_party/sqlite
@@ -120,8 +121,7 @@ Builds:
       - pushd $repo
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform=android-arm64
-        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$
-        --dart-define=TSUMIRU_GOOGLE_PLAY=true
+        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$ --dart-define=TSUMIRU_GOOGLE_PLAY=true
         --dart-define=MAL_CLIENT_ID=f1a45d9f5e88ec92a5cd0b663a3c64d3
       - popd
       - mv $repo io.github.aaronbamblett.tsumiru
@@ -135,7 +135,8 @@ Builds:
       - mkdir -p /home/runner/work/Suwayomi-Tsumiru
       - chown -R vagrant /home/runner/work/Suwayomi-Tsumiru
     output: build/app/outputs/flutter-apk/app-x86_64-release.apk
-    binary: https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/download/v%v/tsumiru-v%v-fdroid-x86_64.apk
+    binary: 
+      https://github.com/tsumiru-app/fdroid-releases/releases/download/v%v/tsumiru-v%v-fdroid-x86_64.apk
     srclibs:
       - flutter@stable
     rm:
@@ -153,7 +154,7 @@ Builds:
       - cd ..
       - mv io.github.aaronbamblett.tsumiru $repo
       - pushd $repo
-      - curl -L -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
+      - curl -fsSL --retry 3 -o sqlite.zip https://sqlite.org/2026/sqlite-amalgamation-3540100.zip
       - echo '0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9  sqlite.zip'
         | sha256sum -c
       - mkdir -p third_party/sqlite
@@ -177,22 +178,22 @@ Builds:
       - pushd $repo
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform=android-x64
-        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$
-        --dart-define=TSUMIRU_GOOGLE_PLAY=true
+        -P force-version-code-ignoring-abi=true --build-number=$$VERCODE$$ --dart-define=TSUMIRU_GOOGLE_PLAY=true
         --dart-define=MAL_CLIENT_ID=f1a45d9f5e88ec92a5cd0b663a3c64d3
       - popd
       - mv $repo io.github.aaronbamblett.tsumiru
     ndk: 28.2.13676358
 
+AllowedAPKSigningKeys: d5f1244fdf0cf9181b7f063d908469857024221d8d31d8064850890c0814e61e
+
 MaintainerNotes: |-
   Builds reproducibly with the Flutter version pinned in .fvmrc (currently 3.50.2),
   compiling sqlite3 from the pinned official SQLite amalgamation source and
   passing TSUMIRU_GOOGLE_PLAY=true so in-app GitHub self-updates and
-  REQUEST_INSTALL_PACKAGES are compiled out. Reference APKs attached to each
-  GitHub release are signed with the single v2+v3 release key D5:F1... using
-  apksigner --alignment-preserved.
-
-AllowedAPKSigningKeys: d5f1244fdf0cf9181b7f063d908469857024221d8d31d8064850890c0814e61e
+  REQUEST_INSTALL_PACKAGES are compiled out. Reference APKs are signed with the
+  single v2+v3 release key D5:F1... using apksigner --alignment-preserved.
+  Update versionName, versionCode, commit, and CurrentVersion* to the first
+  release tag carrying this change before submitting to fdroiddata.
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
