@@ -32,8 +32,12 @@ VERSION_NAME="$(sed -n -E 's/^version:[[:space:]]*([0-9.]+)\+.*/\1/p' pubspec.ya
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -n "$SDK_ROOT" && -d "$SDK_ROOT" ]] || { echo "ANDROID_HOME / ANDROID_SDK_ROOT not set" >&2; exit 1; }
 SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-if [[ -x "$SDKMANAGER" ]]; then
-  { yes || true; } | "$SDKMANAGER" "platforms;android-37.0" "cmake;3.22.1" "ndk;$NDK_VERSION" >/dev/null
+missing_pkgs=()
+[[ -d "$SDK_ROOT/platforms/android-37.0" ]] || missing_pkgs+=("platforms;android-37.0")
+[[ -d "$SDK_ROOT/cmake/3.22.1" ]] || missing_pkgs+=("cmake;3.22.1")
+[[ -d "$SDK_ROOT/ndk/$NDK_VERSION" ]] || missing_pkgs+=("ndk;$NDK_VERSION")
+if [[ ${#missing_pkgs[@]} -gt 0 && -x "$SDKMANAGER" ]]; then
+  { yes || true; } | "$SDKMANAGER" "${missing_pkgs[@]}" >/dev/null
 fi
 NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
 [[ -d "$NDK_DIR" ]] || { echo "NDK $NDK_VERSION not found at $NDK_DIR" >&2; exit 1; }

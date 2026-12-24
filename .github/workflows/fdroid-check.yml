@@ -78,10 +78,20 @@ jobs:
           retention-days: 3
 
   fdroid-verify:
-    name: Rebuild & verify in Debian Trixie (fdroidserver)
+    name: Verify ${{ matrix.abi }} in Debian Trixie (fdroidserver)
     needs: ubuntu-build
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: armeabi-v7a
+            offset: 1
+          - abi: arm64-v8a
+            offset: 2
+          - abi: x86_64
+            offset: 3
     steps:
       - uses: actions/checkout@v7
         with:
@@ -94,8 +104,13 @@ jobs:
 
       - name: Ensure Android SDK 37, CMake 3.22.1, and NDK r28c
         run: |
-          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "cmake;3.22.1" "ndk;28.2.13676358" >/dev/null
+          missing_pkgs=()
+          [[ -d "$ANDROID_HOME/platforms/android-37.0" ]] || missing_pkgs+=("platforms;android-37.0")
+          [[ -d "$ANDROID_HOME/cmake/3.22.1" ]] || missing_pkgs+=("cmake;3.22.1")
+          [[ -d "$ANDROID_HOME/ndk/28.2.13676358" ]] || missing_pkgs+=("ndk;28.2.13676358")
+          if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
+            { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${missing_pkgs[@]}" >/dev/null
+          fi
 
       - name: Prepare fdroiddata workspace
         run: |
@@ -187,15 +202,13 @@ jobs:
           git config user.email "ci@tsumiru.app"
           git add --sparse metadata/io.github.aaronbamblett.tsumiru.yml
           git commit -q -m "Test Tsumiru recipe"
-          for entry in "armeabi-v7a:$((base_vercode * 10 + 1))" "arm64-v8a:$((base_vercode * 10 + 2))" "x86_64:$((base_vercode * 10 + 3))"; do
-            abi="\${entry%%:*}"
-            vc="\${entry##*:}"
-            fdroid build -v --stop --no-tarball --test "io.github.aaronbamblett.tsumiru:\$vc"
-            unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-\${abi}-release.apk"
-            [[ -f "\$unsigned" ]] || { echo "ERROR: fdroid build did not produce \$unsigned" >&2; exit 1; }
-            fdroid scanner -v "\$unsigned"
-            python3 /fdroid-scripts/verify_repro.py "/ubuntu-out/tsumiru-pr-check-fdroid-\${abi}.apk" "\$unsigned"
-          done
+          abi="${{ matrix.abi }}"
+          vc=$((base_vercode * 10 + ${{ matrix.offset }}))
+          fdroid build -v --stop --no-tarball --test "io.github.aaronbamblett.tsumiru:\$vc"
+          unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-\${abi}-release.apk"
+          [[ -f "\$unsigned" ]] || { echo "ERROR: fdroid build did not produce \$unsigned" >&2; exit 1; }
+          fdroid scanner -v "\$unsigned"
+          python3 /fdroid-scripts/verify_repro.py "/ubuntu-out/tsumiru-pr-check-fdroid-\${abi}.apk" "\$unsigned"
           EOF
           chmod +x "$RUNNER_TEMP/fdroid-scripts/run_in_container.sh"
 
