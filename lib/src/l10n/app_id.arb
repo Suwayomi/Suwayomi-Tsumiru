@@ -773,5 +773,364 @@
     "@authReauthenticate": {
         "description": "Button text on the session-expired banner that opens the re-auth prompt"
     },
-    "updateCategoriesAll": "Semua kategori"
+    "updateCategoriesAll": "Semua kategori",
+    "perCategorySortAndFilters": "Pengaturan pengurutan dan filter per kategori",
+    "settingsSearchHint": "Cari pengaturan",
+    "accountPermissionDenied": "Akun Anda tidak memiliki izin untuk melakukan tindakan ini.",
+    "accountSettingsUnavailable": "Pengaturan akun tidak dapat diverifikasi. Sambungkan kembali dan coba lagi.",
+    "manageSettingsPermissionRequired": "Anda memerlukan izin untuk mengelola pengaturan server.",
+    "loadAheadOnlyOverWifi": "Muat halaman lebih awal hanya melalui Wi-Fi",
+    "@loadAheadOnlyOverWifi": {
+        "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+    },
+    "loadAheadOnlyOverWifiSubtitle": "Menghemat data seluler dengan hanya memuat halaman di sekitar halaman yang sedang Anda baca",
+    "@loadAheadOnlyOverWifiSubtitle": {
+        "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+    },
+    "authTypeUiLogin": "Login UI (disarankan)",
+    "@authTypeUiLogin": {
+        "description": "Radio button text for Suwayomi server's ui_login (JWT) auth mode, marked as recommended"
+    },
+    "authReverseProxyHelp": "Atur reverse proxy Anda untuk meneruskan permintaan dan biarkan Suwayomi menangani autentikasi.",
+    "@authReverseProxyHelp": {
+        "description": "Helper text under the login fields explaining how to use Tsumiru with a reverse proxy in front of Suwayomi"
+    },
+    "authTestConnectionFailedNetwork": "Tidak dapat terhubung ke server. Periksa URL dan koneksi Anda.",
+    "@authTestConnectionFailedNetwork": {
+        "description": "Error message when Test Connection cannot reach the server"
+    },
+    "authTestConnectionFailedAuth": "Gagal masuk. Periksa nama pengguna dan kata sandi.",
+    "@authTestConnectionFailedAuth": {
+        "description": "Error message when Test Connection reaches the server but credentials are rejected"
+    },
+    "authTestConnectionFailedMode": "Server mungkin tidak menggunakan mode autentikasi yang dipilih. Periksa pengaturan authMode pada server.",
+    "@authTestConnectionFailedMode": {
+        "description": "Error message when Test Connection succeeds at login but the server appears to be in a different auth mode"
+    },
+    "authBrowserSessionUnverified": "Server tidak mengonfirmasi sesi browser Anda. Periksa mode autentikasi dan koneksi. Untuk Simple Login, sajikan Tsumiru dari situs yang sama dengan server Anda.",
+    "authTestConnectionFailedShape": "Respons server tidak sesuai harapan. Pastikan URL mengarah ke Suwayomi.",
+    "@authTestConnectionFailedShape": {
+        "description": "Error message when the server's response is not the expected shape"
+    },
+    "authTestConnectionFailedTls": "Negosiasi TLS gagal. Periksa apakah server Anda menggunakan http:// atau https://.",
+    "@authTestConnectionFailedTls": {
+        "description": "Error message when the client sends TLS bytes to a plaintext server, or vice versa — typically a wrong scheme (http vs https) or wrong port"
+    },
+    "authSessionExpired": "Sesi berakhir. Masuk kembali.",
+    "@authSessionExpired": {
+        "description": "Banner text shown at top of screens when the session has expired and the user must re-authenticate"
+    },
+    "authCredentialsNotSaved": "Berhasil masuk. Perangkat ini tidak dapat menyimpan informasi masuk Anda, jadi Anda perlu masuk lagi saat aplikasi dibuka berikutnya.",
+    "@authCredentialsNotSaved": {
+        "description": "Toast shown after signing in when the device refused to save the credentials; the sign-in works for this run only"
+    },
+    "authInsecureTransportTitle": "Koneksi tidak aman",
+    "@authInsecureTransportTitle": {
+        "description": "Title of the http:// warning confirmation dialog"
+    },
+    "authInsecureTransportWarning": "Nama pengguna dan kata sandi Anda akan dikirim tanpa enkripsi melalui HTTP. Gunakan HTTPS kecuali Anda sepenuhnya mempercayai jaringan ini.",
+    "@authInsecureTransportWarning": {
+        "description": "Warning body shown when the user is about to send credentials over http:// instead of https://"
+    },
+    "authInsecureTransportContinue": "Saya mengerti, lanjutkan",
+    "@authInsecureTransportContinue": {
+        "description": "Button text to acknowledge the http:// warning and proceed anyway"
+    },
+    "authLogoutConfirm": "Keluar dan hapus informasi masuk yang tersimpan? Anda perlu masuk lagi untuk menggunakan server ini.",
+    "@authLogoutConfirm": {
+        "description": "Confirmation dialog text shown when the user taps Log out"
+    },
+    "authImageUrlLogWarning": "Dengan Login UI, URL gambar menyertakan token akses Anda, yang mungkin muncul dalam log akses server.",
+    "@authImageUrlLogWarning": {
+        "description": "Additional note in helper text explaining the ui_login image URL token leak risk"
+    },
+    "autoDownloadCategoriesHint": "Kategori yang dikecualikan diprioritaskan. Ketuk untuk mengganti pilihan: ✓ sertakan · - kecualikan · kosong untuk default.",
+    "autoDownloadCategoriesIncluded": "Disertakan: {names}",
+    "@autoDownloadCategoriesIncluded": {
+        "placeholders": {
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "autoDownloadCategoriesExcluded": "Dikecualikan: {names}",
+    "@autoDownloadCategoriesExcluded": {
+        "placeholders": {
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "updateCategories": "Kategori yang akan diperbarui",
+    "updateCategoriesHint": "Kategori yang dikecualikan diprioritaskan. Ketuk untuk mengganti pilihan: ✓ sertakan · - kecualikan · kosong untuk default.",
+    "updateCategoriesIncluded": "Disertakan: {names}",
+    "@updateCategoriesIncluded": {
+        "placeholders": {
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "updateCategoriesExcluded": "Dikecualikan: {names}",
+    "@updateCategoriesExcluded": {
+        "placeholders": {
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "autoWebtoonSnack": "Membaca dengan gaya webtoon",
+    "@autoWebtoonSnack": {
+        "description": "Toast when Auto Webtoon Mode switches a long-strip series to the webtoon reader (SY eh_auto_webtoon_snack)"
+    },
+    "centerMarginDoubleAndWide": "Ganda dan lebar",
+    "@centerMarginDoubleAndWide": {
+        "description": "Center margin chip"
+    },
+    "centerMarginDoublePages": "Halaman ganda",
+    "@centerMarginDoublePages": {
+        "description": "Center margin chip"
+    },
+    "centerMarginType": "Jenis margin tengah",
+    "@centerMarginType": {
+        "description": "Section label for the paged center-margin chip row"
+    },
+    "centerMarginWidePages": "Halaman lebar",
+    "@centerMarginWidePages": {
+        "description": "Center margin chip"
+    },
+    "dualPageSpreadInLandscape": "Tampilan dua halaman dalam orientasi lanskap",
+    "invertDoublePages": "Balik urutan halaman ganda",
+    "@invertDoublePages": {
+        "description": "Paged reader toggle"
+    },
+    "invertWidePageRotation": "Balik arah putaran halaman lebar",
+    "offsetDoublePages": "Geser pasangan halaman ganda",
+    "@offsetDoublePages": {
+        "description": "Paged reader toggle: shift double-page pairing by one"
+    },
+    "pageGap": "Jarak antarhalaman",
+    "@pageGap": {
+        "description": "Slider title for the gap between pages in Long strip with gaps"
+    },
+    "pageLayout": "Tata letak halaman",
+    "@pageLayout": {
+        "description": "Section label for the paged page-layout chip row"
+    },
+    "pageLayoutAutomatic": "Otomatis",
+    "@pageLayoutAutomatic": {
+        "description": "Page layout chip"
+    },
+    "readerGroupEInk": "E-Ink",
+    "@readerGroupEInk": {
+        "description": "Reader settings group heading for E-Ink screen options"
+    },
+    "autoWebtoonMode": "Mode baca otomatis",
+    "autoWebtoonModeSubtitle": "Buka manhwa, manhua, dan webtoon dalam mode gulir webtoon.",
+    "forceHorizontalSeekbar": "Paksa bilah navigasi horizontal",
+    "leftHandedVerticalSeekbar": "Bilah navigasi vertikal di sebelah kiri",
+    "enterFullscreen": "Masuk ke layar penuh",
+    "@enterFullscreen": {
+        "description": "Tooltip for entering desktop fullscreen mode"
+    },
+    "exitFullscreen": "Keluar dari layar penuh",
+    "@exitFullscreen": {
+        "description": "Tooltip for exiting desktop fullscreen mode"
+    },
+    "showVerticalSeekbarInLandscape": "Tampilkan bilah navigasi vertikal dalam orientasi lanskap",
+    "refreshChaptersFromSource": "Segarkan bab dari sumber",
+    "@refreshChaptersFromSource": {
+        "description": "Switch title for refreshing chapters from the source when opening an entry"
+    },
+    "refreshChaptersFromSourceSubtitle": "Periksa bab baru di sumber saat membuka entri.",
+    "@refreshChaptersFromSourceSubtitle": {
+        "description": "Switch subtitle explaining the refresh-chapters-from-source toggle"
+    },
+    "backupCleanupDescription": "{count, select, 0{Tidak pernah} 01{Hapus cadangan yang berusia lebih dari 1 hari} other{Hapus cadangan yang berusia lebih dari {count} hari}}",
+    "backupData": "Data cadangan",
+    "@backupData": {
+        "description": "Title for the automatic backup contents row"
+    },
+    "backupDataExclude": "Dikecualikan: {list}",
+    "@backupDataExclude": {
+        "description": "Automatic backup contents summary, excluded kinds comma separated",
+        "placeholders": {
+            "list": {
+                "type": "String"
+            }
+        }
+    },
+    "backupDataInclude": "Disertakan: {list}",
+    "@backupDataInclude": {
+        "description": "Automatic backup contents summary, included kinds comma separated",
+        "placeholders": {
+            "list": {
+                "type": "String"
+            }
+        }
+    },
+    "bookmark": "Tambahkan penanda",
+    "removeBookmark": "Hapus penanda",
+    "bold": "Tebal",
+    "bulletedList": "Daftar berpoin",
+    "showAllCategoryTab": "Tampilkan tab Semua",
+    "@showAllCategoryTab": {
+        "description": "Library Group checkbox to show an All tab combining every visible category when there are multiple categories"
+    },
+    "categoryVisibilityDeviceOnly": "Perubahan hanya berlaku di perangkat ini sampai Anda terhubung kembali",
+    "@categoryVisibilityDeviceOnly": {
+        "description": "Toast when hiding or showing a category offline: the change lives on the device mirror and the server setting returns on the next online sync"
+    },
+    "sectionHeadersShowAllCategories": "Tampilkan semua kategori",
+    "@sectionHeadersShowAllCategories": {
+        "description": "Library Group checkbox to scroll all sections together in Section headers mode"
+    },
+    "showEmptyCategoriesSearch": "Tampilkan kategori kosong saat mencari atau memfilter",
+    "@showEmptyCategoriesSearch": {
+        "description": "Library Group checkbox to keep categories with no matching series visible while a search or filter is active"
+    },
+    "scrollAmount": "Jarak gulir",
+    "@scrollAmount": {
+        "description": "Long strip scroll step for taps, volume keys and the keyboard, as a fraction of the screen"
+    },
+    "autoAdvance": "Lanjut otomatis",
+    "@autoAdvance": {
+        "description": "Reader utils bar: auto-advance toggle label (paged)"
+    },
+    "autoScrollInterval": "Interval gulir otomatis",
+    "@autoScrollInterval": {
+        "description": "Long-strip auto-scroll: seconds per advance"
+    },
+    "autoAdvanceInterval": "Interval pergantian halaman otomatis",
+    "@autoAdvanceInterval": {
+        "description": "Paged reader auto-advance: seconds per page turn"
+    },
+    "noNewChapters": "Tidak ada bab baru",
+    "noNewChaptersAfter": "Setelah {count, plural, =1{1 bulan} other{{count} bulan}}",
+    "@noNewChaptersAfter": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "noNewChaptersMonths": "{count} bln",
+    "@noNewChaptersMonths": {
+        "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "4"
+            }
+        }
+    },
+    "sourceRemoved": "Sumber dihapus",
+    "@sourceRemoved": {
+        "description": "Downloads queue state when the series' source is no longer installed on the server"
+    },
+    "cancelAllForThisSeries": "Batalkan semua untuk seri ini",
+    "@cancelAllForThisSeries": {
+        "description": "Downloads queue menu item: dequeue every queued chapter of the same series"
+    },
+    "checkForUpdatesOnLaunch": "Periksa pembaruan saat aplikasi dibuka",
+    "@checkForUpdatesOnLaunch": {
+        "description": "About setting toggle to check GitHub for new app releases when the app starts"
+    },
+    "clearCookiesAndCache": "Hapus kuki dan cache",
+    "clearedWebViewCookiesAndCache": "Kuki dan cache WebView telah dihapus",
+    "couldNotClearWebViewCookiesAndCache": "Kuki dan cache WebView tidak dapat dihapus",
+    "collapseSidebar": "Ciutkan bilah sisi",
+    "connection": "Koneksi",
+    "connectionAuthNone": "Tanpa autentikasi",
+    "connectionAuthSignedIn": "Sudah masuk",
+    "connectionAuthSignInNeeded": "Perlu masuk",
+    "copied": "Tersalin di papan klip",
+    "@copied": {
+        "description": "Copied Text"
+    },
+    "finish": "Selesai",
+    "onboardingWelcomeTitle": "Selamat datang di Tsumiru",
+    "onboardingWelcomeSubtitle": "Pembaca untuk daftar pustaka Suwayomi Anda.",
+    "onboardingChooseTheme": "Pilih tema Anda",
+    "onboardingServerTitle": "Hubungkan server Anda",
+    "onboardingServerPortHint": "Secara default, Suwayomi berjalan pada port 4567.",
+    "onboardingServerStepLabel": "LANGKAH 2 DARI 3",
+    "onboardingNoServerLink": "Cara menyiapkan server",
+    "onboardingTestConnection": "Uji koneksi",
+    "onboardingResolvedAddress": "Server Anda ditemukan di {url}",
+    "@onboardingResolvedAddress": {
+        "placeholders": {
+            "url": {
+                "type": "String"
+            }
+        }
+    },
+    "onboardingFoundAt": "di {address}",
+    "@onboardingFoundAt": {
+        "placeholders": {
+            "address": {
+                "type": "String"
+            }
+        }
+    },
+    "onboardingSearchNetwork": "Cari di jaringan saya",
+    "onboardingCheckingConnection": "Memeriksa koneksi…",
+    "onboardingSigningIn": "Sedang masuk…",
+    "onboardingSearching": "Mencari di jaringan Anda…",
+    "onboardingNoServerFound": "Tidak ada server Suwayomi yang ditemukan di jaringan Anda. Masukkan alamat secara manual.",
+    "onboardingChooseServer": "Pilih server",
+    "onboardingNeedsLogin": "Anda perlu masuk ke server ini",
+    "onboardingEnterAddress": "Masukkan alamat server Anda, atau ketuk Cari di jaringan saya.",
+    "onboardingSignIn": "Masuk",
+    "onboardingCredsRejected": "Kredensial tersebut tidak dapat digunakan. Periksa kembali nama pengguna, kata sandi, dan metode masuk Anda.",
+    "onboardingNotReachedHttpsHint": "Jika server berada di belakang reverse proxy, coba gunakan alamat https-nya.",
+    "onboardingAuthMode": "Metode masuk",
+    "onboardingAuthModeBasic": "Autentikasi dasar",
+    "onboardingResolvedUnconfirmed": "Berhasil menghubungi {url}, tetapi alamat tersebut tidak merespons sebagai server Suwayomi. Periksa alamat dan port.",
+    "@onboardingResolvedUnconfirmed": {
+        "placeholders": {
+            "url": {
+                "type": "String"
+            }
+        }
+    },
+    "onboardingNotReached": "Tidak dapat menghubungi server di alamat tersebut. Pastikan server berjalan dan dapat diakses dari perangkat ini.",
+    "webUnsupportedAuthMode": "Server ini menggunakan metode masuk yang tidak dapat digunakan oleh versi peramban. Ubah mode autentikasi server ke Login UI, atau gunakan aplikasi Android, iOS, atau desktop.",
+    "@webUnsupportedAuthMode": {
+        "description": "Shown on web instead of the generic unreachable message when the server answers but uses Basic auth or Simple login, which a cross-origin page cannot use"
+    },
+    "webServerAuthUnconfirmed": "Server ini tidak menerima permintaan peramban. Jika server menggunakan autentikasi dasar atau login sederhana, ubah mode autentikasinya ke Login UI, atau gunakan aplikasi Android, iOS, atau desktop. Jika tidak, periksa alamatnya.",
+    "@webServerAuthUnconfirmed": {
+        "description": "Shown on web when the server answers 404 Not Found, which can mean Basic auth or a mistyped subpath"
+    },
+    "webUiLoginOnlyHint": "Versi peramban hanya dapat digunakan dengan Login UI (pengaturan server: server.authMode).",
+    "@webUiLoginOnlyHint": {
+        "description": "Short note under the web sign-in method picker explaining why only UI login is offered"
+    },
+    "onboardingConnected": "Terhubung ke Suwayomi v{version}",
+    "@onboardingConnected": {
+        "placeholders": {
+            "version": {
+                "type": "String"
+            }
+        }
+    },
+    "onboardingDoneTitle": "Semua siap",
+    "onboardingDoneSubtitle": "Jelajahi sumber untuk mulai menambahkan manga ke daftar pustaka Anda.",
+    "minutesAgo": "{minutes, plural, =1{1 menit yang lalu} other{{minutes} menit yang lalu}}",
+    "@minutesAgo": {
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "hoursAgo": "{hours, plural, =1{1 jam yang lalu} other{{hours} jam yang lalu}}",
+    "@hoursAgo": {
+        "placeholders": {
+            "hours": {
+                "type": "int"
+            }
+        }
+    }
 }
