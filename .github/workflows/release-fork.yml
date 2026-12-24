@@ -610,12 +610,84 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  build-fdroid:
+    name: Build android (F-Droid)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify tag matches pubspec version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          tag_ver="${GITHUB_REF_NAME#v}"
+          pubspec_ver="$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+          if [ "$tag_ver" != "$pubspec_ver" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME (version $tag_ver) does not match pubspec.yaml version $pubspec_ver"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Build reproducible F-Droid APKs
+        run: tool/build_fdroid_apks.sh --out dist --tag "${{ github.ref_name }}"
+
+      - name: Sign F-Droid APKs
+        env:
+          NEW_KEYSTORE_BASE64: ${{ secrets.NEW_KEYSTORE_BASE64 }}
+          NEW_KEYSTORE: ${{ runner.temp }}/new-keystore.p12
+          NEW_KEYSTORE_PASSWORD: ${{ secrets.NEW_KEYSTORE_PASSWORD }}
+          NEW_KEY_ALIAS: ${{ secrets.NEW_KEY_ALIAS }}
+          NEW_KEY_PASSWORD: ${{ secrets.NEW_KEY_PASSWORD }}
+          NEW_CERT_SHA256: d5f1244fdf0cf9181b7f063d908469857024221d8d31d8064850890c0814e61e
+        run: |
+          if [ -z "$NEW_KEYSTORE_BASE64" ]; then
+            case "$GITHUB_REF" in
+              refs/tags/*)
+                echo "::error::NEW_KEYSTORE_BASE64 is required for tagged releases"
+                exit 1
+                ;;
+            esac
+            echo "::warning::NEW_KEYSTORE_BASE64 is not set; skipping F-Droid APK signing"
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$NEW_KEYSTORE_BASE64" | base64 --decode > "$NEW_KEYSTORE"
+          trap 'rm -f "$NEW_KEYSTORE"' EXIT
+          .github/scripts/sign-fdroid-apks.sh \
+            "dist/${pkg_name}-${{ github.ref_name }}-fdroid-armeabi-v7a.apk" \
+            "dist/${pkg_name}-${{ github.ref_name }}-fdroid-arm64-v8a.apk" \
+            "dist/${pkg_name}-${{ github.ref_name }}-fdroid-x86_64.apk"
+
+      - name: Attach to the draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          draft: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   publish:
     name: Publish the release
     # Runs only after EVERY matrix build job succeeds. If any platform fails,
     # this job is skipped and the release stays a draft for the maintainer to
     # fix and re-run, so an incomplete release is never made public.
-    needs: build
+    needs: [build, build-fdroid]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

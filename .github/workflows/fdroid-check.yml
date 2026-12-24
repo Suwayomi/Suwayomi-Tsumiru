@@ -1,0 +1,178 @@
+name: F-Droid check
+
+on:
+  pull_request:
+    paths:
+      - pubspec.yaml
+      - pubspec.lock
+      - android/**
+      - fastlane/**
+      - tool/build_fdroid_apks.sh
+      - .github/scripts/sign-fdroid-apks.sh
+      - .github/workflows/fdroid-check.yml
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+concurrency:
+  group: fdroid-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu-build:
+    name: Build F-Droid APK (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Build arm64-v8a F-Droid APK
+        run: tool/build_fdroid_apks.sh --abi arm64-v8a --out dist --tag pr-check
+
+      - name: Sign with throwaway test key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 \
+            -alias testkey -keyalg RSA -keysize 4096 -validity 365 \
+            -storepass testpass -keypass testpass \
+            -dname "CN=Tsumiru CI, O=Tsumiru, C=US"
+          cert_sha256="$(keytool -list -v -keystore "$RUNNER_TEMP/test.p12" -storepass testpass -alias testkey | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f')"
+          printf '%s\n' "$cert_sha256" > dist/test-cert-sha256.txt
+          NEW_KEYSTORE="$RUNNER_TEMP/test.p12" \
+          NEW_KEYSTORE_PASSWORD=testpass \
+          NEW_KEY_ALIAS=testkey \
+          NEW_KEY_PASSWORD=testpass \
+          NEW_CERT_SHA256="$cert_sha256" \
+            .github/scripts/sign-fdroid-apks.sh dist/tsumiru-pr-check-fdroid-arm64-v8a.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fdroid-pr-apk
+          path: |
+            dist/tsumiru-pr-check-fdroid-arm64-v8a.apk
+            dist/test-cert-sha256.txt
+          retention-days: 3
+
+  fdroid-verify:
+    name: Rebuild & verify in Debian Trixie (fdroidserver)
+    needs: ubuntu-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: fdroid-pr-apk
+          path: ${{ runner.temp }}/ubuntu-out
+
+      - name: Ensure Android SDK 37 and NDK r28c
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" >/dev/null
+
+      - name: Prepare fdroiddata workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/fdroid-work"
+          git clone --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$RUNNER_TEMP/fdroid-work/fdroidserver"
+          mkdir -p "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata" "$RUNNER_TEMP/fdroid-work/fdroiddata/srclibs"
+          cat > "$RUNNER_TEMP/fdroid-work/fdroiddata/srclibs/flutter.yml" <<'EOF'
+          RepoType: git
+          Repo: https://github.com/flutter/flutter.git
+          EOF
+          cp fastlane/fdroid/io.github.aaronbamblett.tsumiru.yml "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata/"
+          vername="$(sed -n -E 's/^version:[[:space:]]*([0-9.]+)\+.*/\1/p' pubspec.yaml)"
+          base_vercode="$(sed -n -E 's/^version:[[:space:]]*[0-9.]+\+([0-9]+).*/\1/p' pubspec.yaml)"
+          arm64_vercode=$((base_vercode * 10 + 2))
+          sha="$(git rev-parse HEAD)"
+          echo "arm64_vercode=$arm64_vercode" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/fdroid-work/patch_recipe.py" <<'PY'
+          import re, sys
+          path, vername, base_vc, sha = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+          text = open(path, encoding="utf-8").read()
+          text = re.sub(r"^Repo: .*$", "Repo: /source-repo", text, flags=re.M)
+          text = re.sub(r"^\s*binary: .*\n", "", text, flags=re.M)
+          text = re.sub(r"^AllowedAPKSigningKeys: .*\n", "", text, flags=re.M)
+          text = re.sub(r"versionName: .*", f"versionName: {vername}", text)
+          text = re.sub(r"commit: .*", f"commit: {sha}", text)
+          codes = [base_vc * 10 + 1, base_vc * 10 + 2, base_vc * 10 + 3]
+          it = iter(codes)
+          text = re.sub(r"versionCode: \d+", lambda _: f"versionCode: {next(it)}", text)
+          text = re.sub(r"CurrentVersion: .*", f"CurrentVersion: {vername}", text)
+          text = re.sub(r"CurrentVersionCode: \d+", f"CurrentVersionCode: {codes[-1]}", text)
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+          cat > "$RUNNER_TEMP/fdroid-work/verify_repro.py" <<'PY'
+          import os, sys, tempfile
+          os.chdir("/fdroiddata")
+          from fdroidserver import common
+          common.get_config()
+          signed = "/ubuntu-out/tsumiru-pr-check-fdroid-arm64-v8a.apk"
+          unsigned = sys.argv[1]
+          expected_fp = open("/ubuntu-out/test-cert-sha256.txt", encoding="utf-8").read().strip()
+          with tempfile.TemporaryDirectory() as td:
+              res = common.verify_apks(signed, unsigned, td)
+              if res is not None:
+                  raise SystemExit(f"Reproducibility check failed: {res}")
+          fp = common.apk_signer_fingerprint(signed)
+          if fp != expected_fp:
+              raise SystemExit(f"Signer fingerprint mismatch: got {fp}, expected {expected_fp}")
+          print("PASS: Ubuntu APK and Debian Trixie fdroidserver APK are bit-for-bit reproducible.")
+          PY
+          cat > "$RUNNER_TEMP/fdroid-work/run_in_container.sh" <<EOF
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export ANDROID_HOME=/android-sdk ANDROID_SDK_ROOT=/android-sdk
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+          export PATH=/fdroidserver:\$JAVA_HOME/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          export PYTHONPATH=/fdroidserver:/fdroidserver/examples
+          export HOME=/home/builder XDG_CACHE_HOME=/home/builder/.cache
+          mkdir -p "\$HOME" "\$XDG_CACHE_HOME"
+          cd /fdroiddata
+          git config --global --add safe.directory /source-repo
+          git config --global --add safe.directory /fdroidserver
+          fdroid lint io.github.aaronbamblett.tsumiru
+          python3 /fdroid-work/patch_recipe.py /fdroiddata/metadata/io.github.aaronbamblett.tsumiru.yml "$vername" "$base_vercode" "$sha"
+          fdroid build -v --no-tarball --test "io.github.aaronbamblett.tsumiru:$arm64_vercode"
+          unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          fdroid scanner -v "\$unsigned"
+          python3 /fdroid-work/verify_repro.py "\$unsigned"
+          EOF
+          chmod +x "$RUNNER_TEMP/fdroid-work/run_in_container.sh"
+
+      - name: Run fdroid lint, build, scanner, and verify_apks in Debian Trixie
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP/fdroid-work:/fdroid-work" \
+            -v "$RUNNER_TEMP/fdroid-work/fdroiddata:/fdroiddata" \
+            -v "$RUNNER_TEMP/fdroid-work/fdroidserver:/fdroidserver:ro" \
+            -v "$GITHUB_WORKSPACE:/source-repo:ro" \
+            -v "$RUNNER_TEMP/ubuntu-out:/ubuntu-out:ro" \
+            -v "$ANDROID_HOME:/android-sdk:ro" \
+            debian:trixie-slim bash -euo pipefail -c '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+                fdroidserver openjdk-21-jdk-headless apksigner git curl unzip xz-utils patch ca-certificates file binutils >/dev/null
+              useradd -m builder
+              mkdir -p /home/runner/work/Suwayomi-Tsumiru
+              chown -R builder:builder /home/runner/work /fdroiddata
+              su -s /bin/bash builder -c "/fdroid-work/run_in_container.sh"
+            '

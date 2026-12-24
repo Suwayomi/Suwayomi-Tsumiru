@@ -1,0 +1,12 @@
+Enjoy your manga, manhwa and webtoons anywhere, even without an internet connection. Pick up right where you left off, keep your next chapters ready offline, and personalize your shelf with themes and custom covers.
+
+Features:
+- Discover and search for new series right inside the app
+- Download chapters to your device or SD card for offline reading, or save your next unread chapters automatically
+- Smooth scrolling for long webtoons with pinch-to-zoom, alongside traditional page views
+- Organize your shelf with categories, filters, sorting and an upcoming release calendar
+- Keep reading private with Incognito mode and hidden categories
+- Choose from 13 light and dark color themes and set custom series covers
+- Track your reading progress with AniList and MyAnimeList
+
+Tsumiru requires a Suwayomi server, free software you run on a computer or home server to host your library.
