@@ -81,6 +81,7 @@ jobs:
         shell: bash
         run: |
           tag_ver="${GITHUB_REF_NAME#v}"
+          tag_ver="${tag_ver%%-*}"
           pubspec_ver="$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
           if [ "$tag_ver" != "$pubspec_ver" ]; then
             echo "::error::Tag $GITHUB_REF_NAME (version $tag_ver) does not match pubspec.yaml version $pubspec_ver"
@@ -625,6 +626,7 @@ jobs:
         shell: bash
         run: |
           tag_ver="${GITHUB_REF_NAME#v}"
+          tag_ver="${tag_ver%%-*}"
           pubspec_ver="$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
           if [ "$tag_ver" != "$pubspec_ver" ]; then
             echo "::error::Tag $GITHUB_REF_NAME (version $tag_ver) does not match pubspec.yaml version $pubspec_ver"
@@ -689,15 +691,18 @@ jobs:
             echo "::error::FDROID_RELEASE_TOKEN is required to upload F-Droid APKs to $FDROID_RELEASE_REPO"
             exit 1
           fi
-          if gh release view "$TAG" --repo "$FDROID_RELEASE_REPO" >/dev/null 2>&1; then
+          if view_err="$(gh release view "$TAG" --repo "$FDROID_RELEASE_REPO" 2>&1 >/dev/null)"; then
             gh release upload "$TAG" dist/* --repo "$FDROID_RELEASE_REPO" --clobber
-          else
+          elif grep -qi 'release not found' <<< "$view_err"; then
             gh release create "$TAG" dist/* \
               --repo "$FDROID_RELEASE_REPO" \
               --target main \
               --draft \
               --title "$TAG" \
               --notes "Signed reproducible F-Droid reference APKs for [$SOURCE_REPO $TAG](https://github.com/$SOURCE_REPO/releases/tag/$TAG)."
+          else
+            echo "::error::Failed to query $FDROID_RELEASE_REPO release $TAG: $view_err"
+            exit 1
           fi
 
   publish:
@@ -740,11 +745,11 @@ jobs:
           pre=$(gh release view "$TAG" --repo "$REPO" --json isPrerelease -q .isPrerelease)
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
           if [ "$pre" = "true" ]; then
-            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease
             GH_TOKEN="$FDROID_TOKEN" gh release edit "$TAG" --repo "$FDROID_RELEASE_REPO" --draft=false --prerelease
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease
           else
-            gh release edit "$TAG" --repo "$REPO" --draft=false --latest
-            GH_TOKEN="$FDROID_TOKEN" gh release edit "$TAG" --repo "$FDROID_RELEASE_REPO" --draft=false --latest
+            GH_TOKEN="$FDROID_TOKEN" gh release edit "$TAG" --repo "$FDROID_RELEASE_REPO" --draft=false --prerelease=false --latest
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease=false --latest
           fi
       # The docs site bakes release data in at build time; nudge it to rebuild
       # so tsumiru.app shows this release immediately instead of on the next

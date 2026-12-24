@@ -61,11 +61,12 @@ flutter pub get --enforce-lockfile
 flutter gen-l10n
 dart run build_runner build --delete-conflicting-outputs
 
-AAPT2=""
+aapt2_candidates=()
 for candidate in "$SDK_ROOT"/build-tools/*/aapt2; do
-  [[ -x "$candidate" ]] && AAPT2="$candidate"
+  [[ -x "$candidate" ]] && aapt2_candidates+=("$candidate")
 done
-[[ -n "$AAPT2" ]] || { echo "aapt2 not found under $SDK_ROOT/build-tools" >&2; exit 1; }
+[[ ${#aapt2_candidates[@]} -gt 0 ]] || { echo "aapt2 not found under $SDK_ROOT/build-tools" >&2; exit 1; }
+AAPT2="$(printf '%s\n' "${aapt2_candidates[@]}" | sort -V | tail -n 1)"
 mkdir -p "$OUT_DIR"
 
 for abi in "${ABIS[@]}"; do
@@ -92,10 +93,14 @@ for abi in "${ABIS[@]}"; do
     echo "ERROR: REQUEST_INSTALL_PACKAGES present in F-Droid APK $apk" >&2
     exit 1
   fi
-  if unzip -p "$apk" 'classes*.dex' | grep -a -F 'application/vnd.android.package-archive' >/dev/null; then
+  dex_dir="$(mktemp -d)"
+  unzip -q -o "$apk" 'classes*.dex' -d "$dex_dir"
+  if grep -a -F -q 'application/vnd.android.package-archive' "$dex_dir"/classes*.dex; then
+    rm -rf "$dex_dir"
     echo "ERROR: sideload install channel present in F-Droid APK $apk" >&2
     exit 1
   fi
+  rm -rf "$dex_dir"
   badging="$("$AAPT2" dump badging "$apk")"
   if ! grep -q "versionCode='${vercode}'" <<< "$badging"; then
     echo "ERROR: expected versionCode='${vercode}' in $apk" >&2

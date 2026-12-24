@@ -107,7 +107,7 @@ jobs:
 
           git clone --depth 1 --filter=blob:none --no-checkout \
             https://gitlab.com/fdroid/fdroiddata.git "$RUNNER_TEMP/fdroid-work/fdroiddata"
-          git -C "$RUNNER_TEMP/fdroid-work/fdroiddata" sparse-checkout set config srclibs/flutter.yml
+          git -C "$RUNNER_TEMP/fdroid-work/fdroiddata" sparse-checkout set config srclibs
           git -C "$RUNNER_TEMP/fdroid-work/fdroiddata" checkout -q
           mkdir -p "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata"
           cp fastlane/fdroid/io.github.aaronbamblett.tsumiru.yml "$RUNNER_TEMP/fdroid-work/fdroiddata/metadata/"

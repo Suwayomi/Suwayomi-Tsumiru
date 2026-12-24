@@ -41,5 +41,5 @@ require_all_signer_certificates() {
   matches=$(grep -Ec "^$SIGNER_SHA256_PREFIX" <<< "$output" || true)
   [[ $matches -ge 1 ]] || fail "$apk: no signer certificate SHA-256 digest found"
   mismatches=$(grep -E "^$SIGNER_SHA256_PREFIX" <<< "$output" | grep -Ev "^$SIGNER_SHA256_PREFIX$expected$" || true)
-  [[ -z $mismatches ]] || fail "$apk: unexpected signer certificate digest:\n$mismatches"
+  [[ -z $mismatches ]] || fail "$apk: unexpected signer certificate digest:"$'\n'"$mismatches"
 }
