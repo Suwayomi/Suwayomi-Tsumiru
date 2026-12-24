@@ -4765,5 +4765,185 @@
                 "type": "String"
             }
         }
-    }
+    },
+    "longStripSidePadding": "Farciment lateral",
+    "@longStripSidePadding": {
+        "description": "Slider title text for Long strip side padding"
+    },
+    "longStripGapsSidePadding": "Farciment lateral amb separacions",
+    "@longStripGapsSidePadding": {
+        "description": "Slider title text for Long strip side padding with gaps"
+    },
+    "notificationDownloadsPausedStorageMissing": "No s'ha trobat la targeta SD. Les baixades es reprendran quan torni a estar disponible.",
+    "notificationDownloadsPausedStorageFull": "No hi ha prou espai d'emmagatzematge. Allibereu espai i toqueu «Torna-ho a provar».",
+    "notificationDownloadsPausedStorageReadOnly": "La targeta SD és només de lectura. Torneu-la a inserir o canvieu la ubicació d'emmagatzematge.",
+    "offlineStorageLocation": "Ubicació d'emmagatzematge",
+    "offlineStorageInternal": "Emmagatzematge intern",
+    "offlineStorageSdCard": "Targeta SD",
+    "offlineStorageFreeSpace": "{free} lliure",
+    "@offlineStorageFreeSpace": {
+        "placeholders": {
+            "free": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageCardMissingBanner": "No s'ha trobat la targeta SD. Les baixades que conté no estaran disponibles fins que no torni a estar disponible.",
+    "offlineStorageSdUninstallWarning": "Android elimina les baixades de la targeta SD si es desinstal·la Tsumiru.",
+    "offlineStorageSwitchTitle": "Voleu canviar la ubicació d'emmagatzematge?",
+    "offlineStorageSwitchConfirmWithBytes": "Si canvieu a {location}, s'esborraran {size} de baixades al dispositiu. El progrés de lectura i les regles de mantenir sense connexió es conserven, de manera que les sèries que es mantenen sense connexió es tornaran a baixar.",
+    "@offlineStorageSwitchConfirmWithBytes": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            },
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchConfirmEmpty": "Voleu canviar les baixades al dispositiu a {location}?",
+    "@offlineStorageSwitchConfirmEmpty": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchLostCardTitle": "Voleu canviar a l'emmagatzematge intern?",
+    "offlineStorageSwitchLostCardConfirm": "La targeta SD no està disponible, de manera que no se'n poden eliminar les baixades. Tsumiru esborrarà la llista de baixades al dispositiu i començarà de zero a l'emmagatzematge intern. El progrés de lectura i les regles de mantenir sense connexió es conserven.",
+    "offlineStorageClearAndSwitch": "Esborra i canvia",
+    "offlineStorageSwitchAction": "Canvia",
+    "offlineStorageSwitchFailed": "No s'ha pogut canviar la ubicació d'emmagatzematge. Torneu-ho a provar.",
+    "noNewChapters": "Cap capítol nou",
+    "noNewChaptersAfter": "Després de {count, plural, =1{1 mes} other{{count} mesos}}",
+    "@noNewChaptersAfter": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "noNewChaptersMonths": "{count} m",
+    "@noNewChaptersMonths": {
+        "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "4"
+            }
+        }
+    },
+    "installFromFile": "Instal·la des d'un fitxer",
+    "@installFromFile": {
+        "description": "Button that installs an extension from an APK file on the Extensions tab"
+    },
+    "localServerSectionTitle": "Servidor local",
+    "localServerHostToggle": "Allotja el servidor",
+    "localServerHostSubtitle": "Executa automàticament un servidor local de Suwayomi en obrir Tsumiru",
+    "localServerOnboardingTitle": "Allotja el servidor en aquest ordinador",
+    "localServerOnboardingSubtitle": "Baixa Suwayomi-Server i Java (~235 MB) una sola vegada i l'executa automàticament en obrir Tsumiru.",
+    "localServerSetupButton": "Configura el servidor local",
+    "localServerStatus": "Estat",
+    "localServerStatusStarting": "S'està iniciant el servidor local…",
+    "localServerStatusStopping": "S'està aturant el servidor local…",
+    "localServerStatusDownloadingRuntime": "S'està baixant l'entorn d'execució de Java…",
+    "localServerStatusDownloadingServer": "S'està baixant Suwayomi-Server…",
+    "localServerStatusExtracting": "S'està preparant l'entorn d'execució de Java…",
+    "localServerStatusRunning": "En execució",
+    "localServerStatusRunningDetail": "En execució ({detail})",
+    "@localServerStatusRunningDetail": {
+        "placeholders": {
+            "detail": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerStatusOff": "Desactivat",
+    "localServerStatusError": "Error",
+    "localServerDataFolder": "Carpeta de dades",
+    "localServerDataFolderDefault": "Per defecte (carpeta de dades de l'aplicació)",
+    "localServerChooseFolder": "Tria la carpeta",
+    "localServerOpenFolder": "Obre la carpeta",
+    "localServerResetFolder": "Utilitza la carpeta predeterminada",
+    "localServerNasWarningTitle": "S'ha seleccionat una carpeta de xarxa",
+    "localServerNasWarningBody": "La base de dades de Suwayomi (H2) es pot corrompre en un recurs compartit de xarxa si es perd la connexió. Mantingueu la carpeta de dades en una unitat local i, en canvi, feu que «Baixades», «Font local» o «Còpies de seguretat» apuntin al vostre NAS.",
+    "localServerPortalWarningTitle": "Assegureu-vos que aquesta carpeta és en una unitat local",
+    "localServerPortalWarningBody": "Flatpak no pot determinar si aquesta carpeta és local o en un recurs compartit de xarxa. La base de dades de Suwayomi (H2) es pot corrompre en un recurs compartit de xarxa si es perd la connexió; mantingueu la carpeta de dades en una unitat local i, en canvi, feu que «Baixades», «Font local» o «Còpies de seguretat» apuntin al vostre NAS.",
+    "localServerUseAnyway": "Utilitza-la igualment",
+    "localServerSwitchFolderTitle": "Voleu canviar la carpeta de dades del servidor?",
+    "localServerSwitchFolderBody": "El servidor local es reiniciarà amb {folder}. La carpeta anterior no s'eliminarà.",
+    "@localServerSwitchFolderBody": {
+        "placeholders": {
+            "folder": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestart": "Reinicia el servidor",
+    "localServerCheckUpdate": "Comprova si hi ha actualitzacions del servidor",
+    "localServerUpdateReady": "Actualització {version} a punt",
+    "@localServerUpdateReady": {
+        "placeholders": {
+            "version": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestartToUpdate": "Reinicia per actualitzar",
+    "localServerUpToDate": "El servidor local està actualitzat",
+    "localServerUpdateCheckFailed": "No s'ha pogut comprovar si hi ha actualitzacions del servidor",
+    "localServerViewLog": "Registre del servidor",
+    "localServerLogEmpty": "El registre encara és buit.",
+    "localServerRemoveFiles": "Elimina els fitxers del servidor local",
+    "localServerRemoveFilesTitle": "Voleu eliminar els fitxers del servidor local?",
+    "localServerRemoveFilesBody": "Elimina l'entorn d'execució de Java i els fitxers de Suwayomi-Server baixats. Es conserva la carpeta de dades de la biblioteca.",
+    "localServerRemoveAllBody": "Elimina l'entorn d'execució baixat, el JAR del servidor i la carpeta de dades predeterminada del servidor (incloses la biblioteca i les baixades que conté).",
+    "localServerAlsoDeleteData": "Elimina també la carpeta de dades predeterminada del servidor",
+    "localServerRemove": "Elimina",
+    "localServerRemotePreserved": "La configuració del servidor remot es conserva i es tornarà a fer servir si desactiveu «Allotja el servidor».",
+    "localServerUseRemote": "Utilitza un servidor remot",
+    "localServerErrorDataDir": "La carpeta de dades del servidor seleccionada no està disponible. Torneu a connectar la unitat o trieu una altra carpeta.",
+    "localServerErrorDownload": "No s'han pogut baixar els fitxers del servidor local. Comproveu la connexió a Internet i torneu-ho a provar.",
+    "localServerErrorVerify": "Els fitxers baixats no han superat la verificació de la suma de comprovació. Torneu-ho a provar.",
+    "localServerErrorCrashed": "El servidor local s'ha aturat inesperadament.",
+    "localServerErrorStart": "No s'ha pogut iniciar el servidor local.",
+    "localServerErrorPortUnavailable": "El port del servidor configurat està en ús o no està disponible. Trieu un altre port o restabliu el predeterminat.",
+    "localServerPort": "Port del servidor",
+    "localServerPortDefault": "{port} (predeterminat)",
+    "@localServerPortDefault": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerPortHint": "Introduïu un port entre 1024 i 65535.",
+    "localServerPortOutOfRange": "El port ha de ser entre 1024 i 65535.",
+    "localServerPortUnavailable": "El port {port} ja està en ús o el sistema el bloqueja. Trieu un altre port.",
+    "@localServerPortUnavailable": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerPortReset": "Utilitza el valor predeterminat",
+    "localServerLanAccess": "Permet l'accés des de la xarxa local",
+    "localServerLanAccessSubtitle": "Permet que els telèfons i altres dispositius de la xarxa s'hi connectin mentre Tsumiru està obert. Qualsevol persona de la xarxa pot accedir a la biblioteca sense contrasenya.",
+    "localServerLanAddress": "Adreça de xarxa",
+    "localServerLanUnavailable": "No s'ha trobat cap IP de la xarxa local",
+    "localServerChannel": "Canal del servidor",
+    "localServerChannelStable": "Estable",
+    "localServerChannelPreview": "Vista prèvia",
+    "localServerChannelSwitchTitle": "Voleu canviar el canal del servidor?",
+    "localServerChannelSwitchBody": "Tsumiru baixarà la compilació més recent del canal {channel} de Suwayomi-Server i es reiniciarà.",
+    "@localServerChannelSwitchBody": {
+        "placeholders": {
+            "channel": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerChannelDowngradeBody": "Tornar del canal «Vista prèvia» al canal «Estable» pot fallar si la versió de vista prèvia ha actualitzat l'esquema de la base de dades. Tsumiru fa automàticament una còpia de seguretat de database.mv.db abans de canviar, i podeu tornar a «Vista prèvia» si cal."
 }
