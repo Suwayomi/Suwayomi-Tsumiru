@@ -173,11 +173,17 @@ jobs:
           git config --global --add safe.directory /fdroidserver
           fdroid lint -f io.github.aaronbamblett.tsumiru
           python3 /fdroid-scripts/patch_recipe.py /fdroiddata/metadata/io.github.aaronbamblett.tsumiru.yml "$vername" "$base_vercode" "$sha"
+          # Commit metadata so fdroidserver's git-log SOURCE_DATE_EPOCH fallback is a unix timestamp, not "".
+          git config user.name "Tsumiru CI"
+          git config user.email "ci@tsumiru.app"
+          git add --sparse metadata/io.github.aaronbamblett.tsumiru.yml
+          git commit -q -m "Test Tsumiru recipe"
           for entry in "armeabi-v7a:$((base_vercode * 10 + 1))" "arm64-v8a:$((base_vercode * 10 + 2))" "x86_64:$((base_vercode * 10 + 3))"; do
             abi="\${entry%%:*}"
             vc="\${entry##*:}"
-            fdroid build -v --no-tarball --test "io.github.aaronbamblett.tsumiru:\$vc"
+            fdroid build -v --stop --no-tarball --test "io.github.aaronbamblett.tsumiru:\$vc"
             unsigned="build/io.github.aaronbamblett.tsumiru/build/app/outputs/flutter-apk/app-\${abi}-release.apk"
+            [[ -f "\$unsigned" ]] || { echo "ERROR: fdroid build did not produce \$unsigned" >&2; exit 1; }
             fdroid scanner -v "\$unsigned"
             python3 /fdroid-scripts/verify_repro.py "/ubuntu-out/tsumiru-pr-check-fdroid-\${abi}.apk" "\$unsigned"
           done
