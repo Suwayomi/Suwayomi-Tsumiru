@@ -92,10 +92,10 @@ jobs:
           name: fdroid-pr-apks
           path: ${{ runner.temp }}/ubuntu-out
 
-      - name: Ensure Android SDK 37 and NDK r28c
+      - name: Ensure Android SDK 37, CMake 3.22.1, and NDK r28c
         run: |
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" >/dev/null
+            "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358" >/dev/null
 
       - name: Prepare fdroiddata workspace
         run: |
