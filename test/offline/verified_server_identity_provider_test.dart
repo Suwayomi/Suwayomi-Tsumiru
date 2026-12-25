@@ -7,6 +7,7 @@ import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/account/domain/account_binding.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
+import 'package:tsumiru/src/features/local_server/data/local_server_controller.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
@@ -16,12 +17,25 @@ class _IdentityRepository extends OfflineServerIdentityRepository {
 
   Future<String> Function() resolveIdentity = () async => 'catalog-A';
 
+  int instanceReads = 0;
+
   @override
   Future<String> resolve() => resolveIdentity();
+
+  @override
+  Future<String?> instanceId() async {
+    instanceReads++;
+    return null;
+  }
 }
 
 class _Fixture {
-  _Fixture(this.preferences, {this.active = address}) {
+  _Fixture(
+    this.preferences, {
+    this.active = address,
+    AuthType authType = AuthType.uiLogin,
+    bool localServer = false,
+  }) {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
@@ -49,7 +63,8 @@ class _Fixture {
       retry: (_, _) => null,
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
-        authTypeKeyProvider.overrideWithValue(AuthType.uiLogin),
+        authTypeKeyProvider.overrideWithValue(authType),
+        localServerEnabledProvider.overrideWithValue(localServer),
         currentServerAddressProvider.overrideWithValue(active),
         serverIdentityAddressProvider.overrideWithValue(address),
         offlineServerIdentityRepositoryProvider.overrideWithValue(repository),
@@ -174,6 +189,20 @@ void main() {
     );
     expect(controls.launchHold, isFalse);
     expect(controls.identityEpoch, epoch);
+  });
+
+  test("the app's own local server is not recorded as the remote one", () async {
+    for (final localServer in [false, true]) {
+      fixture.container.dispose();
+      fixture = _Fixture(
+        fixture.preferences,
+        authType: AuthType.none,
+        localServer: localServer,
+      );
+      await fixture.container.read(verifiedServerInstanceIdProvider.future);
+      await pumpEventQueue();
+      expect(fixture.repository.instanceReads, localServer ? 0 : 1);
+    }
   });
 
   test('a failed server check keeps offline work paused', () async {

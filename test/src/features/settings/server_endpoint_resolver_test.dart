@@ -8,7 +8,7 @@ import 'package:http/testing.dart';
 import 'package:tsumiru/src/utils/network/endpoint_selection.dart';
 
 void main() {
-  group('serverUrlIsReachable', () {
+  group('address probe', () {
     const lan = 'http://192.168.1.100:4567';
     const about =
         '{"data":{"aboutServer":{"name":"Suwayomi-Server","version":"v2"}}}';
@@ -20,11 +20,11 @@ void main() {
         return http.Response(about, 200);
       });
       expect(
-        await serverUrlIsReachable(
+        (await probeServer(
           lan,
           client: client,
           customHeaders: {'X-Proxy': 'yes', 'Authorization': 'leak'},
-        ),
+        )).confirmed,
         isTrue,
       );
       expect(seen.method, 'POST');
@@ -38,12 +38,12 @@ void main() {
       final router = MockClient(
         (_) async => http.Response('<html>Router login</html>', 200),
       );
-      expect(await serverUrlIsReachable(lan, client: router), isFalse);
+      expect((await probeServer(lan, client: router)).confirmed, isFalse);
 
       final otherApi = MockClient(
         (_) async => http.Response('{"data":{"something":1}}', 200),
       );
-      expect(await serverUrlIsReachable(lan, client: otherApi), isFalse);
+      expect((await probeServer(lan, client: otherApi)).confirmed, isFalse);
     });
 
     test('accepts a Basic challenge, which hides the server identity', () async {
@@ -54,7 +54,7 @@ void main() {
           headers: {'www-authenticate': 'Basic realm="Suwayomi"'},
         ),
       );
-      expect(await serverUrlIsReachable(lan, client: client), isTrue);
+      expect((await probeServer(lan, client: client)).confirmed, isTrue);
     });
 
   });

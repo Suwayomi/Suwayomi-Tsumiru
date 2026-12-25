@@ -82,6 +82,8 @@ import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/first_endpoint_selection.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/network/server_instance_lock.dart';
+import 'src/utils/network/server_instance_overrides.dart';
 import 'src/utils/platform/eink_device.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/platform/platform_runtime.dart';
@@ -147,6 +149,8 @@ Future<void> _startApp() async {
   );
   final sharedPreferences = await SharedPreferences.getInstance();
   final localServer = LocalServerController(prefs: sharedPreferences);
+  ServerInstanceLock.instance.configure(preferences: sharedPreferences);
+  installServerInstanceLock();
   // Restore the desktop window before the first frame.
   await initDesktopWindow(
     sharedPreferences,
@@ -191,6 +195,10 @@ Future<void> _startApp() async {
     hostedWeb: hostedWeb,
     hostedProbeResult: hostedProbeResult,
     macOSUpdater: macOSUpdater,
+  );
+  var activeContainer = container;
+  ServerInstanceLock.instance.configure(
+    headers: () => activeContainer.read(customHttpHeadersProvider.future),
   );
 
   try {
@@ -423,7 +431,6 @@ Future<void> _startApp() async {
   if (!hostedWeb) {
     container.read(serverEndpointResolverProvider.notifier);
   }
-  var activeContainer = container;
   if (backgroundHostedProbe != null) {
     unawaited(
       backgroundHostedProbe.then((result) async {

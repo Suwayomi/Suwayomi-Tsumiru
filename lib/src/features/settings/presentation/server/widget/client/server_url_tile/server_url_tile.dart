@@ -25,6 +25,8 @@ import '../../../../../../../utils/misc/single_flight.dart';
 import '../../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../../utils/network/endpoint_selection.dart';
 import '../../../../../../../utils/network/first_endpoint_selection.dart';
+import '../../../../../../../utils/network/server_instance_lock.dart';
+import '../../../../../../../utils/network/server_instance_pin.dart';
 import '../../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../../../../widgets/popup_widgets/confirm_action.dart';
@@ -158,6 +160,23 @@ class ServerExternalUrl extends _$ServerExternalUrl
     }
   }
 
+  /// Accepts another server at the current address, such as one whose data
+  /// was reset: signs out, so it is never sent the previous server's
+  /// credentials, and lets the next verification record it. The LAN address
+  /// stays: a server set up again usually keeps it.
+  Future<void> acceptServerAtAddress() async {
+    final lease = ref.keepAlive();
+    try {
+      await ref
+          .read(backgroundDownloadControllerProvider)
+          .changeIdentity(
+            () => clearCredentialsForServerChange(ref, keepLanUrl: true),
+          );
+    } finally {
+      lease.close();
+    }
+  }
+
   Future<void> replaceForHostedServer(String target) async {
     final lease = ref.keepAlive();
     try {
@@ -243,7 +262,10 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
     try {
       _connectivitySubscription ??= listenToConnectivity(
         Connectivity().onConnectivityChanged,
-        () => unawaited(refresh(trigger: 'connectivity')),
+        () {
+          ServerInstanceLock.instance.networkChanged();
+          unawaited(refresh(trigger: 'connectivity'));
+        },
       );
     } catch (_) {}
     // Rebuilds also dispose; clear the field so the next build subscribes again.
@@ -303,6 +325,11 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         externalUrl: external,
         lanUrl: lan,
         customHeaders: customHeaders,
+        expectedInstanceId: pinnedServerInstanceId(
+          ref.read(sharedPreferencesProvider),
+          external,
+        ),
+        onProbe: ServerInstanceLock.instance.record,
       );
       watch.stop();
       if (!current()) return inputsChanged();
@@ -408,14 +435,19 @@ bool _isDifferentServerBase(String? a, String? b) {
 }
 
 /// Clears credentials and bumps the epoch so an endpoint change cannot leak them to another server.
-Future<void> clearCredentialsForServerChange(Ref ref) async {
+Future<void> clearCredentialsForServerChange(
+  Ref ref, {
+  bool keepLanUrl = false,
+}) async {
   await ref.read(signedOutProvider.notifier).set(true);
   ref.read(needsReauthProvider.notifier).set(false);
   await ref.read(credentialsProvider.notifier).set(null);
   await ref
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
-  ref.read(serverLanUrlProvider.notifier).update(null);
+  if (!keepLanUrl) ref.read(serverLanUrlProvider.notifier).update(null);
+  await forgetServerInstance(ref.read(sharedPreferencesProvider));
+  ServerInstanceLock.instance.reset();
 }
 
 Future<void> repairHostedServerAddress(

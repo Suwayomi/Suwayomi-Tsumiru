@@ -10,6 +10,7 @@ import 'package:tsumiru/src/features/settings/presentation/server/widget/client/
 import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/server_instance_pin.dart';
 
 class _InMemorySecureStorage implements FlutterSecureStorage {
   final _store = <String, String>{};
@@ -113,6 +114,34 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       state = await c.read(authCredentialsStoreProvider.future);
       expect(state.simpleLoginCookie, isNull);
+    },
+  );
+
+  test(
+    'accepting another server at the address keeps the addresses only',
+    () async {
+      const url = 'http://192.168.1.10:4567';
+      final c = await _container();
+      c.listen(serverExternalUrlProvider, (_, _) {}, fireImmediately: true);
+      c.listen(credentialsProvider, (_, _) {}, fireImmediately: true);
+      final external = c.read(serverExternalUrlProvider.notifier);
+      await external.update(url);
+      final prefs = c.read(sharedPreferencesProvider);
+      c.listen(serverLanUrlProvider, (_, _) {}, fireImmediately: true);
+      c.read(serverLanUrlProvider.notifier).update('http://192.168.1.20:4567');
+      await pinServerInstanceId(prefs, url, 'server-a');
+      final store = c.read(authCredentialsStoreProvider.notifier);
+      await store.saveSimpleLoginCookie('JSESSIONID=abc');
+      await c.read(credentialsProvider.notifier).set('Basic abc123');
+
+      await external.acceptServerAtAddress();
+
+      final state = await c.read(authCredentialsStoreProvider.future);
+      expect(state.simpleLoginCookie, isNull);
+      expect(await c.read(credentialsProvider.future), isNull);
+      expect(pinnedServerInstanceId(prefs, url), isNull);
+      expect(c.read(serverExternalUrlProvider), url);
+      expect(c.read(serverLanUrlProvider), 'http://192.168.1.20:4567');
     },
   );
 

@@ -10,6 +10,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/endpoint_selection.dart';
+import '../../../../utils/network/server_instance_lock.dart';
+import '../../../../utils/network/server_instance_pin.dart';
 
 /// Makes the foreground's choice for this network (see [selectServerEndpoint]):
 /// the LAN address when it confirms Suwayomi, the external one otherwise.
@@ -27,7 +29,13 @@ Future<String> pickBackgroundServerBase({
   // Test seams, forwarded to selectServerEndpoint.
   Future<bool> Function(String url)? isReachable,
   Future<List<ConnectivityResult>> Function()? networks,
+  Future<ServerProbe> Function(String url)? probeLanServer,
+  Future<String?> Function(String externalUrl)? readPin,
 }) async {
+  // Every request of the run goes through this lock, a single address too.
+  final lock = ServerInstanceLock.instance
+    ..adoptHeaders(customHeaders)
+    ..networkChanged();
   if (lanUrl == null || lanUrl.isEmpty) return fallback;
   if (externalUrl == null || externalUrl.isEmpty) return fallback;
   final watch = Stopwatch()..start();
@@ -35,8 +43,14 @@ Future<String> pickBackgroundServerBase({
     externalUrl: externalUrl,
     lanUrl: lanUrl,
     customHeaders: customHeaders,
+    // The foreground pins it once it has verified the server.
+    expectedInstanceId: isReachable != null
+        ? null
+        : await (readPin ?? readPinnedServerInstanceId)(externalUrl),
+    onProbe: lock.record,
     probe: isReachable,
     networks: networks,
+    probeLanServer: probeLanServer,
   );
   final selected = race.selected;
   recordDiagnostic(

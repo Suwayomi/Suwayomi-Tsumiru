@@ -15,3 +15,9 @@ mutation SetOfflineServerIdentity($key: String!, $value: String!) {
     }
   }
 }
+
+query ServerInstanceId {
+  aboutServer {
+    instanceId
+  }
+}

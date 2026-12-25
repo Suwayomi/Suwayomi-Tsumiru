@@ -21,6 +21,12 @@ import 'custom_headers.dart';
 /// aboutServer is auth-exempt and confirms Suwayomi even when auth is configured.
 const String kAboutProbeQuery = 'query { aboutServer { name version } }';
 
+/// [kAboutProbeQuery] with the server's instance id (see
+/// server_instance_pin.dart). A server without the field rejects the whole
+/// query, so [probeServer] then asks [kAboutProbeQuery].
+const String kAboutIdentityProbeQuery =
+    'query { aboutServer { name version instanceId } }';
+
 /// Longest the endpoint selection waits, connectivity check included; past it
 /// the external address is used and a LAN probe still running may move the
 /// session to the LAN once it answers.
@@ -62,6 +68,7 @@ class EndpointRace {
     required this.selected,
     this.lanReachable,
     this.pendingLan,
+    this.lanOtherServer = false,
   });
 
   final String selected;
@@ -74,9 +81,15 @@ class EndpointRace {
   /// answered: completes with that late answer.
   final Future<bool>? pendingLan;
 
+  /// Set when the LAN address answered as another Suwayomi server than the
+  /// pinned one, which [lanReachable] reports as unreachable.
+  final bool lanOtherServer;
+
   /// The `lan=` value of the endpoint diagnostics.
   String get lanDiagnostic => pendingLan != null
       ? 'pending'
+      : lanOtherServer
+      ? 'other-server'
       : switch (lanReachable) {
           null => 'none',
           true => 'reachable',
@@ -148,14 +161,22 @@ Future<bool> _probeOrFalse(Future<bool> Function() probe) async {
 /// probing; otherwise (Wi-Fi, Ethernet, a VPN, an unknown state, or any
 /// non-phone platform) both addresses race in [raceServerUrl].
 ///
+/// With [expectedInstanceId], the server's pinned instance id, the LAN address
+/// must answer that same id (see server_instance_pin.dart). [onProbe] receives
+/// what each address answered.
+///
 /// [probe] replaces both address probes and [networks] the connectivity
 /// check, for tests.
 Future<EndpointRace> selectServerEndpoint({
   required String externalUrl,
   required String? lanUrl,
   Map<String, String>? customHeaders,
+  String? expectedInstanceId,
+  void Function(String url, ServerProbe answer)? onProbe,
   Future<bool> Function(String url)? probe,
   Future<List<ConnectivityResult>> Function()? networks,
+  // Replaces the LAN probe alone, for tests.
+  Future<ServerProbe> Function(String url)? probeLanServer,
 }) async {
   if (normaliseServerUrl(lanUrl) == null) {
     return EndpointRace(selected: externalUrl);
@@ -169,38 +190,91 @@ Future<EndpointRace> selectServerEndpoint({
   }
   // Closing this client aborts the external probe once the race is decided.
   final externalClient = probe == null ? http.Client() : null;
+  var lanOtherServer = false;
+  Future<bool> probeLan(String url) async {
+    final answer =
+        await (probeLanServer ??
+            (url) => probeServer(url, customHeaders: customHeaders))(url);
+    onProbe?.call(url, answer);
+    final matches = answer.matches(expectedInstanceId);
+    lanOtherServer = answer.confirmed && !matches;
+    return matches;
+  }
+
+  Future<bool> probeExternal(String url) async {
+    final answer = await probeServer(
+      url,
+      client: externalClient,
+      customHeaders: customHeaders,
+    );
+    onProbe?.call(url, answer);
+    return answer.confirmed;
+  }
+
   try {
-    return await raceServerUrl(
+    final race = await raceServerUrl(
       externalUrl: externalUrl,
       lanUrl: lanUrl,
-      probeLan:
-          probe ??
-          (url) => serverUrlIsReachable(url, customHeaders: customHeaders),
-      probeExternal:
-          probe ??
-          (url) => serverUrlIsReachable(
-            url,
-            client: externalClient,
-            customHeaders: customHeaders,
-          ),
+      probeLan: probe ?? probeLan,
+      probeExternal: probe ?? probeExternal,
       deadline: kEndpointSelectionDeadline - elapsed.elapsed,
     );
+    return lanOtherServer && race.lanReachable == false
+        ? EndpointRace(
+            selected: race.selected,
+            lanReachable: false,
+            lanOtherServer: true,
+          )
+        : race;
   } finally {
     externalClient?.close();
   }
 }
 
-/// True only when [url] answers as a Suwayomi server: another device holding
-/// the same private address on a foreign network must not be selected.
-/// [timeout] bounds the whole probe, request and body together.
-Future<bool> serverUrlIsReachable(
+/// What an address answered to the aboutServer probe.
+@immutable
+class ServerProbe {
+  const ServerProbe({
+    required this.confirmed,
+    this.instanceId,
+    this.statusCode,
+  });
+
+  static const failed = ServerProbe(confirmed: false);
+
+  /// The address answered as Suwayomi, or with a Basic challenge.
+  final bool confirmed;
+
+  /// The server's instance id; null on a server without the field or behind
+  /// Basic auth.
+  final String? instanceId;
+
+  /// The HTTP status of the answer; null when there was none.
+  final int? statusCode;
+
+  /// Whether this answer can be the server pinned as [expected]: any Suwayomi
+  /// while nothing is pinned, otherwise only one answering the same id. A
+  /// server that answers no id cannot be the pinned one, which answered it.
+  bool matches(String? expected) =>
+      confirmed && (expected == null || instanceId == expected);
+}
+
+/// Set in the zone of a probe, which must reach an address before
+/// ServerInstanceLock has verified it. A probe carries no credentials.
+const _serverProbeZone = #tsumiruServerProbe;
+
+/// Whether the running code is a server probe; see [askServer].
+bool get isServerProbe => Zone.current[_serverProbeZone] == true;
+
+/// Asks [url] what server it is with [kAboutIdentityProbeQuery], falling back
+/// to [kAboutProbeQuery] on a server that does not know `instanceId`. Throws
+/// when the address does not answer.
+Future<ServerProbe> askServer(
   String url, {
-  http.Client? client,
+  required http.Client client,
   Map<String, String>? customHeaders,
-  Duration timeout = kEndpointProbeTimeout,
-}) async {
-  final httpClient = client ?? http.Client();
-  try {
+}) {
+  Future<http.Response> ask(String query) async {
     // aboutServer is auth-exempt, so an expired shared session still proves the server.
     final request =
         http.Request(
@@ -213,22 +287,83 @@ Future<bool> serverUrlIsReachable(
               'Content-Type': 'application/json',
             }, customHeaders),
           )
-          ..body = jsonEncode({'query': kAboutProbeQuery});
-    return await () async {
-      final response = await httpClient.send(request);
-      final body = await response.stream.bytesToString();
-      return lanProbeConfirmsServer(
-        statusCode: response.statusCode,
-        wwwAuthenticate: response.headers['www-authenticate'],
-        body: body,
-      );
-    }().timeout(timeout);
+          ..body = jsonEncode({'query': query});
+    return http.Response.fromStream(await client.send(request));
+  }
+
+  ServerProbe read(http.Response response) {
+    final confirmed = lanProbeConfirmsServer(
+      statusCode: response.statusCode,
+      wwwAuthenticate: response.headers['www-authenticate'],
+      body: response.body,
+    );
+    final about = confirmed ? _decodeAbout(response.body) : null;
+    final id = about?['instanceId'];
+    return ServerProbe(
+      confirmed: confirmed,
+      instanceId: id is String && id.isNotEmpty ? id : null,
+      statusCode: response.statusCode,
+    );
+  }
+
+  return runZoned(() async {
+    final answer = await ask(kAboutIdentityProbeQuery);
+    if (!_rejectsInstanceId(answer.body)) return read(answer);
+    return read(await ask(kAboutProbeQuery));
+  }, zoneValues: {_serverProbeZone: true});
+}
+
+/// [askServer] for the endpoint selection: confirmed only when [url] answers
+/// as a Suwayomi server, since another device holding the same private address
+/// on a foreign network must not be selected. A failure confirms nothing.
+/// [timeout] bounds the whole probe, fallback included.
+Future<ServerProbe> probeServer(
+  String url, {
+  http.Client? client,
+  Map<String, String>? customHeaders,
+  Duration timeout = kEndpointProbeTimeout,
+}) async {
+  final httpClient = client ?? http.Client();
+  try {
+    return await askServer(
+      url,
+      client: httpClient,
+      customHeaders: customHeaders,
+    ).timeout(timeout);
   } catch (_) {
-    return false;
+    return ServerProbe.failed;
   } finally {
     if (client == null) {
       httpClient.close();
     }
+  }
+}
+
+Map<String, dynamic>? _decodeAbout(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> ? readAboutServer(decoded) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// A GraphQL answer without aboutServer whose errors name `instanceId`: a
+/// server older than the field.
+bool _rejectsInstanceId(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> || readAboutServer(decoded) != null) {
+      return false;
+    }
+    final errors = decoded['errors'];
+    return errors is List &&
+        errors.any(
+          (error) =>
+              error is Map && '${error['message']}'.contains('instanceId'),
+        );
+  } catch (_) {
+    return false;
   }
 }
 
