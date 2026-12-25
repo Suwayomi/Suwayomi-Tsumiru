@@ -53,7 +53,8 @@ void main() {
         mode = 'UI_LOGIN';
         await tester.pumpWidget(const SizedBox());
       }
-      if (operation == 'AccountCapability') {
+      // A server without accounts rejects every query of the user field.
+      if (operation == 'AccountCapability' || operation == 'CurrentAccount') {
         return http.Response(
           jsonEncode({
             'errors': [

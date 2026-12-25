@@ -93,6 +93,30 @@ class AccountRepository {
   Future<Fragment$AccountDto?> current() =>
       client.query$CurrentAccount().getData((data) => data.user);
 
+  /// Account support and the signed-in account from one `user` query, which
+  /// [capability] followed by [current] would ask the server twice.
+  /// [stillWanted] as in [capability].
+  Future<({AccountCapability capability, Fragment$AccountDto? user})>
+  checkAccount({bool Function()? stillWanted}) async {
+    final result = await client.query$CurrentAccount();
+    final capability = classifyAccountResponse(result);
+    if (capability == AccountCapability.unknown &&
+        (stillWanted?.call() ?? true)) {
+      recordDiagnostic(
+        redactTokens(
+          '[${DateTime.now().toIso8601String()}] account-capability: unknown '
+          '${describeAccountResponse(result)}\n',
+        ),
+      );
+    }
+    return (
+      capability: capability,
+      user: capability == AccountCapability.supported
+          ? result.parsedData?.user
+          : null,
+    );
+  }
+
   Future<Query$Accounts$users?> users({
     required int first,
     int? after,

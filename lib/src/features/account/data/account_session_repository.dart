@@ -16,13 +16,10 @@ class AccountSessionRepository {
     required String loginUsername,
   }) async {
     final accounts = AccountRepository(client);
-    final capability = await accounts.capability();
+    final (:capability, :user) = await accounts.checkAccount();
     if (capability == AccountCapability.unknown) {
       throw StateError('Could not verify account support');
     }
-    final user = capability == AccountCapability.supported
-        ? await accounts.current()
-        : null;
     if (capability == AccountCapability.supported &&
         (user == null || user.id <= 0 || user.username.isEmpty)) {
       throw StateError('Could not verify the signed-in account');

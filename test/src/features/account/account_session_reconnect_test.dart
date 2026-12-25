@@ -112,7 +112,7 @@ void main() {
       container.read(authCredentialsStoreProvider).requireValue.accountBinding,
       isNull,
     );
-    expect(requests, ['AccountCapability']);
+    expect(requests, ['CurrentAccount']);
     container.read(serverUnreachableProvider.notifier).set(true);
     offline = false;
     requests.clear();
@@ -130,7 +130,6 @@ void main() {
       2,
     );
     expect(requests, [
-      'AccountCapability',
       'CurrentAccount',
       'OfflineServerIdentity',
     ]);

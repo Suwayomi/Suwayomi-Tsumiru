@@ -50,7 +50,9 @@ final accountAccessProvider = FutureProvider<AccountAccess>((ref) async {
   final permissionRevision = binding == null
       ? 0
       : permissionStore!.downloadPermissionRevision(binding.catalogId);
-  final capability = await repository.capability(stillWanted: valid);
+  final (:capability, :user) = await repository.checkAccount(
+    stillWanted: valid,
+  );
   if (!valid()) throw StateError('Authentication session changed');
   if (capability == AccountCapability.unknown) {
     throw StateError('Could not verify account support');
@@ -58,8 +60,6 @@ final accountAccessProvider = FutureProvider<AccountAccess>((ref) async {
   if (capability != AccountCapability.supported) {
     return AccountAccess(capability: capability);
   }
-  final user = await repository.current();
-  if (!valid()) throw StateError('Authentication session changed');
   if (user == null || user.id <= 0 || user.username.isEmpty) {
     throw StateError('Could not verify the signed-in account');
   }
