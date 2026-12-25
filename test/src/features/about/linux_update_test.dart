@@ -14,7 +14,9 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     final target = File(p.join(temp.path, 'tsumiru.AppImage'));
     await target.writeAsBytes(_elfPayload('old-version'));
-    await Process.run('chmod', ['700', target.path]);
+    // Windows has no POSIX permission bits: the mode checks run on Linux and macOS only.
+    final posix = !Platform.isWindows;
+    if (posix) await Process.run('chmod', ['700', target.path]);
 
     final badElf = File(p.join(temp.path, 'not-elf.AppImage'));
     await badElf.writeAsString('<html>error</html>');
@@ -32,7 +34,7 @@ void main() {
     final goodDigest = 'sha256:${sha256.convert(goodBytes)}';
     expect(await installLinuxAppImageUpdate(good, target, goodDigest), isTrue);
     expect(await target.readAsBytes(), goodBytes);
-    expect((await target.stat()).mode & 0x1FF, 0x1C0);
+    if (posix) expect((await target.stat()).mode & 0x1FF, 0x1C0);
     expect(
       temp.listSync().where((e) => p.basename(e.path).startsWith('.tsumiru-update-')),
       isEmpty,
