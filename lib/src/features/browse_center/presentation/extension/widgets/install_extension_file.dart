@@ -15,6 +15,7 @@ import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../account/data/account_providers.dart';
 import '../controller/extension_actions.dart';
+import 'extension_install_dialogs.dart';
 
 void extensionFilePicker(WidgetRef ref, BuildContext context) async {
   final toast = ref.read(toastProvider);
@@ -23,9 +24,13 @@ void extensionFilePicker(WidgetRef ref, BuildContext context) async {
     allowedExtensions: ['apk'],
   );
   if (!context.mounted || file == null) return;
+  final privately = await askInstallPrivately(context, ref, file.name);
+  if (privately == null || !context.mounted) return;
   toast?.show(context.l10n.installingExtension);
   AppUtils.guard(() async {
-    await ref.read(extensionActionsProvider).installFile(context, file: file);
+    await ref
+        .read(extensionActionsProvider)
+        .installFile(context, file: file, privately: privately);
     if (context.mounted) {
       toast?.show(context.l10n.extensionInstalled, instantShow: true);
     }

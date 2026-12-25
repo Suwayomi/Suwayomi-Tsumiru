@@ -37,7 +37,10 @@ class ConnectionAccountSection extends ConsumerWidget {
     final verified = access.capability == AccountCapability.supported;
     final actions = ref.read(accountActionsProvider);
 
-    final permissions = accountPermissionLabels(context);
+    final permissions = accountPermissionLabels(context, ref);
+    if (!access.allows(Enum$UserPermission.VIEW_PRIVATE_EXTENSIONS)) {
+      permissions.remove(Enum$UserPermission.VIEW_PRIVATE_EXTENSIONS);
+    }
     final canChangePassword =
         verified &&
         (account?.id != 1 ||

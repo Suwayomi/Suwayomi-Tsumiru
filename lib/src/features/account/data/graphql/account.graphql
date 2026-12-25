@@ -138,6 +138,12 @@ mutation UpdateAccount($input: UpdateUserInput!) {
   }
 }
 
+mutation DeleteAccount($input: DeleteUserInput!) {
+  deleteUser(input: $input) {
+    clientMutationId
+  }
+}
+
 mutation SetAccountPassword($input: SetPasswordInput!) {
   setPassword(input: $input) {
     clientMutationId

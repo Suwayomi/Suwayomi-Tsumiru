@@ -1,11 +1,14 @@
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../browse_center/presentation/extension/controller/extension_controller.dart';
 
 Map<Enum$UserPermission, String> accountPermissionLabels(
   BuildContext context,
+  WidgetRef ref,
 ) => {
   Enum$UserPermission.INSTALL_EXTENSIONS:
       context.l10n.accountPermissionInstallExtensions,
@@ -13,6 +16,9 @@ Map<Enum$UserPermission, String> accountPermissionLabels(
       context.l10n.accountPermissionInstallExternalExtensions,
   Enum$UserPermission.UNINSTALL_EXTENSIONS:
       context.l10n.accountPermissionUninstallExtensions,
+  if (ref.watch(privateInstallsSupportedProvider).value == true)
+    Enum$UserPermission.VIEW_PRIVATE_EXTENSIONS:
+        context.l10n.accountPermissionViewPrivateExtensions,
   Enum$UserPermission.DOWNLOAD_CHAPTERS:
       context.l10n.accountPermissionDownloadChapters,
   Enum$UserPermission.MANAGE_SETTINGS:
@@ -25,7 +31,7 @@ Map<Enum$UserPermission, String> accountPermissionLabels(
   Enum$UserPermission.MANAGE_CACHE: context.l10n.accountPermissionManageCache,
 };
 
-class AccountPermissionPicker extends StatelessWidget {
+class AccountPermissionPicker extends ConsumerWidget {
   const AccountPermissionPicker({
     super.key,
     required this.permissions,
@@ -36,10 +42,10 @@ class AccountPermissionPicker extends StatelessWidget {
   final ValueChanged<Set<Enum$UserPermission>>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      for (final entry in accountPermissionLabels(context).entries)
+      for (final entry in accountPermissionLabels(context, ref).entries)
         CompactSwitchListTile(
           dense: true,
           title: Text(entry.value),

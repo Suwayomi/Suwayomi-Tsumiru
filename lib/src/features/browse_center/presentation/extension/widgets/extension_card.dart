@@ -117,6 +117,11 @@ class _CardSubtitle extends ConsumerWidget {
               text: '${extension.versionName} ',
               style: const TextStyle(fontWeight: FontWeight.normal),
             ),
+          if (extension.isPrivate && extension.hasUpdate.ifNull())
+            TextSpan(
+              text: '${context.l10n.extensionPrivate} ',
+              style: const TextStyle(fontWeight: FontWeight.normal),
+            ),
           if (isNsfwFromWarning(extension.contentWarning))
             TextSpan(
               text: context.l10n.nsfw18,

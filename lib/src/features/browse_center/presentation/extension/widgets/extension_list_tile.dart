@@ -15,7 +15,6 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -24,6 +23,7 @@ import '../../../domain/extension/extension_model.dart';
 import '../controller/extension_actions.dart';
 import 'extension_context_menu.dart';
 import 'extension_info_dialog.dart';
+import 'extension_install_dialogs.dart';
 
 class ExtensionListTile extends HookConsumerWidget {
   const ExtensionListTile({super.key, required this.extension});
@@ -66,6 +66,11 @@ class ExtensionListTile extends HookConsumerWidget {
                 text: "${extension.versionName} ",
                 style: const TextStyle(fontWeight: FontWeight.normal),
               ),
+            if (extension.isPrivate && extension.hasUpdate.ifNull())
+              TextSpan(
+                text: '${context.l10n.extensionPrivate} ',
+                style: const TextStyle(fontWeight: FontWeight.normal),
+              ),
             if (isNsfwFromWarning(extension.contentWarning))
               TextSpan(
                 text: context.l10n.nsfw18,
@@ -106,12 +111,7 @@ class ExtensionListTileTailing extends StatelessWidget {
     try {
       if (label == ref.context.l10n.uninstalling) {
         final context = ref.context;
-        if (!await confirmAction(
-              context,
-              title: context.l10n.uninstall,
-              message: context.l10n.confirmUninstallMessage,
-              action: context.l10n.uninstall,
-            ) ||
+        if (!await confirmExtensionUninstall(context, ref, extension) ||
             !context.mounted) {
           return;
         }
@@ -134,22 +134,29 @@ class ExtensionListTileTailing extends StatelessWidget {
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
     );
+    final showReinstall = extension.showsReinstall(access);
+    final showUninstall = extension.showsUninstall(access);
     final running = runningAction.value;
     final desktop = context.usesDesktopShell;
     if (extension.isObsolete.ifNull()) {
-      final button = OutlinedButton(
-        onPressed:
-            extension.isInstalled.ifNull() && canUninstall && running == null
-            ? () => _run(
-                context.l10n.uninstalling,
-                (actions) => actions.uninstall(extension.pkgName),
-              )
-            : null,
-        child: Text(
-          context.l10n.obsolete,
-          style: TextStyle(color: context.colorScheme.error),
-        ),
+      final obsoleteLabel = Text(
+        context.l10n.obsolete,
+        style: TextStyle(color: context.colorScheme.error),
       );
+      final button = showUninstall
+          ? OutlinedButton(
+              onPressed:
+                  extension.isInstalled.ifNull() &&
+                      canUninstall &&
+                      running == null
+                  ? () => _run(
+                      context.l10n.uninstalling,
+                      (actions) => actions.uninstall(extension.pkgName),
+                    )
+                  : null,
+              child: obsoleteLabel,
+            )
+          : obsoleteLabel;
       if (!desktop) return button;
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -162,15 +169,24 @@ class ExtensionListTileTailing extends StatelessWidget {
     if (!extension.isInstalled.ifNull()) {
       final installButton = TextButton(
         onPressed: canInstall && running == null
-            ? () => _run(context.l10n.installing, (actions) async {
-                if (extension.pkgName.isBlank) {
-                  throw context.l10n.errorExtension;
-                }
-                await actions.install(
-                  extension.pkgName,
-                  languageCode: extension.language?.code,
+            ? () async {
+                final privately = await askInstallPrivately(
+                  context,
+                  ref,
+                  extension.name,
                 );
-              })
+                if (privately == null || !context.mounted) return;
+                await _run(context.l10n.installing, (actions) async {
+                  if (extension.pkgName.isBlank) {
+                    throw context.l10n.errorExtension;
+                  }
+                  await actions.install(
+                    extension.pkgName,
+                    languageCode: extension.language?.code,
+                    privately: privately,
+                  );
+                });
+              }
             : null,
         child: Text(running ?? context.l10n.install),
       );
@@ -184,31 +200,33 @@ class ExtensionListTileTailing extends StatelessWidget {
       );
     }
     final hasUpdate = extension.hasUpdate.ifNull();
-    final actionButton = TextButton(
-      onPressed: (hasUpdate || canUninstall) && running == null
-          ? () => _run(
-              hasUpdate ? context.l10n.updating : context.l10n.uninstalling,
-              (actions) async {
-                if (extension.pkgName.isBlank) {
-                  throw context.l10n.errorExtension;
-                }
-                if (hasUpdate) {
-                  await actions.update(extension.pkgName);
-                } else {
-                  await actions.uninstall(extension.pkgName);
-                }
-              },
-            )
-          : null,
-      child: Text(
-        running ?? (hasUpdate ? context.l10n.update : context.l10n.uninstall),
-      ),
-    );
+    final actionButton = hasUpdate || showUninstall
+        ? TextButton(
+            onPressed: (hasUpdate || canUninstall) && running == null
+                ? () => _run(
+                    hasUpdate ? context.l10n.updating : context.l10n.uninstalling,
+                    (actions) async {
+                      if (extension.pkgName.isBlank) {
+                        throw context.l10n.errorExtension;
+                      }
+                      if (hasUpdate) {
+                        await actions.update(extension.pkgName);
+                      } else {
+                        await actions.uninstall(extension.pkgName);
+                      }
+                    },
+                  )
+                : null,
+            child: Text(
+              running ?? (hasUpdate ? context.l10n.update : context.l10n.uninstall),
+            ),
+          )
+        : null;
     if (desktop) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          actionButton,
+          ?actionButton,
           _DesktopMoreButton(extension: extension, ref: ref),
         ],
       );
@@ -216,9 +234,9 @@ class ExtensionListTileTailing extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        actionButton,
+        ?actionButton,
         // A third control squeezes the extension name off a phone screen.
-        if (hasUpdate)
+        if (hasUpdate && (showReinstall || showUninstall))
           PopupMenuButton<VoidCallback>(
             icon: const Icon(
               FluentIcons.more_vertical_24_regular,
@@ -226,28 +244,30 @@ class ExtensionListTileTailing extends StatelessWidget {
             enabled: canUninstall && running == null,
             onSelected: (selected) => selected(),
             itemBuilder: (context) => [
-              PopupMenuItem(
-                enabled: canInstall && canUninstall,
-                value: _reinstall(context),
-                child: ChapterMenuRow(
-                  icon: FluentIcons.arrow_clockwise_24_regular,
-                  label: context.l10n.reinstall,
+              if (showReinstall)
+                PopupMenuItem(
+                  enabled: canInstall && canUninstall,
+                  value: _reinstall(context),
+                  child: ChapterMenuRow(
+                    icon: FluentIcons.arrow_clockwise_24_regular,
+                    label: context.l10n.reinstall,
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: () => _run(
-                  context.l10n.uninstalling,
-                  (actions) => actions.uninstall(extension.pkgName),
+              if (showUninstall)
+                PopupMenuItem(
+                  value: () => _run(
+                    context.l10n.uninstalling,
+                    (actions) => actions.uninstall(extension.pkgName),
+                  ),
+                  child: ChapterMenuRow(
+                    icon: FluentIcons.delete_24_regular,
+                    label: context.l10n.uninstall,
+                  ),
                 ),
-                child: ChapterMenuRow(
-                  icon: FluentIcons.delete_24_regular,
-                  label: context.l10n.uninstall,
-                ),
-              ),
             ],
             popUpAnimationStyle: context.motionStyle,
           )
-        else
+        else if (showReinstall)
           IconButton(
             tooltip: canInstall && canUninstall
                 ? context.l10n.reinstall
@@ -267,6 +287,7 @@ class ExtensionListTileTailing extends StatelessWidget {
         (actions) => actions.reinstall(
           extension.pkgName,
           languageCode: extension.language?.code,
+          privately: extension.isPrivate,
         ),
       );
 }
