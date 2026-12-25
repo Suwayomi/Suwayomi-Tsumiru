@@ -25,7 +25,7 @@ import 'package:tsumiru/src/widgets/desktop/desktop_top_bar.dart';
 import '../../../helpers/fake_extension_repository.dart';
 
 class ScreenUpdatesRepository extends UpdatesRepository {
-  ScreenUpdatesRepository() : super(dummyGraphQLClient(), dummyGraphQLClient());
+  ScreenUpdatesRepository() : super(dummyGraphQLClient(), dummyGraphQLClient);
 
   @override
   Future<List<MangaDto>> failedUpdates() async => [];

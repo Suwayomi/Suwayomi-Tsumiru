@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gql/ast.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,7 @@ import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/first_endpoint_selection.dart';
 
 class _IdentityRepository extends OfflineServerIdentityRepository {
   _IdentityRepository(super.client);
@@ -25,6 +27,14 @@ class _Fixture {
     repository = _IdentityRepository(
       GraphQLClient(
         link: Link.function((request, [forward]) async* {
+          final operation = request.operation.document.definitions
+              .whereType<OperationDefinitionNode>()
+              .single
+              .name
+              ?.value;
+          if (operation == 'CurrentAccount') {
+            accountQueries++;
+          }
           yield Response(
             response: const {},
             data: {
@@ -65,6 +75,7 @@ class _Fixture {
   late final _IdentityRepository repository;
   late final ProviderContainer container;
   int userId = 1;
+  int accountQueries = 0;
 
   static AccountBinding binding(String account, int userId) => AccountBinding(
     address: address,
@@ -101,49 +112,54 @@ void main() {
   setUp(() async => fixture = await _Fixture.create());
   tearDown(() => fixture.container.dispose());
 
-  test('offline access is granted only when the server matches the saved one', () async {
-    expect(
-      await fixture.container.read(verifiedServerInstanceIdProvider.future),
-      'catalog-A',
-    );
-    expect(CatchupStateStore(fixture.preferences).identityAuthorized, isTrue);
-    expect(
-      fixture.preferences.getString(DBKeys.offlineLastServerId.name),
-      'catalog-A',
-    );
-    expect(
-      fixture.preferences.getString(DBKeys.offlineLastServerAddress.name),
-      _Fixture.address,
-    );
-
-    for (final mismatch in ['account', 'catalogue']) {
-      fixture.container.dispose();
-      fixture = await _Fixture.create();
-      await CatchupStateStore(fixture.preferences).setIdentityAuthorized(true);
-      await fixture.preferences.setString(
-        DBKeys.offlineLastServerId.name,
-        'previous-verified',
-      );
-      if (mismatch == 'account') {
-        fixture.userId = 2;
-      } else {
-        fixture.repository.resolveIdentity = () async => 'catalog-B';
-      }
-      await expectLater(
-        fixture.container.read(verifiedServerInstanceIdProvider.future),
-        throwsStateError,
-      );
+  test(
+    'offline access is granted only when the server matches the saved one',
+    () async {
       expect(
-        CatchupStateStore(fixture.preferences).identityAuthorized,
-        isFalse,
+        await fixture.container.read(verifiedServerInstanceIdProvider.future),
+        'catalog-A',
       );
+      expect(CatchupStateStore(fixture.preferences).identityAuthorized, isTrue);
       expect(
         fixture.preferences.getString(DBKeys.offlineLastServerId.name),
-        'previous-verified',
+        'catalog-A',
       );
-      fixture.container.dispose();
-    }
-  });
+      expect(
+        fixture.preferences.getString(DBKeys.offlineLastServerAddress.name),
+        _Fixture.address,
+      );
+
+      for (final mismatch in ['account', 'catalogue']) {
+        fixture.container.dispose();
+        fixture = await _Fixture.create();
+        await CatchupStateStore(
+          fixture.preferences,
+        ).setIdentityAuthorized(true);
+        await fixture.preferences.setString(
+          DBKeys.offlineLastServerId.name,
+          'previous-verified',
+        );
+        if (mismatch == 'account') {
+          fixture.userId = 2;
+        } else {
+          fixture.repository.resolveIdentity = () async => 'catalog-B';
+        }
+        await expectLater(
+          fixture.container.read(verifiedServerInstanceIdProvider.future),
+          throwsStateError,
+        );
+        expect(
+          CatchupStateStore(fixture.preferences).identityAuthorized,
+          isFalse,
+        );
+        expect(
+          fixture.preferences.getString(DBKeys.offlineLastServerId.name),
+          'previous-verified',
+        );
+        fixture.container.dispose();
+      }
+    },
+  );
 
   test('verifying over the LAN records the external address', () async {
     fixture.container.dispose();
@@ -159,22 +175,25 @@ void main() {
     );
   });
 
-  test('offline work waits until the server is verified after launch', () async {
-    final controls = CatchupStateStore(fixture.preferences);
-    await controls.setIdentityAuthorized(true);
-    final epoch = controls.identityEpoch;
-    await controls.setLaunchHold(true);
-    // Holding new work leaves running work current.
-    expect(controls.identityAuthorized, isTrue);
-    expect(controls.identityEpoch, epoch);
+  test(
+    'offline work waits until the server is verified after launch',
+    () async {
+      final controls = CatchupStateStore(fixture.preferences);
+      await controls.setIdentityAuthorized(true);
+      final epoch = controls.identityEpoch;
+      await controls.setLaunchHold(true);
+      // Holding new work leaves running work current.
+      expect(controls.identityAuthorized, isTrue);
+      expect(controls.identityEpoch, epoch);
 
-    expect(
-      await fixture.container.read(verifiedServerInstanceIdProvider.future),
-      'catalog-A',
-    );
-    expect(controls.launchHold, isFalse);
-    expect(controls.identityEpoch, epoch);
-  });
+      expect(
+        await fixture.container.read(verifiedServerInstanceIdProvider.future),
+        'catalog-A',
+      );
+      expect(controls.launchHold, isFalse);
+      expect(controls.identityEpoch, epoch);
+    },
+  );
 
   test('a failed server check keeps offline work paused', () async {
     final controls = CatchupStateStore(fixture.preferences);
@@ -191,4 +210,23 @@ void main() {
     expect(controls.identityAuthorized, isFalse);
     expect(controls.identityEpoch, epoch + 1);
   });
+
+  test(
+    'the server is checked once the first endpoint selection settles',
+    () async {
+      final selection = fixture.container.read(firstEndpointSelectionProvider)
+        ..announce();
+      var verified = false;
+      final identity = fixture.container
+          .read(verifiedServerInstanceIdProvider.future)
+          .whenComplete(() => verified = true);
+      await pumpEventQueue();
+      expect(fixture.accountQueries, 0);
+      expect(verified, isFalse);
+
+      selection.settle();
+      expect(await identity, 'catalog-A');
+      expect(fixture.accountQueries, 1);
+    },
+  );
 }

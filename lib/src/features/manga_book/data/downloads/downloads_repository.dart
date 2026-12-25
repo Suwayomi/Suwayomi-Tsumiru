@@ -22,7 +22,7 @@ part 'downloads_repository.g.dart';
 class DownloadsRepository {
   const DownloadsRepository(
     this.client,
-    this.subscriptionClient, {
+    this._subscriptionClient, {
     required this.permissions,
     this.verifyBeforeEnqueue,
   });
@@ -30,7 +30,10 @@ class DownloadsRepository {
   final Future<void> Function()? verifyBeforeEnqueue;
 
   final GraphQLClient client;
-  final GraphQLClient subscriptionClient;
+
+  /// Read when subscribing: the socket client follows the active address, this repository does not.
+  final GraphQLClient Function() _subscriptionClient;
+  GraphQLClient get subscriptionClient => _subscriptionClient();
   Future<void> startDownloads() => permissions.run(
     Enum$UserPermission.DOWNLOAD_CHAPTERS,
     () => client
@@ -167,7 +170,9 @@ DownloadsRepository downloadsRepository(Ref ref) {
   final read = ref.container.read;
   return DownloadsRepository(
     ref.watch(graphQlClientProvider),
-    ref.watch(graphQlSubscriptionClientProvider),
+    // Not watched: the socket client is rebuilt on every LAN/external switch,
+    // which would send every query of this repository again.
+    () => read(graphQlSubscriptionClientProvider),
     permissions: ref.watch(accountPermissionGuardProvider),
     verifyBeforeEnqueue: () async {
       if (!current()) throw StateError('Authentication session changed');

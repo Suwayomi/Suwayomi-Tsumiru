@@ -128,10 +128,13 @@ Input$ChapterFilterInput? updatesFilterInput(UpdatesFilter filter) {
 }
 
 class UpdatesRepository {
-  const UpdatesRepository(this.client, this.subscriptionClient);
+  const UpdatesRepository(this.client, this._subscriptionClient);
 
   final GraphQLClient client;
-  final GraphQLClient subscriptionClient;
+
+  /// Read when subscribing: the socket client follows the active address, this repository does not.
+  final GraphQLClient Function() _subscriptionClient;
+  GraphQLClient get subscriptionClient => _subscriptionClient();
 
 
   /// Fetch one extra row to detect another page without the server cost of COUNT/pageInfo.
@@ -323,7 +326,9 @@ class UpdatesRepository {
 @riverpod
 UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
     ref.watch(graphQlClientProvider),
-    ref.watch(graphQlSubscriptionClientProvider));
+    // Not watched: the socket client is rebuilt on every LAN/external switch,
+    // which would send every query of this repository again.
+    () => ref.container.read(graphQlSubscriptionClientProvider));
 
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
@@ -336,8 +341,11 @@ Future<String?> libraryLastUpdated(Ref ref) =>
 
 /// Share one progress subscription across features to avoid duplicate server subscriptions.
 @riverpod
-Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgressSubscription();
+Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) {
+  // Subscribes again on the socket of a new address.
+  ref.watch(graphQlSubscriptionClientProvider);
+  return ref.watch(updatesRepositoryProvider).updateProgressSubscription();
+}
 
 /// Emits running-state changes from the progress socket, ignoring count-only ticks.
 @riverpod

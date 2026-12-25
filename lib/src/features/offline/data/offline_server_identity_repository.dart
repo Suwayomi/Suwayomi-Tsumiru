@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/network/first_endpoint_selection.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../account/data/account_repository.dart';
 import '../../auth/data/auth_credentials_store.dart';
@@ -114,6 +115,13 @@ Set<String> knownServerAddresses(Ref ref) {
 }
 
 final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
+  // Started on the saved address, a verification is redone on the address the
+  // first selection picks: wait for it (bounded) before reading the address.
+  final firstSelection = ref.read(firstEndpointSelectionProvider).pending;
+  if (firstSelection != null) {
+    await firstSelection.timeout(kFirstSelectionBudget, onTimeout: () {});
+    if (!ref.mounted) throw StateError('Authentication session changed');
+  }
   final preferences = ref.watch(sharedPreferencesProvider);
   // Verified through the active address; recorded under the identity one.
   final address = ref.watch(currentServerAddressProvider);

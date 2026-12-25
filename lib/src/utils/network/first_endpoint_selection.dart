@@ -31,6 +31,9 @@ class FirstEndpointSelection {
 
   /// Null when nothing announced a selection: a request does not wait.
   Future<void>? get pending => _selection?.future;
+
+  /// True once the first selection is over, or when nothing announced one.
+  bool get settled => _selection?.isCompleted ?? true;
 }
 
 final firstEndpointSelectionProvider = Provider<FirstEndpointSelection>(
