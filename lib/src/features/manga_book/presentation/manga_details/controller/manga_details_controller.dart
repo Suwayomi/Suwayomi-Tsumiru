@@ -40,9 +40,13 @@ class MangaWithId extends _$MangaWithId {
   // Reject replies from builds superseded by a newer read.
   int _buildId = 0;
 
+  // The latest request, which outlives the build when a device copy opens first.
+  Future<MangaDto?>? _serverAnswer;
+
   @override
   Future<MangaDto?> build({required int mangaId}) async {
     final buildId = ++_buildId;
+    _serverAnswer = null;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
@@ -57,11 +61,11 @@ class MangaWithId extends _$MangaWithId {
     // Watch before await so endpoint/header changes rebuild with the new repository.
     final repository = ref.watch(mangaBookRepositoryProvider);
     final manga = await mangaWithOfflineFallback(
-      fetch: () async {
+      fetch: () => _serverAnswer = () async {
         final r = await repository.getManga(mangaId: mangaId);
         fromServer = true;
         return r;
-      },
+      }(),
       db: offlineDb,
       offlineEnabled: ref.watch(offlineActiveProvider),
       offlineFirst:
@@ -104,6 +108,14 @@ class MangaWithId extends _$MangaWithId {
 
   Future<void> refresh() async {
     ref.invalidateSelf();
+  }
+
+  /// The series once its pending request is answered, rather than the device
+  /// copy shown meanwhile. Without a request (offline), that copy.
+  Future<MangaDto?> settled() async {
+    final shown = await future;
+    final answer = _serverAnswer;
+    return answer == null ? shown : await answer;
   }
 }
 

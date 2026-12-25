@@ -354,6 +354,9 @@ class ReaderScreen extends HookConsumerWidget {
               providerContainer.invalidate(
                 mangaChapterListProvider(mangaId: mangaId),
               );
+              // The series page below compares this copy with the library on
+              // exit; the one from before reading would refetch it again.
+              providerContainer.invalidate(mangaProvider);
               providerContainer.invalidate(libraryMangaListProvider);
               providerContainer.invalidate(categoryMangaListProvider);
             });

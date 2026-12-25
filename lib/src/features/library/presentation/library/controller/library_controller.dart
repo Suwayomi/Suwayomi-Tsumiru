@@ -274,12 +274,19 @@ List<MangaDto> applyLibraryFilterSort(
 }
 
 /// Compares entries ignoring server-derived age/chaptersAge; null on either side counts as changed.
+///
+/// firstUnreadChapter is ignored too: the library leaves it out unless its
+/// continue-reading button is on, while the series page always has it. Moving
+/// it changes the unread count or the last read chapter, which are compared.
 bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
   if (listed == null || fresh == null) return true;
   return fresh.copyWith(
         age: listed.age,
         chaptersAge: listed.chaptersAge,
         hasDuplicateChapters: listed.hasDuplicateChapters,
+        user: fresh.user.copyWith(
+          firstUnreadChapter: listed.user.firstUnreadChapter,
+        ),
       ) !=
       listed;
 }
