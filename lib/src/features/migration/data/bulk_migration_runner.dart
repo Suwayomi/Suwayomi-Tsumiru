@@ -621,7 +621,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     String? toThumbnailUrl,
     String? toSourceName,
     String? toSourceId,
-    bool allowSameSource = false,
   }) {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
@@ -631,7 +630,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     e.toThumbnailUrl = toThumbnailUrl;
     e.toSourceName = toSourceName;
     e.toSourceId = toSourceId;
-    e.allowSameSourceTarget = allowSameSource;
     _clearInspection(e);
     e.confidence = 1.0;
     e.failureKind = null;

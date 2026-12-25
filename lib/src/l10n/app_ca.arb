@@ -4384,9 +4384,9 @@
             }
         }
     },
-    "migrationBlockedSelfTarget": "La destinació és la mateixa sèrie o la seva pròpia font",
+    "migrationBlockedSelfTarget": "La destinació és la mateixa sèrie",
     "@migrationBlockedSelfTarget": {
-        "description": "Reason shown when the picked migration target is the series itself or lives on its origin source"
+        "description": "Reason shown when the picked migration target is the series itself"
     },
     "migrationFailureUnsyncedReads": "Hi ha lectures sense connexió no sincronitzades. Connecteu-vos i sincronitzeu, i després torneu-ho a provar.",
     "@migrationFailureUnsyncedReads": {

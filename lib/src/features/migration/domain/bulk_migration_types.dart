@@ -113,8 +113,6 @@ class BulkMigrationEntry {
 
   String? toSourceId;
 
-  /// Duplicate merges may target the origin source; the same entry stays refused.
-  bool allowSameSourceTarget = false;
   int toChapterCount = 0;
 
   // An empty loaded list must remain distinct from an uninspected target.
@@ -131,14 +129,9 @@ class BulkMigrationEntry {
 
   int toUnmatchedState = 0;
 
-  bool get isSelfTarget {
-    final toId = toMangaId;
-    if (toId == null) return false;
-    if (toId == fromMangaId) return true;
-    if (allowSameSourceTarget) return false;
-    final origin = fromSourceId;
-    return origin != null && toSourceId == origin;
-  }
+  /// Only the series itself: another entry of its own source is a valid
+  /// target, as when a source re-lists its series under new urls.
+  bool get isSelfTarget => toMangaId == fromMangaId;
 
   /// Copy keeps the source, so only migrate is blocked.
   bool get blocksMigrate => blockKind != null;

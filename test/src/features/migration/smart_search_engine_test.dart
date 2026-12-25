@@ -5,6 +5,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tsumiru/src/features/migration/domain/bulk_migration_types.dart';
+import 'package:tsumiru/src/features/migration/domain/concurrency.dart';
 import 'package:tsumiru/src/features/migration/domain/smart_search_engine.dart';
 
 void main() {
@@ -82,6 +84,36 @@ void main() {
         },
       );
       expect(thaiQueries, contains('ดาบพิฆาตอสูร'));
+    });
+  });
+
+  group('buildSmartMatcher', () {
+    test('searches the origin source and skips the series itself', () async {
+      final searched = <String>[];
+      final matcher = buildSmartMatcher(
+        search: (sourceId, query) async {
+          searched.add(sourceId);
+          return const [
+            (id: 1, title: 'Solo Leveling', thumbnailUrl: null),
+            (id: 7, title: 'Solo Leveling', thumbnailUrl: null),
+          ];
+        },
+        targetSourceIds: const ['s1'],
+        rateLimiter: RateLimiter(minInterval: Duration.zero),
+      );
+
+      final outcome = await matcher(
+        BulkMigrationEntry(
+          fromMangaId: 1,
+          fromTitle: 'Solo Leveling',
+          fromSourceId: 's1',
+        ),
+        CancelToken(),
+      );
+
+      expect(searched, contains('s1'));
+      expect(outcome.toMangaId, 7);
+      expect(outcome.toSourceId, 's1');
     });
   });
 }

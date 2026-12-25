@@ -56,8 +56,9 @@ Future<List<MangaDto>> migrationSourceQuickSearchMangaList(
 AsyncValue<List<MigrationQuickSearchResults>> migrationGlobalSearchResults(
   Ref ref, {
   String? query,
-  String? excludeSourceId,
   List<String>? targetSourceIds,
+  // The migrating series is listed by its own source; never offer it.
+  int? excludeMangaId,
 }) {
   final sourcesData = ref.watch(searchableSourcesProvider);
   final sourceList = sourcesData.value ?? const <SourceDto>[];
@@ -71,11 +72,21 @@ AsyncValue<List<MigrationQuickSearchResults>> migrationGlobalSearchResults(
 
   final List<MigrationQuickSearchResults> sourceMangaListPairList = [];
   for (SourceDto source in ordered) {
-    if (source.id.isNotBlank && source.id != excludeSourceId) {
+    if (source.id.isNotBlank) {
       final mangaList = ref.watch(
         migrationSourceQuickSearchMangaListProvider(source.id, query: query),
       );
-      sourceMangaListPairList.add((mangaList: mangaList, source: source));
+      sourceMangaListPairList.add((
+        mangaList: excludeMangaId == null
+            ? mangaList
+            : mangaList.whenData(
+                (list) => [
+                  for (final m in list)
+                    if (m.id != excludeMangaId) m,
+                ],
+              ),
+        source: source,
+      ));
     }
   }
 
