@@ -12,6 +12,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/logger/logger.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
 import '../../../data/about_repository.dart';
@@ -54,6 +55,8 @@ class UpdateAlertChecker {
       .read(settledAccountAccessProvider)
       .allows(Enum$UserPermission.MANAGE_SETTINGS);
   Future<void> start() async {
+    // Nothing here is urgent: the screen on display goes first.
+    await container.read(firstScreenLoadProvider).wait();
     await _tick(check: false);
     if (!_valid || !_canManage) return;
     final remaining =

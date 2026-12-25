@@ -38,6 +38,7 @@ import '../../global_providers/global_providers.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
+import '../../utils/network/first_screen_load.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../popup_widgets/confirm_action.dart';
@@ -209,6 +210,14 @@ class NavigationShellScreen extends HookConsumerWidget {
         ref.invalidate(updatesNewChapterCountProvider);
       }
     });
+    // The launch work no screen shows waits for a displayed screen's answer.
+    final firstScreen = ref.watch(firstScreenLoadProvider);
+    useEffect(() {
+      for (final screen in StartScreen.values) {
+        if (screen.branchIndex == child.currentIndex) firstScreen.shown(screen);
+      }
+      return null;
+    }, [firstScreen, child.currentIndex]);
     final updatesBranch = StartScreen.updates.branchIndex;
     final previousBranch = useRef<int?>(null);
     useEffect(() {

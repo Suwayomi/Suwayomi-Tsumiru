@@ -29,6 +29,7 @@ import 'package:tsumiru/src/features/settings/presentation/appearance/widgets/na
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/misc/toast/toast.dart';
+import 'package:tsumiru/src/utils/network/first_screen_load.dart';
 import 'package:tsumiru/src/utils/platform/platform_runtime.dart';
 import 'package:tsumiru/src/utils/theme/app_theme_builder.dart';
 import 'package:tsumiru/src/widgets/shell/navigation_shell_screen.dart';
@@ -149,6 +150,19 @@ class _DraftPage extends StatelessWidget {
 }
 
 void main() {
+  testWidgets('the shell reports which main screen is displayed', (
+    tester,
+  ) async {
+    final container = await _pumpShell(tester, size: _tabletWindow);
+    final firstScreen = container.read(firstScreenLoadProvider)
+      ..answered(StartScreen.history);
+    expect(firstScreen.isSettled, isFalse);
+
+    firstScreen.answered(StartScreen.library);
+
+    expect(firstScreen.isSettled, isTrue);
+  });
+
   final einkTheme = buildAppTheme(
     theme: AppTheme.custom,
     brightness: Brightness.light,
