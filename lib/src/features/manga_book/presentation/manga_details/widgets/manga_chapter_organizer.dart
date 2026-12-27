@@ -6,6 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/touch_tab_pager.dart';
@@ -13,13 +14,39 @@ import 'manga_chapter_display.dart';
 import 'manga_chapter_filter.dart';
 import 'manga_chapter_sort.dart';
 
+Future<void> showMangaChapterOrganizer(
+  BuildContext context, {
+  required int mangaId,
+  int initialTabIndex = 0,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    shape:
+        context.theme.bottomSheetTheme.shape ??
+        RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
+    clipBehavior: Clip.hardEdge,
+    builder: (_) => MangaChapterOrganizer(
+      mangaId: mangaId,
+      initialTabIndex: initialTabIndex,
+    ),
+    sheetAnimationStyle: context.motionStyle,
+  );
+}
+
 class MangaChapterOrganizer extends StatelessWidget {
-  const MangaChapterOrganizer({super.key, required this.mangaId});
+  const MangaChapterOrganizer({
+    super.key,
+    required this.mangaId,
+    this.initialTabIndex = 0,
+  });
+  static const sortTabIndex = 1;
   final int mangaId;
+  final int initialTabIndex;
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTabIndex,
       animationDuration: context.reduceMotion
           ? Duration.zero
           : kTabScrollDuration,

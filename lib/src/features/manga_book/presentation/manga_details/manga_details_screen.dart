@@ -329,18 +329,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             if (!twoColumn)
               IconButton(
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    shape: context.theme.bottomSheetTheme.shape ??
-                        RoundedRectangleBorder(
-                          borderRadius: KBorderRadius.rT16.radius,
-                        ),
-                    clipBehavior: Clip.hardEdge,
-                    builder: (_) => MangaChapterOrganizer(mangaId: mangaId),
-                    sheetAnimationStyle: context.motionStyle,
-                  );
-                },
+                onPressed: () => showMangaChapterOrganizer(
+                  context,
+                  mangaId: mangaId,
+                ),
                 icon: const Icon(FluentIcons.filter_24_regular),
               ),
             if (!twoColumn)
