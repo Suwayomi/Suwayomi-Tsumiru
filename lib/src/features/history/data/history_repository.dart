@@ -37,15 +37,19 @@ class HistoryRepository {
         greaterThan:
             "0", // Ensure lastReadAt is actually set to a real timestamp
       ),
-      or: [
-        Input$ChapterFilterInput(
-          isRead: Input$BooleanFilterInput(equalTo: true),
-        ),
-        Input$ChapterFilterInput(
-          lastPageRead: Input$IntFilterInput(greaterThan: 0),
-        ),
-      ],
       and: [
+        // Nested: beside the date, an `or` would let undated chapters in, and
+        // the server would search every chapter instead of the latest reads.
+        Input$ChapterFilterInput(
+          or: [
+            Input$ChapterFilterInput(
+              isRead: Input$BooleanFilterInput(equalTo: true),
+            ),
+            Input$ChapterFilterInput(
+              lastPageRead: Input$IntFilterInput(greaterThan: 0),
+            ),
+          ],
+        ),
         if (fromDate != null)
           Input$ChapterFilterInput(
             lastReadAt: Input$LongFilterInput(
@@ -70,13 +74,11 @@ class HistoryRepository {
       ],
     );
 
+    // By date alone: the server reads that order straight from an index, but has
+    // to sort the whole history as soon as a chapter column is added.
     final order = [
       Input$ChapterOrderInput(
         by: Enum$ChapterOrderBy.LAST_READ_AT,
-        byType: Enum$SortOrder.DESC,
-      ),
-      Input$ChapterOrderInput(
-        by: Enum$ChapterOrderBy.SOURCE_ORDER,
         byType: Enum$SortOrder.DESC,
       ),
     ];
@@ -94,14 +96,18 @@ class HistoryRepository {
         )
         .getData((data) => data.chapters);
 
-    final seen = <int>{};
-    final items = <HistoryItemDto>[];
+    final latest = <int, HistoryItemDto>{};
     for (final chapter in chapters?.nodes ?? const <HistoryItemDto>[]) {
       if (!chapter.user.isRead && chapter.user.lastPageRead <= 0) continue;
-      // The first chapter per manga wins because server order is newest-first.
-      if (seen.add(chapter.mangaId)) items.add(chapter);
+      // Newest first, so the first chapter of a series wins. Chapters marked
+      // together share a date: the furthest one is kept.
+      final kept = latest.putIfAbsent(chapter.mangaId, () => chapter);
+      if (chapter.user.lastReadAt == kept.user.lastReadAt &&
+          chapter.sourceOrder > kept.sourceOrder) {
+        latest[chapter.mangaId] = chapter;
+      }
     }
-    return items;
+    return latest.values.toList();
   }
 
   Future<List<HistoryItemDto>?> getMangaReadingHistory({
