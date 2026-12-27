@@ -522,10 +522,12 @@ class _ChapterHeader extends StatelessWidget {
           );
     return Padding(
       padding:
-          const EdgeInsets.fromLTRB(16, 14, 8, 10).onDesktopPageLine(
-            context,
-            top: true,
-          ) -
+          EdgeInsetsDirectional.fromSTEB(16, 14, 8, 10)
+              .resolve(Directionality.of(context))
+              .onDesktopPageLine(
+                context,
+                top: true,
+              ) -
           const EdgeInsetsDirectional.only(
             start: 8,
           ).resolve(Directionality.of(context)),
