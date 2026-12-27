@@ -187,7 +187,7 @@ Builds:
 AllowedAPKSigningKeys: d5f1244fdf0cf9181b7f063d908469857024221d8d31d8064850890c0814e61e
 
 MaintainerNotes: |-
-  Builds reproducibly with the Flutter version pinned in .fvmrc (currently 3.50.2),
+  Builds reproducibly with the Flutter version pinned in .fvmrc (currently 3.50.4),
   compiling sqlite3 from the pinned official SQLite amalgamation source and
   passing TSUMIRU_GOOGLE_PLAY=true so in-app GitHub self-updates and
   REQUEST_INSTALL_PACKAGES are compiled out. Reference APKs are signed with the
