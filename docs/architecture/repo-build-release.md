@@ -28,7 +28,7 @@ A release is **maintainer-initiated as a draft, then auto-published once every p
 1. `gh release create vX.Y.Z --target <sha> --notes-file notes.md --draft` — create the draft with its notes.
 2. `git tag vX.Y.Z <sha> && git push origin vX.Y.Z` — the tag push fires two workflows in parallel.
 
-**`release-fork.yml`** (primary release builder) — Flutter read from `.fvmrc` (currently 3.44.6). A **6-job** build matrix (`fail-fast: false`):
+**`release-fork.yml`** (primary release builder) — Flutter read from `.fvmrc`. A **6-job** build matrix (`fail-fast: false`):
 
 | Job | Runner | Output |
 |---|---|---|

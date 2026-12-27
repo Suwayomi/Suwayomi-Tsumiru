@@ -6,6 +6,7 @@ on:
     paths:
       - "lib/src/features/about/**"
       - "linux/packaging/appimage/**"
+      - ".fvmrc"
       - ".github/workflows/release-fork.yml"
       - ".github/workflows/linux-update-check.yml"
   workflow_dispatch:
