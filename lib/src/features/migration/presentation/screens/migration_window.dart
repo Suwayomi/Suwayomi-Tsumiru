@@ -60,6 +60,22 @@ Future<int?> showMigrationWindow(
   return result is int ? result : null;
 }
 
+void leaveMigrationPage(BuildContext context, [Object? result]) {
+  final router = GoRouter.of(context);
+  if (router.canPop()) {
+    router.pop(result);
+    return;
+  }
+  final container = ProviderScope.containerOf(context, listen: false);
+  container.invalidate(libraryMangaListProvider);
+  container.invalidate(librarySourceGroupsProvider);
+  if (result is int) {
+    MangaRoute(mangaId: result).go(context);
+  } else {
+    const LibraryRoute(categoryId: 0).go(context);
+  }
+}
+
 Future<int?> startMigration(
   BuildContext context, {
   required List<int> mangaIds,
@@ -125,7 +141,9 @@ class MigrationWindowBody extends HookConsumerWidget {
       });
     }
     final allSources = ref.watch(searchableSourcesProvider).value ?? const [];
-    final library = ref.watch(libraryMangaListProvider).value ?? const [];
+    final libraryAsync = ref.watch(libraryMangaListProvider);
+    final libraryLoading = libraryAsync.isLoading && !libraryAsync.hasValue;
+    final library = libraryAsync.value ?? const [];
     final originIds = migrationOriginSourceIds(library, mangaIds);
     final lookups = {
       for (final id in mangaIds)
@@ -337,7 +355,8 @@ class MigrationWindowBody extends HookConsumerWidget {
                           ),
                           const SizedBox(width: 8),
                           FilledButton(
-                            onPressed: effectiveTargetIds.isEmpty
+                            onPressed:
+                                effectiveTargetIds.isEmpty || libraryLoading
                                 ? null
                                 : () {
                                     ref

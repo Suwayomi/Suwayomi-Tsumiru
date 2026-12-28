@@ -113,9 +113,12 @@ class MigrationWindowRoute extends GoRouteData with $MigrationWindowRoute {
           child,
       child: MigrationWindowBody(
         mangaIds: mangaIds,
-        onClose: ([int? migratedToId]) {
-          if (context.canPop()) context.pop(migratedToId);
-        },
+        onClose: ([int? migratedToId]) => Future<void>.microtask(() {
+          if (context.mounted &&
+              context.location == Routes.migrationWindow) {
+            leaveMigrationPage(context, migratedToId);
+          }
+        }),
       ),
     );
   }

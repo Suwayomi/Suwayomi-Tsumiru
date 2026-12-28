@@ -6,7 +6,6 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +26,7 @@ import '../../../manga_book/presentation/manga_details/widgets/chapter_context_m
 import '../../controller/bulk_migration_providers.dart';
 import '../../domain/migration_models.dart';
 import '../widgets/migration_config_sheet.dart';
+import 'migration_window.dart';
 
 Set<String> migrationOriginSourceIds(
   Iterable<MangaDto> library,
@@ -78,8 +78,10 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
 
     final selectedIds = useState<List<String>>([...saved]);
     final query = useState<String>('');
+    final libraryAsync = ref.watch(libraryMangaListProvider);
+    final libraryLoading = libraryAsync.isLoading && !libraryAsync.hasValue;
     final originIds = migrationOriginSourceIds(
-      ref.watch(libraryMangaListProvider).value ?? const [],
+      libraryAsync.value ?? const [],
       mangaIds,
     );
     final effectiveIds = [
@@ -140,7 +142,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
               title: title,
               actions: actions,
             ),
-      floatingActionButton: !canContinue
+      floatingActionButton: !canContinue || libraryLoading
           ? null
           : FloatingActionButton.extended(
               onPressed: () {
@@ -227,14 +229,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
     ).push<Object?>(context);
     container.invalidate(libraryMangaListProvider);
     container.invalidate(librarySourceGroupsProvider);
-    if (!context.mounted) return;
-    if (GoRouter.of(context).canPop()) {
-      Navigator.of(context).pop(result);
-    } else if (result is int) {
-      MangaRoute(mangaId: result).go(context);
-    } else {
-      const LibraryRoute(categoryId: 0).go(context);
-    }
+    if (context.mounted) leaveMigrationPage(context, result);
   }
 }
 
