@@ -3108,6 +3108,8 @@
   "@settingsGroupSuwayomi": {
     "description": "Group header for Suwayomi server settings"
   },
+  "setAsDefault": "Set as default",
+  "setAsDefaultMessage": "Use this series' filter and sort for every series you haven't changed?",
   "settings": "Settings",
   "skipThisVersion": "Don't remind me about this version",
   "skipUpdatingEntries": "Skip updating entries",

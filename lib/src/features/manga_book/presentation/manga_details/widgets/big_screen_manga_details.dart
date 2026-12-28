@@ -94,33 +94,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     final onDeviceBytes =
         ref.watch(offlineMangaBytesProvider(mangaId: mangaId)).value ?? 0;
     final filterCount =
-        (ref.watch(
-                  mangaChapterFilterPreferenceProvider(
-                    mangaId: mangaId,
-                    kind: MangaChapterFilterKind.unread,
-                  ),
-                ) !=
-                null
-            ? 1
-            : 0) +
-        (ref.watch(
-                  mangaChapterFilterPreferenceProvider(
-                    mangaId: mangaId,
-                    kind: MangaChapterFilterKind.downloaded,
-                  ),
-                ) !=
-                null
-            ? 1
-            : 0) +
-        (ref.watch(
-                  mangaChapterFilterPreferenceProvider(
-                    mangaId: mangaId,
-                    kind: MangaChapterFilterKind.bookmarked,
-                  ),
-                ) !=
-                null
-            ? 1
-            : 0) +
+        ref.watch(mangaChapterFilterCountProvider(mangaId: mangaId)) +
         ((ref
                     .watch(mangaPreferredScanlatorsProvider(mangaId: mangaId))
                     .isNotEmpty &&

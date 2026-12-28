@@ -425,6 +425,15 @@ class MangaChapterSortDirectionPreference
   }
 }
 
+@riverpod
+String? mangaMetaValue(Ref ref, {required int mangaId, required String key}) =>
+    ref
+        .watch(mangaWithIdProvider(mangaId: mangaId))
+        .value
+        ?.meta
+        .firstWhereOrNull((m) => m.key == key)
+        ?.value;
+
 enum MangaChapterFilterKind {
   unread('webUI_unread'),
   downloaded('webUI_downloaded'),
@@ -434,13 +443,13 @@ enum MangaChapterFilterKind {
   final String metaKey;
 }
 
-/// Uses per-manga webUI_unread/downloaded/bookmarked meta, falling back to the app-wide filter.
 @riverpod
 class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
   @override
   bool? build({required int mangaId, required MangaChapterFilterKind kind}) {
-    final meta = ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.meta;
-    final raw = meta?.firstWhereOrNull((m) => m.key == kind.metaKey)?.value;
+    final raw = ref.watch(
+      mangaMetaValueProvider(mangaId: mangaId, key: kind.metaKey),
+    );
     final appWide = switch (kind) {
       MangaChapterFilterKind.unread => ref.watch(
         mangaChapterFilterUnreadProvider,
@@ -460,11 +469,11 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
     };
   }
 
-  /// On write failure, retain the displayed filter and return the error.
   Future<AsyncValue<void>> update(bool? value) async {
+    final previous = state;
+    state = value;
     if (ref.read(viewOfflineNowProvider) ||
         ref.read(serverUnreachableProvider)) {
-      state = value;
       return const AsyncData<void>(null);
     }
     final result = await AsyncValue.guard(
@@ -482,8 +491,97 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
     );
     if (!ref.mounted) return result;
     ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
-    if (!result.hasError) state = value;
+    if (result.hasError && state == value) state = previous;
     return result;
+  }
+}
+
+@riverpod
+int mangaChapterFilterCount(Ref ref, {required int mangaId}) =>
+    MangaChapterFilterKind.values
+        .where(
+          (kind) =>
+              ref.watch(
+                mangaChapterFilterPreferenceProvider(
+                  mangaId: mangaId,
+                  kind: kind,
+                ),
+              ) !=
+              null,
+        )
+        .length;
+
+@riverpod
+class MangaChapterFilterMenu extends _$MangaChapterFilterMenu {
+  @override
+  void build({required int mangaId}) {}
+
+  void setAsDefault() {
+    final unread = ref.read(
+      mangaChapterFilterPreferenceProvider(
+        mangaId: mangaId,
+        kind: MangaChapterFilterKind.unread,
+      ),
+    );
+    final downloaded = ref.read(
+      mangaChapterFilterPreferenceProvider(
+        mangaId: mangaId,
+        kind: MangaChapterFilterKind.downloaded,
+      ),
+    );
+    final bookmarked = ref.read(
+      mangaChapterFilterPreferenceProvider(
+        mangaId: mangaId,
+        kind: MangaChapterFilterKind.bookmarked,
+      ),
+    );
+    final sort = ref.read(mangaChapterSortPreferenceProvider(mangaId: mangaId));
+    final ascending = ref.read(
+      mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+    );
+    ref.read(mangaChapterFilterUnreadProvider.notifier).update(unread);
+    ref.read(mangaChapterFilterDownloadedProvider.notifier).update(downloaded);
+    ref.read(mangaChapterFilterBookmarkedProvider.notifier).update(bookmarked);
+    ref.read(mangaChapterSortProvider.notifier).update(sort);
+    ref.read(mangaChapterSortDirectionProvider.notifier).update(ascending);
+  }
+
+  Future<AsyncValue<void>> reset() async {
+    final link = ref.keepAlive();
+    try {
+      final result = await AsyncValue.guard(() async {
+        ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+        final manga = await ref.read(
+          mangaWithIdProvider(mangaId: mangaId).future,
+        );
+        final keys = manga?.meta.map((m) => m.key).toSet() ?? <String>{};
+        final repo = ref.read(mangaBookRepositoryProvider);
+        for (final key in [
+          for (final kind in MangaChapterFilterKind.values) kind.metaKey,
+          kWebUiSortByMetaKey,
+          kWebUiReverseMetaKey,
+          MangaMetaKeys.chapterSortAlphabetical.key,
+        ]) {
+          if (keys.contains(key)) {
+            await repo.deleteMangaMeta(mangaId: mangaId, key: key);
+          }
+        }
+      });
+      if (!ref.mounted) return result;
+      ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+      for (final kind in MangaChapterFilterKind.values) {
+        ref.invalidate(
+          mangaChapterFilterPreferenceProvider(mangaId: mangaId, kind: kind),
+        );
+      }
+      ref.invalidate(mangaChapterSortPreferenceProvider(mangaId: mangaId));
+      ref.invalidate(
+        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+      );
+      return result;
+    } finally {
+      link.close();
+    }
   }
 }
 
