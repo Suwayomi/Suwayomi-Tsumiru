@@ -3110,6 +3110,7 @@
   },
   "setAsDefault": "Set as default",
   "setAsDefaultMessage": "Use this series' filter and sort for every series you haven't changed?",
+  "clearSeriesFilterMessage": "Clear this series' filter and sort and use the default?",
   "settings": "Settings",
   "skipThisVersion": "Don't remind me about this version",
   "skipUpdatingEntries": "Skip updating entries",

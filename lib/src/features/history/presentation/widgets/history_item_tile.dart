@@ -55,9 +55,14 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
     (previous, next) {},
   );
   try {
-    ref.invalidate(mangaWithIdProvider(mangaId: item.mangaId));
+    if (ref.read(mangaWithIdProvider(mangaId: item.mangaId)).hasValue) {
+      ref.invalidate(mangaWithIdProvider(mangaId: item.mangaId));
+    }
     await Future.wait<void>([
       ref.read(mangaWithIdProvider(mangaId: item.mangaId).future).then((_) {}),
+      ref
+          .read(mangaChapterListProvider(mangaId: item.mangaId).future)
+          .then((_) {}),
       ref
           .read(mangaChapterListProvider(mangaId: item.mangaId).notifier)
           .refresh(),
@@ -66,12 +71,17 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
       onTimeout: () {},
     );
     if (!context.mounted) return;
-    final nextPrevChapterPair = ref.read(
-      getNextAndPreviousChaptersProvider(
-        mangaId: item.mangaId,
-        chapterId: item.id,
-      ),
-    );
+    final seriesLoaded = ref
+        .read(mangaWithIdProvider(mangaId: item.mangaId))
+        .hasValue;
+    final nextPrevChapterPair = seriesLoaded
+        ? ref.read(
+            getNextAndPreviousChaptersProvider(
+              mangaId: item.mangaId,
+              chapterId: item.id,
+            ),
+          )
+        : null;
     ReaderRoute(
       mangaId: item.mangaId,
       chapterId: nextPrevChapterPair?.first?.id ?? item.id,

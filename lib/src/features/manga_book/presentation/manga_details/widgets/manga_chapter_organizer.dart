@@ -14,7 +14,8 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/touch_tab_pager.dart';
-import '../controller/manga_details_controller.dart' show mangaChapterFilterMenuProvider;
+import '../controller/manga_details_controller.dart'
+    show ChapterResetNeedsConnection, mangaChapterFilterMenuProvider;
 import 'manga_chapter_display.dart';
 import 'manga_chapter_filter.dart';
 import 'manga_chapter_sort.dart';
@@ -55,6 +56,7 @@ class MangaChapterOrganizer extends StatelessWidget {
     final dividerHeight = tabTheme.dividerHeight ?? 1;
     final tabBar = TabBar(
       dividerHeight: 0,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       // Fill alignment so the underline aligns under each tab (the global
       // theme's center alignment is for the scrollable category tabs).
       tabAlignment: TabAlignment.fill,
@@ -130,10 +132,22 @@ class _MangaChapterMenuButton extends ConsumerWidget {
                 .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
                 .setAsDefault();
           case _MangaChapterMenuAction.reset:
-            (await ref
-                    .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
-                    .reset())
-                .showToastOnError(toast);
+            final confirmed = await confirmAction(
+              context,
+              title: context.l10n.reset,
+              message: context.l10n.clearSeriesFilterMessage,
+              action: context.l10n.reset,
+            );
+            if (!confirmed || !context.mounted) return;
+            final unreachable = context.l10n.serverUnreachableTitle;
+            final result = await ref
+                .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
+                .reset();
+            if (result.error is ChapterResetNeedsConnection) {
+              toast?.showError(unreachable);
+            } else {
+              result.showToastOnError(toast);
+            }
         }
       },
       itemBuilder: (context) => [

@@ -69,6 +69,25 @@ class _MetaManga extends MangaWithId {
   );
 }
 
+class _SlowRepo extends _RecordingRepo {
+  _SlowRepo(this.meta);
+
+  final Map<String, String> meta;
+  bool refuse = false;
+
+  @override
+  Future<void> patchMangaMeta({
+    required int mangaId,
+    required String key,
+    required dynamic value,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    if (refuse) throw StateError('refused');
+    patched.add((mangaId, key, value));
+    meta[key] = value as String;
+  }
+}
+
 Future<ProviderContainer> _containerFor(
   _RecordingRepo repo,
   Map<int, Map<String, String>> mangaMetaById,
@@ -160,6 +179,26 @@ void main() {
           )
           .update(null);
       expect(repo.patched, [(1, 'webUI_unread', 'undefined')]);
+    });
+
+    test('quick taps end on the last choice, and a refused write returns to the server value', () async {
+      final meta = {'webUI_unread': 'false'};
+      final repo = _SlowRepo(meta);
+      final c = await _containerFor(repo, {1: meta});
+      final provider = mangaChapterFilterPreferenceProvider(
+        mangaId: 1,
+        kind: MangaChapterFilterKind.unread,
+      );
+      final notifier = c.read(provider.notifier);
+      final first = notifier.update(null);
+      final second = notifier.update(true);
+      expect(c.read(provider), isTrue);
+      await Future.wait([first, second]);
+      expect(c.read(provider), isTrue);
+      expect(repo.patched.last, (1, 'webUI_unread', 'true'));
+      repo.refuse = true;
+      await notifier.update(false);
+      expect(c.read(provider), isTrue);
     });
   });
 }
