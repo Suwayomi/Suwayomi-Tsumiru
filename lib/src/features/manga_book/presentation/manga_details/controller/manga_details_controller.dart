@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
+import 'package:queue/queue.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -22,6 +23,7 @@ import '../../../../../features/settings/presentation/library/widgets/refresh_ch
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../../utils/webui_meta/webui_chapter_filter_meta.dart';
 import '../../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
@@ -353,6 +355,7 @@ class MangaChapterListMode extends _$MangaChapterListMode {
 class MangaChapterSortPreference extends _$MangaChapterSortPreference {
   @override
   ChapterSort? build({required int mangaId}) {
+    ref.keepAlive();
     final meta = ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.meta;
     final axis = chapterSortAxisFromMeta(
       (key) => meta?.firstWhereOrNull((m) => m.key == key)?.value,
@@ -367,41 +370,30 @@ class MangaChapterSortPreference extends _$MangaChapterSortPreference {
     final queue = ref.read(mangaWriteQueueProvider(mangaId: mangaId));
     final axis = chapterSortAxisFromChapterSort(sort);
     final alphabeticalKey = MangaMetaKeys.chapterSortAlphabetical.key;
-    final meta = ref.read(mangaWithIdProvider(mangaId: mangaId)).value?.meta;
-    final link = ref.keepAlive();
-    try {
-      final result = await queue.run(
-        () => AsyncValue.guard(() async {
-          if (axis == ChapterSortAxis.alphabetical) {
-            // Tsumiru-only flag; webUI_sortBy stays for WebUI and for a later
-            // switch back to a real axis.
-            await repo.patchMangaMeta(
-              mangaId: mangaId,
-              key: alphabeticalKey,
-              value: 'true',
-            );
-          } else {
-            if (meta?.any((m) => m.key == alphabeticalKey) ?? false) {
-              await repo.deleteMangaMeta(
-                mangaId: mangaId,
-                key: alphabeticalKey,
-              );
-            }
-            await repo.patchMangaMeta(
-              mangaId: mangaId,
-              key: kWebUiSortByMetaKey,
-              value: axis.name,
-            );
-          }
-        }),
-      );
-      if (!ref.mounted) return result;
-      ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
-      if (!result.hasError) state = sort;
-      return result;
-    } finally {
-      link.close();
-    }
+    final result = await queue.add(
+      () => AsyncValue.guard(() async {
+        if (axis == ChapterSortAxis.alphabetical) {
+          // Tsumiru-only flag; webUI_sortBy stays for WebUI and for a later
+          // switch back to a real axis.
+          await repo.patchMangaMeta(
+            mangaId: mangaId,
+            key: alphabeticalKey,
+            value: 'true',
+          );
+        } else {
+          await repo.deleteMangaMeta(mangaId: mangaId, key: alphabeticalKey);
+          await repo.patchMangaMeta(
+            mangaId: mangaId,
+            key: kWebUiSortByMetaKey,
+            value: axis.name,
+          );
+        }
+      }),
+    );
+    if (!ref.mounted) return result;
+    ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+    if (!result.hasError) state = sort;
+    return result;
   }
 }
 
@@ -411,6 +403,7 @@ class MangaChapterSortDirectionPreference
     extends _$MangaChapterSortDirectionPreference {
   @override
   bool? build({required int mangaId}) {
+    ref.keepAlive();
     final meta = ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.meta;
     final raw = meta
         ?.firstWhereOrNull((m) => m.key == kWebUiReverseMetaKey)
@@ -422,24 +415,19 @@ class MangaChapterSortDirectionPreference
   Future<AsyncValue<void>> update(bool ascending) async {
     final repo = ref.read(mangaBookRepositoryProvider);
     final queue = ref.read(mangaWriteQueueProvider(mangaId: mangaId));
-    final link = ref.keepAlive();
-    try {
-      final result = await queue.run(
-        () => AsyncValue.guard(
-          () => repo.patchMangaMeta(
-            mangaId: mangaId,
-            key: kWebUiReverseMetaKey,
-            value: chapterSortAscendingToMetaValue(ascending),
-          ),
+    final result = await queue.add(
+      () => AsyncValue.guard(
+        () => repo.patchMangaMeta(
+          mangaId: mangaId,
+          key: kWebUiReverseMetaKey,
+          value: chapterSortAscendingToMetaValue(ascending),
         ),
-      );
-      if (!ref.mounted) return result;
-      ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
-      if (!result.hasError) state = ascending;
-      return result;
-    } finally {
-      link.close();
-    }
+      ),
+    );
+    if (!ref.mounted) return result;
+    ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+    if (!result.hasError) state = ascending;
+    return result;
   }
 }
 
@@ -461,19 +449,8 @@ enum MangaChapterFilterKind {
   final String metaKey;
 }
 
-class MangaWriteQueue {
-  Future<void> _tail = Future.value();
-
-  Future<T> run<T>(Future<T> Function() task) {
-    final result = _tail.then((_) => task());
-    _tail = result.then((_) {}, onError: (_) {});
-    return result;
-  }
-}
-
 @Riverpod(keepAlive: true)
-MangaWriteQueue mangaWriteQueue(Ref ref, {required int mangaId}) =>
-    MangaWriteQueue();
+Queue mangaWriteQueue(Ref ref, {required int mangaId}) => Queue(parallel: 1);
 
 class ChapterResetNeedsConnection implements Exception {
   const ChapterResetNeedsConnection();
@@ -485,6 +462,7 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
   bool? _choice;
   bool _unsent = false;
   bool _anySucceeded = false;
+  bool _awaitingRefetch = false;
   int _seq = 0;
   int _pending = 0;
 
@@ -495,6 +473,19 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
     ref.keepAlive();
     ref.listen(viewOfflineNowProvider, (previous, next) => _flushUnsent());
     ref.listen(serverUnreachableProvider, (previous, next) => _flushUnsent());
+    ref.listen(mangaWithIdProvider(mangaId: mangaId), (previous, next) {
+      if (!_awaitingRefetch ||
+          next.isLoading ||
+          !next.hasValue ||
+          _pending != 0 ||
+          _unsent) {
+        return;
+      }
+      _awaitingRefetch = false;
+      _hasChoice = false;
+      _choice = null;
+      ref.invalidateSelf();
+    });
     if (_hasChoice) return _choice;
     final raw = ref.watch(
       mangaMetaValueProvider(mangaId: mangaId, key: kind.metaKey),
@@ -554,17 +545,23 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
     if (!_unsent || _offline) return;
     _unsent = false;
     final toast = ref.read(toastProvider);
-    _send(_seq).then((result) => result.showToastOnError(toast));
+    _send(_seq, flushed: true).then((result) => result.showToastOnError(toast));
   }
 
-  Future<AsyncValue<void>> _send(int seq) {
+  bool _connectionLost(Object? error) =>
+      error != null &&
+      isConnectionError(
+        error is OperationMessageException ? error.exception : error,
+      );
+
+  Future<AsyncValue<void>> _send(int seq, {bool flushed = false}) {
     final value = _choice;
     final repo = ref.read(mangaBookRepositoryProvider);
     final queue = ref.read(mangaWriteQueueProvider(mangaId: mangaId));
     _pending++;
     if (_pending == 1) _anySucceeded = false;
     return queue
-        .run(
+        .add(
           () => AsyncValue.guard(
             () => repo.patchMangaMeta(
               mangaId: mangaId,
@@ -573,12 +570,20 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
             ),
           ),
         )
-        .then((result) => _settle(seq, result));
+        .then((result) => _settle(seq, result, flushed: flushed));
   }
 
-  Future<AsyncValue<void>> _settle(int seq, AsyncValue<void> result) async {
+  Future<AsyncValue<void>> _settle(
+    int seq,
+    AsyncValue<void> result, {
+    required bool flushed,
+  }) async {
     _pending--;
     if (!result.hasError) _anySucceeded = true;
+    if (flushed && seq == _seq && _connectionLost(result.error)) {
+      _unsent = true;
+      return const AsyncData<void>(null);
+    }
     if (_pending == 0 && seq == _seq && !_unsent) {
       await _finish(seq, result);
     }
@@ -588,15 +593,19 @@ class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
   }
 
   Future<void> _finish(int seq, AsyncValue<void> last) async {
+    if (!ref.mounted) return;
     if (_anySucceeded) {
       ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
       final refetch = await AsyncValue.guard(
         () => ref.read(mangaWithIdProvider(mangaId: mangaId).future),
       );
       if (!ref.mounted || seq != _seq || _pending != 0 || _unsent) return;
-      if (!last.hasError && refetch.hasError) return;
+      if (!last.hasError && refetch.hasError) {
+        _awaitingRefetch = true;
+        return;
+      }
     }
-    if (!ref.mounted || _pending != 0 || _unsent) return;
+    if (_pending != 0 || _unsent) return;
     _hasChoice = false;
     _choice = null;
     ref.invalidateSelf();
@@ -689,7 +698,7 @@ class MangaChapterFilterMenu extends _$MangaChapterFilterMenu {
               )
             : const AsyncData<void>(null);
       }
-      final result = await queue.run(
+      final result = await queue.add(
         () => AsyncValue.guard(() async {
           await repo.deleteMangaMetas(mangaIds: [mangaId], keys: keys);
           ref.invalidate(mangaWithIdProvider(mangaId: mangaId));

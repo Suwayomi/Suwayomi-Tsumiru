@@ -74,6 +74,7 @@ class _SlowRepo extends _RecordingRepo {
 
   final Map<String, String> meta;
   bool refuse = false;
+  int _calls = 0;
 
   @override
   Future<void> patchMangaMeta({
@@ -81,7 +82,9 @@ class _SlowRepo extends _RecordingRepo {
     required String key,
     required dynamic value,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await Future<void>.delayed(
+      Duration(milliseconds: ++_calls == 1 ? 40 : 5),
+    );
     if (refuse) throw StateError('refused');
     patched.add((mangaId, key, value));
     meta[key] = value as String;
