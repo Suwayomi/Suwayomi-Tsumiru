@@ -187,7 +187,7 @@ class SignInActions {
           headers = {'Authorization': header!};
         case AuthType.simpleLogin:
           cookie = await coordinator.verifySimpleCredentials(
-            serverBaseUrl: address,
+            serverBaseUrl: coordinator.activeServerBaseUrl(),
             username: values.username,
             password: values.password,
           );
@@ -270,7 +270,10 @@ class SignInActions {
                 username: effective.username,
               );
             } else if (effective.mode == AuthType.simpleLogin) {
-              await store.saveSimpleLoginCookie(cookie!);
+              await store.saveSimpleLoginCookie(
+                cookie!,
+                password: effective.password,
+              );
             } else if (effective.mode == AuthType.basic) {
               await container.read(credentialsProvider.notifier).set(header!);
             }

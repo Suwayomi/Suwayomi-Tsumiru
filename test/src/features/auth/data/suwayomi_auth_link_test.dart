@@ -57,7 +57,7 @@ void main() {
       final link = SuwayomiAuthLink(
         authType: () => AuthType.uiLogin,
         getHeaders: () async => {'Authorization': 'Bearer STALE'},
-        refreshAccessToken: () async {
+        refreshAccessToken: (_) async {
           refreshCalls++;
           return const RefreshSuccess('FRESH');
         },

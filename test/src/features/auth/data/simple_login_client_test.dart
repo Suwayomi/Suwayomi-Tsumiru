@@ -128,7 +128,10 @@ void main() {
   test('a rejected login and an unexpected status are distinct failures', () async {
     final auth = MockClient(
       (request) async =>
-          http.Response('<html>Invalid username or password</html>', 200),
+          http.Response(
+            '<input type="text" name="user"/><input type="password" name="pass"/>',
+            200,
+          ),
     );
     await expectLater(
       SimpleLoginClient(

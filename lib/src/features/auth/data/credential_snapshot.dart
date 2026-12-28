@@ -20,6 +20,7 @@ import 'secure_credentials_provider.dart';
 /// Legacy unused password key, retained only for upgrade cleanup.
 const kLegacyPasswordSecureKey = 'auth.password';
 const kSimpleLoginCookieSecureKey = 'auth.simple.cookie';
+const kSimpleLoginPasswordSecureKey = 'auth.simple.password';
 const kUiAccessTokenSecureKey = 'auth.ui.accessToken';
 const kUiRefreshTokenSecureKey = 'auth.ui.refreshToken';
 const kUiAccountBindingSecureKey = 'auth.ui.accountBinding';
@@ -30,6 +31,7 @@ const kCustomHeadersKey = 'custom.headers';
 const kCredentialKeys = <String>[
   kLegacyPasswordSecureKey,
   kSimpleLoginCookieSecureKey,
+  kSimpleLoginPasswordSecureKey,
   kUiAccessTokenSecureKey,
   kUiRefreshTokenSecureKey,
   kUiAccountBindingSecureKey,
@@ -38,6 +40,7 @@ const kCredentialKeys = <String>[
 
 const _kLocalCredentialKeys = <String>[
   kSimpleLoginCookieSecureKey,
+  kSimpleLoginPasswordSecureKey,
   kUiAccessTokenSecureKey,
   kUiRefreshTokenSecureKey,
   kUiAccountBindingSecureKey,

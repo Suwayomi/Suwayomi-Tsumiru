@@ -13,26 +13,34 @@ import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
+import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart'
     show Input$LoginInput, Input$RefreshTokenInput;
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/network/first_endpoint_selection.dart';
 import '../../../utils/network/graphql_errors.dart';
+import '../../../utils/platform/supports_local_notifications.dart';
 import '../../../utils/platform/web_auth_mode.dart';
 import '../../account/data/account_notice.dart';
 import '../../account/data/account_session_repository.dart';
 import '../../account/domain/account_binding.dart';
 import '../../local_server/data/local_server_controller.dart';
+import '../../notifications/controller/notifications_controller.dart';
 import '../../offline/data/offline_server_identity.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
 import '../../onboarding/data/server_resolver.dart'
     show authProbeAuthorized, authProbeExplicitlyRejects, basicAuthConfirms;
 import '../../settings/presentation/general/timeout_settings/timeout_settings_section.dart';
+import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
+import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
+import '../../settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import 'auth_credentials_store.dart';
 import 'auth_recovery_target.dart';
+import 'auth_session_status.dart';
 import 'auth_state.dart';
 import 'basic_credentials_rejected.dart';
 import 'credential_snapshot.dart';
@@ -249,6 +257,9 @@ class AuthCoordinator extends _$AuthCoordinator {
   Timer? _proactiveRefreshTimer;
   int _proactiveBackoffStep = 0;
 
+  ({int epoch, DateTime until})? _simpleSignInCooldown;
+  static const Duration _simpleSignInRetryWindow = Duration(seconds: 10);
+
   @override
   void build() {
     ref.listen<AuthType?>(authTypeKeyProvider, (_, next) {
@@ -459,7 +470,11 @@ class AuthCoordinator extends _$AuthCoordinator {
         password: password,
       );
       await store.prepareSignIn(address, username, kSimpleLoginCookieSecureKey);
-      await store.saveSimpleLoginCookie(cookie, forEpoch: epoch);
+      await store.saveSimpleLoginCookie(
+        cookie,
+        password: password,
+        forEpoch: epoch,
+      );
       ref.read(needsReauthProvider.notifier).set(false);
     }, expectedEpoch: store.serverEpoch);
   }
@@ -568,6 +583,56 @@ class AuthCoordinator extends _$AuthCoordinator {
       );
       return _refreshUiAccessTokenImpl(gqlClient);
     }
+    return _singleFlight(
+      store,
+      trigger,
+      () => _refreshAcrossHandover(
+        store,
+        trigger,
+        (retry) => _refreshUiAccessTokenImpl(
+          retry
+              ? ref.read(unauthenticatedGraphQlClientProvider)
+              : gqlClient,
+        ),
+      ),
+    );
+  }
+
+  /// Signs in again with the saved password; [failedCookie] is the Cookie the 401 request carried.
+  Future<RefreshOutcome> renewSimpleSession({
+    required String? failedCookie,
+  }) async {
+    final store = ref.read(authCredentialsStoreProvider.notifier);
+    if (store.insideIdentityChange) {
+      recordDiagnostic(
+        '[${DateTime.now().toIso8601String()}] auth-refresh: '
+        'trigger=simple-renew refused=inside-identity-change\n',
+      );
+      return _renewSimpleSessionImpl(store, failedCookie);
+    }
+    return _singleFlight(
+      store,
+      'simple-renew',
+      () => _refreshAcrossHandover(
+        store,
+        'simple-renew',
+        (_) => _renewSimpleSessionImpl(store, failedCookie),
+      ),
+    );
+  }
+
+  String activeServerBaseUrl() => Endpoints.baseApi(
+    baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+    port: ref.read(serverPortProvider),
+    addPort: ref.read(serverPortToggleProvider).ifNull(),
+    appendApiToUrl: false,
+  );
+
+  Future<RefreshOutcome> _singleFlight(
+    AuthCredentialsStore store,
+    String trigger,
+    Future<RefreshOutcome> Function() attempt,
+  ) async {
     final inFlight = _refreshInFlight[store];
     if (inFlight != null) {
       recordDetail(
@@ -580,7 +645,7 @@ class AuthCoordinator extends _$AuthCoordinator {
     final completer = Completer<RefreshOutcome>();
     _refreshInFlight[store] = completer;
     try {
-      final outcome = await _refreshAcrossHandover(store, gqlClient, trigger);
+      final outcome = await attempt();
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] auth-refresh: '
         'trigger=$trigger ${describeRefreshOutcome(outcome)}\n',
@@ -589,7 +654,7 @@ class AuthCoordinator extends _$AuthCoordinator {
       return outcome;
     } catch (e, st) {
       // Unexpected throws are transient; only confirmed auth failures may clear tokens.
-      debugPrint('refreshUiAccessToken: unexpected throw: $e\n$st');
+      debugPrint('auth refresh: unexpected throw: $e\n$st');
       final outcome = RefreshOutcome.transientFailure(e);
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] auth-refresh: '
@@ -604,13 +669,134 @@ class AuthCoordinator extends _$AuthCoordinator {
     }
   }
 
+  Future<RefreshOutcome> _renewSimpleSessionImpl(
+    AuthCredentialsStore store,
+    String? failedCookie,
+  ) async {
+    if (ref.read(localServerEnabledProvider) &&
+        !ref.read(localServerStateProvider).isRunning) {
+      return RefreshOutcome.transientFailure(
+        StateError('Local server is not running'),
+      );
+    }
+    if ((ref.read(authTypeKeyProvider) ?? DBKeys.authType.initial) !=
+        AuthType.simpleLogin) {
+      return RefreshOutcome.transientFailure(
+        StateError('Simple Login is not the active auth mode'),
+      );
+    }
+    final startEpoch = store.serverEpoch;
+    if (store.identityChanging || !store.sessionAdmitted) {
+      return RefreshOutcome.transientFailure(
+        StateError('Credentials are changing'),
+      );
+    }
+    final storeState = ref.read(authCredentialsStoreProvider);
+    final credentials = storeState.value;
+    if (credentials == null) {
+      if (storeState.hasError) ref.invalidate(authCredentialsStoreProvider);
+      return RefreshOutcome.transientFailure(
+        StateError('credentials store not hydrated'),
+      );
+    }
+    final storedCookie = credentials.simpleLoginCookieHeader?['Cookie'];
+    if (storedCookie != null && storedCookie != failedCookie) {
+      return RefreshOutcome.success(storedCookie);
+    }
+    final cooldown = _simpleSignInCooldown;
+    if (cooldown != null &&
+        cooldown.epoch == startEpoch &&
+        DateTime.now().isBefore(cooldown.until)) {
+      return RefreshOutcome.transientFailure(
+        StateError('Simple Login sign-in is cooling down'),
+      );
+    }
+    final password = store.simpleLoginPassword;
+    final username = ref.read(authUsernameProvider);
+    if (password == null || username == null || username.isEmpty) {
+      return _simpleRenewalRejected(store, startEpoch);
+    }
+    final address = ref.read(currentServerAddressProvider);
+
+    final String cookie;
+    try {
+      cookie = await verifySimpleCredentials(
+        serverBaseUrl: activeServerBaseUrl(),
+        username: username,
+        password: password,
+      );
+    } catch (e) {
+      if (!ref.mounted ||
+          store.identityChanging ||
+          store.serverEpoch != startEpoch) {
+        return RefreshOutcome.transientFailure(
+          StateError('Credentials changed during renewal'),
+        );
+      }
+      if (e is SimpleLoginAuthFailure) {
+        await store.clearSimpleLoginPassword(forEpoch: startEpoch);
+        return _simpleRenewalRejected(store, startEpoch);
+      }
+      if (e is SimpleLoginShapeFailure) {
+        _simpleSignInCooldown = (
+          epoch: startEpoch,
+          until: DateTime.now().add(_simpleSignInRetryWindow),
+        );
+      }
+      return RefreshOutcome.transientFailure(e);
+    }
+    if (!ref.mounted) {
+      return RefreshOutcome.transientFailure(
+        StateError('Credentials changed during renewal'),
+      );
+    }
+
+    if (!await store.updateSimpleLoginCookie(
+      cookie,
+      address: address,
+      username: username,
+      forEpoch: startEpoch,
+    )) {
+      return RefreshOutcome.transientFailure(
+        StateError('Credentials changed during renewal'),
+      );
+    }
+    _simpleSignInCooldown = null;
+    if (!ref.mounted) return RefreshOutcome.success(cookie);
+    ref.read(needsReauthProvider.notifier).set(false);
+    ref.read(authRecoveryTargetProvider.notifier).set(null);
+    if (supportsLocalNotifications) {
+      unawaited(
+        ref.read(notificationsControllerProvider).sync().catchError((
+          Object e,
+          StackTrace st,
+        ) {
+          debugPrint('simple renewal: notification sync failed: $e\n$st');
+        }),
+      );
+    }
+    return RefreshOutcome.success(cookie);
+  }
+
+  RefreshOutcome _simpleRenewalRejected(
+    AuthCredentialsStore store,
+    int startEpoch,
+  ) {
+    if (ref.mounted &&
+        store.serverEpoch == startEpoch &&
+        ref.read(hasStoredCredentialsProvider)) {
+      ref.read(needsReauthProvider.notifier).set(true);
+    }
+    return const RefreshOutcome.authFailure();
+  }
+
   static const Duration _handoverSettleTimeout = Duration(seconds: 10);
 
-  // Retry once through the new client after an endpoint handover; never retry a sign-in change.
+  // Retry once after an endpoint handover; never retry a sign-in change.
   Future<RefreshOutcome> _refreshAcrossHandover(
     AuthCredentialsStore store,
-    GraphQLClient gqlClient,
     String trigger,
+    Future<RefreshOutcome> Function(bool retry) attempt,
   ) async {
     final session = store.sessionEpoch;
     final handovers = store.handovers;
@@ -628,7 +814,7 @@ class AuthCoordinator extends _$AuthCoordinator {
       }
     }
     final watch = Stopwatch()..start();
-    final outcome = await _refreshUiAccessTokenImpl(gqlClient);
+    final outcome = await attempt(false);
     if (outcome is! RefreshTransientFailure) return outcome;
     final handedOver =
         store.handovers != handovers ||
@@ -647,9 +833,7 @@ class AuthCoordinator extends _$AuthCoordinator {
       'trigger=$trigger retry=handover firstMs=${watch.elapsedMilliseconds} '
       'first-${describeRefreshOutcome(outcome)}\n',
     );
-    return _refreshUiAccessTokenImpl(
-      ref.read(unauthenticatedGraphQlClientProvider),
-    );
+    return attempt(true);
   }
 
   Future<RefreshOutcome> _refreshUiAccessTokenImpl(
