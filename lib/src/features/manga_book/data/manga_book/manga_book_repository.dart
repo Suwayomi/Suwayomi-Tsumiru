@@ -11,11 +11,13 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/webui_meta/webui_chapter_filter_meta.dart';
 import '../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../utils/webui_meta/webui_meta_repository.dart';
 import '../../../library/domain/category/category_model.dart';
 import '../../../offline/data/offline_database.dart';
 import '../../../offline/data/offline_repository.dart';
+import '../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
@@ -292,7 +294,13 @@ class MangaBookRepository {
     required String key,
     required dynamic value,
   }) async {
-    if (key == 'webUI_sortBy' || key == 'webUI_reverse') {
+    if ({
+      kWebUiSortByMetaKey,
+      kWebUiReverseMetaKey,
+      kWebUiUnreadMetaKey,
+      kWebUiDownloadedMetaKey,
+      kWebUiBookmarkedMetaKey,
+    }.contains(key)) {
       await WebUiMetaRepository(
         client,
         readOfflineDb: readOfflineDb,
@@ -377,7 +385,7 @@ class MangaBookRepository {
 
   Future<void> deleteMangaMetas({
     required Iterable<int> mangaIds,
-    required String key,
+    required Iterable<String> keys,
   }) async => client
       .mutate$DeleteMangaMetas(
         Options$Mutation$DeleteMangaMetas(
@@ -386,7 +394,7 @@ class MangaBookRepository {
               items: [
                 Input$DeleteMangaMetasItemInput(
                   mangaIds: mangaIds.toList(),
-                  keys: [key],
+                  keys: keys.toList(),
                 ),
               ],
             ),
@@ -396,7 +404,9 @@ class MangaBookRepository {
       .getData<Object>((data) => null)
       .then((_) async {
         for (final mangaId in mangaIds) {
-          await mirrorMangaMeta(readOfflineDb, mangaId, key);
+          for (final key in keys) {
+            await mirrorMangaMeta(readOfflineDb, mangaId, key);
+          }
         }
       });
 

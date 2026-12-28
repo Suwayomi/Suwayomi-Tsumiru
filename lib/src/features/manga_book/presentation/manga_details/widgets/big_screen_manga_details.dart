@@ -94,9 +94,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     final onDeviceBytes =
         ref.watch(offlineMangaBytesProvider(mangaId: mangaId)).value ?? 0;
     final filterCount =
-        (ref.watch(mangaChapterFilterUnreadProvider) != null ? 1 : 0) +
-        (ref.watch(mangaChapterFilterDownloadedProvider) != null ? 1 : 0) +
-        (ref.watch(mangaChapterFilterBookmarkedProvider) != null ? 1 : 0) +
+        ref.watch(mangaChapterFilterCountProvider(mangaId: mangaId)) +
         ((ref
                     .watch(mangaPreferredScanlatorsProvider(mangaId: mangaId))
                     .isNotEmpty &&
@@ -155,17 +153,19 @@ class BigScreenMangaDetails extends HookConsumerWidget {
       if (box == null) return;
       final rect = box.localToGlobal(Offset.zero) & box.size;
       final hadFocus = returnFocus.hasFocus;
+      const panelWidth = 340.0;
       await showMenu<void>(
         context: context,
         position: menuAnchorForRect(
           context,
           Rect.fromLTWH(rect.left, rect.bottom + 6, rect.width, 0),
         ),
+        constraints: const BoxConstraints(maxWidth: panelWidth),
         shape: Theme.of(context).popupMenuTheme.shape ??
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         items: [
           _FilterPanelEntry(
-            panelWidth: 300,
+            panelWidth: panelWidth,
             panelHeight: 420,
             child: MangaChapterOrganizer(
               mangaId: mangaId,
