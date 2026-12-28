@@ -127,4 +127,39 @@ void main() {
       ]);
     });
   });
+
+  group('MangaChapterFilterPreference — per-manga, falls back to app-wide', () {
+    test('series choice overrides the app-wide filter, absent key inherits it', () async {
+      final repo = _RecordingRepo();
+      final c = await _containerFor(repo, {
+        1: {'webUI_unread': 'undefined'},
+        2: {'webUI_unread': 'false'},
+        3: {},
+      });
+      c.read(mangaChapterFilterUnreadProvider.notifier).update(true);
+      bool? unreadFor(int id) => c.read(
+        mangaChapterFilterPreferenceProvider(
+          mangaId: id,
+          kind: MangaChapterFilterKind.unread,
+        ),
+      );
+      expect(unreadFor(1), isNull);
+      expect(unreadFor(2), isFalse);
+      expect(unreadFor(3), isTrue);
+    });
+
+    test('choosing Any writes the WebUI cleared marker, not a deletion', () async {
+      final repo = _RecordingRepo();
+      final c = await _containerFor(repo, {1: {'webUI_unread': 'true'}});
+      await c
+          .read(
+            mangaChapterFilterPreferenceProvider(
+              mangaId: 1,
+              kind: MangaChapterFilterKind.unread,
+            ).notifier,
+          )
+          .update(null);
+      expect(repo.patched, [(1, 'webUI_unread', 'undefined')]);
+    });
+  });
 }

@@ -292,7 +292,11 @@ class MangaBookRepository {
     required String key,
     required dynamic value,
   }) async {
-    if (key == 'webUI_sortBy' || key == 'webUI_reverse') {
+    if (key == 'webUI_sortBy' ||
+        key == 'webUI_reverse' ||
+        key == 'webUI_unread' ||
+        key == 'webUI_downloaded' ||
+        key == 'webUI_bookmarked') {
       await WebUiMetaRepository(
         client,
         readOfflineDb: readOfflineDb,

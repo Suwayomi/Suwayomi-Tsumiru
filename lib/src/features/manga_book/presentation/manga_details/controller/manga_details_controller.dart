@@ -425,6 +425,68 @@ class MangaChapterSortDirectionPreference
   }
 }
 
+enum MangaChapterFilterKind {
+  unread('webUI_unread'),
+  downloaded('webUI_downloaded'),
+  bookmarked('webUI_bookmarked');
+
+  const MangaChapterFilterKind(this.metaKey);
+  final String metaKey;
+}
+
+/// Uses per-manga webUI_unread/downloaded/bookmarked meta, falling back to the app-wide filter.
+@riverpod
+class MangaChapterFilterPreference extends _$MangaChapterFilterPreference {
+  @override
+  bool? build({required int mangaId, required MangaChapterFilterKind kind}) {
+    final meta = ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.meta;
+    final raw = meta?.firstWhereOrNull((m) => m.key == kind.metaKey)?.value;
+    final appWide = switch (kind) {
+      MangaChapterFilterKind.unread => ref.watch(
+        mangaChapterFilterUnreadProvider,
+      ),
+      MangaChapterFilterKind.downloaded => ref.watch(
+        mangaChapterFilterDownloadedProvider,
+      ),
+      MangaChapterFilterKind.bookmarked => ref.watch(
+        mangaChapterFilterBookmarkedProvider,
+      ),
+    };
+    return switch (raw) {
+      'true' => true,
+      'false' => false,
+      'undefined' || 'null' => null,
+      _ => appWide,
+    };
+  }
+
+  /// On write failure, retain the displayed filter and return the error.
+  Future<AsyncValue<void>> update(bool? value) async {
+    if (ref.read(viewOfflineNowProvider) ||
+        ref.read(serverUnreachableProvider)) {
+      state = value;
+      return const AsyncData<void>(null);
+    }
+    final result = await AsyncValue.guard(
+      () => ref
+          .read(mangaBookRepositoryProvider)
+          .patchMangaMeta(
+            mangaId: mangaId,
+            key: kind.metaKey,
+            value: switch (value) {
+              null => 'undefined',
+              true => 'true',
+              false => 'false',
+            },
+          ),
+    );
+    if (!ref.mounted) return result;
+    ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+    if (!result.hasError) state = value;
+    return result;
+  }
+}
+
 /// Personal rating in manga meta: 0 means unrated, 1..5 are stars.
 @riverpod
 class MangaRating extends _$MangaRating {
@@ -552,11 +614,24 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   String? readerScanlatorGroup,
 }) {
   final chapterList = ref.watch(mangaChapterListProvider(mangaId: mangaId));
-  final chapterFilterUnread = ref.watch(mangaChapterFilterUnreadProvider);
-  final chapterFilterDownloaded = ref.watch(
-    mangaChapterFilterDownloadedProvider,
+  final chapterFilterUnread = ref.watch(
+    mangaChapterFilterPreferenceProvider(
+      mangaId: mangaId,
+      kind: MangaChapterFilterKind.unread,
+    ),
   );
-  final chapterFilterBookmark = ref.watch(mangaChapterFilterBookmarkedProvider);
+  final chapterFilterDownloaded = ref.watch(
+    mangaChapterFilterPreferenceProvider(
+      mangaId: mangaId,
+      kind: MangaChapterFilterKind.downloaded,
+    ),
+  );
+  final chapterFilterBookmark = ref.watch(
+    mangaChapterFilterPreferenceProvider(
+      mangaId: mangaId,
+      kind: MangaChapterFilterKind.bookmarked,
+    ),
+  );
   final ChapterSort sortedBy =
       ref.watch(mangaChapterSortPreferenceProvider(mangaId: mangaId)) ??
       DBKeys.chapterSort.initial;

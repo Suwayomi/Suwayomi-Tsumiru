@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/tri_state_filter_tile.dart';
@@ -29,30 +30,50 @@ class MangaChapterFilter extends ConsumerWidget {
     final showAll = ref.watch(
       mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
     );
+    void showError(AsyncValue<void> result) {
+      if (context.mounted) result.showToastOnError(ref.read(toastProvider));
+    }
+
+    ValueChanged<bool?> onChanged(MangaChapterFilterKind kind) =>
+        (bool? value) => ref
+            .read(
+              mangaChapterFilterPreferenceProvider(
+                mangaId: mangaId,
+                kind: kind,
+              ).notifier,
+            )
+            .update(value)
+            .then(showError);
+
     return ListView(
       children: [
         TriStateFilterTile(
           header: context.l10n.filterHeaderReadStatus,
-          provider: mangaChapterFilterUnreadProvider,
-          onChanged: ref.read(mangaChapterFilterUnreadProvider.notifier).update,
+          provider: mangaChapterFilterPreferenceProvider(
+            mangaId: mangaId,
+            kind: MangaChapterFilterKind.unread,
+          ),
+          onChanged: onChanged(MangaChapterFilterKind.unread),
           includedLabel: context.l10n.filterOptionUnread,
           excludedLabel: context.l10n.filterOptionRead,
         ),
         TriStateFilterTile(
           header: context.l10n.filterHeaderBookmarks,
-          provider: mangaChapterFilterBookmarkedProvider,
-          onChanged: ref
-              .read(mangaChapterFilterBookmarkedProvider.notifier)
-              .update,
+          provider: mangaChapterFilterPreferenceProvider(
+            mangaId: mangaId,
+            kind: MangaChapterFilterKind.bookmarked,
+          ),
+          onChanged: onChanged(MangaChapterFilterKind.bookmarked),
           includedLabel: context.l10n.filterOptionBookmarked,
           excludedLabel: context.l10n.filterOptionNotBookmarked,
         ),
         TriStateFilterTile(
           header: context.l10n.filterHeaderDownloadStatus,
-          provider: mangaChapterFilterDownloadedProvider,
-          onChanged: ref
-              .read(mangaChapterFilterDownloadedProvider.notifier)
-              .update,
+          provider: mangaChapterFilterPreferenceProvider(
+            mangaId: mangaId,
+            kind: MangaChapterFilterKind.downloaded,
+          ),
+          onChanged: onChanged(MangaChapterFilterKind.downloaded),
           includedLabel: context.l10n.filterOptionDownloaded,
           excludedLabel: context.l10n.filterOptionNotDownloaded,
         ),
