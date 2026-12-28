@@ -103,7 +103,8 @@ SignInDecision decideSignInTransition({
   if (finalMode == AuthType.basic && (entering || diff.credentials)) {
     return const SignInDecision.follow(SignInFollowUp.basic);
   }
-  if (finalMode == AuthType.simpleLogin && (entering || diff.username)) {
+  if (finalMode == AuthType.simpleLogin &&
+      (entering || diff.username || (diff.password && !web))) {
     return const SignInDecision.follow(SignInFollowUp.simple);
   }
   if (finalMode == AuthType.uiLogin && entering) {

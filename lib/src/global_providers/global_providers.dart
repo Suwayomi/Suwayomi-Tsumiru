@@ -288,15 +288,16 @@ GraphQLClient graphQlClient(Ref ref) {
         }
         return applyCustomHeaders(Map<String, String>.from(base), custom);
       },
-      refreshAccessToken: () async {
+      refreshAccessToken: (sentCookie) async {
         if (_localServerNotReady(ref)) {
           return RefreshOutcome.transientFailure(
             StateError('Local server is not running'),
           );
         }
-        // simple_login short-circuits before this ui_login-only refresh callback.
-        if (authType != AuthType.uiLogin) {
-          return const RefreshAuthFailure();
+        if (authType == AuthType.simpleLogin) {
+          return ref
+              .read(authCoordinatorProvider.notifier)
+              .renewSimpleSession(failedCookie: sentCookie);
         }
         // Refresh through an unauthenticated client to avoid recursive auth; the coordinator deduplicates.
         final rawClient = GraphQLClient(

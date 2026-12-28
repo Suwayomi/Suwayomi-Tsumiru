@@ -85,7 +85,7 @@ void main() {
 
       // Establish host A, then seed credentials against it.
       await serverUrl.update('http://192.168.1.10:4567');
-      await store.saveSimpleLoginCookie('JSESSIONID=abc');
+      await store.saveSimpleLoginCookie('JSESSIONID=abc', password: 'hunter2');
       await c.read(credentialsProvider.notifier).set('Basic abc123');
       c.read(serverLanUrlProvider.notifier).update('http://192.168.1.20:4567');
 
@@ -102,6 +102,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       state = await c.read(authCredentialsStoreProvider.future);
       expect(state.simpleLoginCookie, isNull);
+      expect(store.simpleLoginPassword, isNull);
       expect(await c.read(credentialsProvider.future), isNull);
       expect(c.read(serverLanUrlProvider), isNull);
 

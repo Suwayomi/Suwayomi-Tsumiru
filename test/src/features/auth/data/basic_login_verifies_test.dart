@@ -5,11 +5,14 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
+import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/auth/data/auth_coordinator.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
+import 'package:tsumiru/src/features/auth/data/auth_state.dart';
 import 'package:tsumiru/src/features/auth/data/basic_credentials_rejected.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
@@ -40,12 +43,59 @@ Future<HttpServer> _basicAuthServer(String expected) async {
   return server;
 }
 
-Future<ProviderContainer> _containerFor(HttpServer server) async {
+/// A Simple Login server that accepts [password] and answers the API only to that session.
+Future<HttpServer> _simpleLoginServer(
+  String password,
+  List<String> signIns,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  const loginForm = '<input name="user"><input name="pass">';
+  server.listen((request) async {
+    final response = request.response;
+    if (request.uri.path == '/suwayomi/login.html') {
+      if (request.method == 'POST') {
+        final form = Uri.splitQueryString(
+          await utf8.decoder.bind(request).join(),
+        );
+        signIns.add(form['user']!);
+        if (form['pass'] == password) {
+          response
+            ..statusCode = HttpStatus.seeOther
+            ..headers.set(HttpHeaders.locationHeader, '/')
+            ..headers.add(
+              HttpHeaders.setCookieHeader,
+              'JSESSIONID=fresh; Path=/',
+            );
+        } else {
+          response.write(loginForm);
+        }
+      } else {
+        response.write(loginForm);
+      }
+    } else {
+      response.headers.contentType = ContentType.json;
+      response.write(
+        request.headers.value(HttpHeaders.cookieHeader) == 'JSESSIONID=fresh'
+            ? '{"data":{"downloadStatus":{"__typename":"DownloadStatus"}}}'
+            : '{"data":null,"errors":[{"message":"Unauthorized",'
+                  '"extensions":{"http":{"status":401}}}]}',
+      );
+    }
+    await response.close();
+  });
+  return server;
+}
+
+Future<ProviderContainer> _containerFor(
+  HttpServer server, [
+  Map<String, Object> extraPreferences = const {},
+]) async {
   FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({
     DBKeys.serverUrl.name: 'http://127.0.0.1:${server.port}',
     DBKeys.serverExternalUrl.name: 'http://127.0.0.1:${server.port}',
     DBKeys.serverPortToggle.name: false,
+    ...extraPreferences,
   });
   final container = ProviderContainer(
     overrides: [
@@ -58,6 +108,13 @@ Future<ProviderContainer> _containerFor(HttpServer server) async {
   await container.read(credentialsProvider.future);
   return container;
 }
+
+Map<String, Object> _simpleSession(HttpServer server) => {
+  DBKeys.serverUrl.name: 'http://127.0.0.1:${server.port}/suwayomi',
+  DBKeys.serverExternalUrl.name: 'http://127.0.0.1:${server.port}/suwayomi',
+  DBKeys.authType.name: AuthType.simpleLogin.index,
+  DBKeys.authUsername.name: 'aaron',
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -92,6 +149,53 @@ void main() {
             password: 'adminwords',
           );
       expect(container.read(credentialsProvider).value, 'Basic $good');
+    }, createHttpClient: _RealHttpOverrides().createHttpClient);
+  });
+
+
+  final probe = QueryOptions(
+    document: gql('query { downloadStatus { __typename } }'),
+  );
+
+  test('an ended simple login session signs in again with the saved password', () async {
+    final signIns = <String>[];
+    final server = await _simpleLoginServer('hunter2', signIns);
+    addTearDown(() => server.close(force: true));
+    await HttpOverrides.runZoned(() async {
+      final container = await _containerFor(server, _simpleSession(server));
+      addTearDown(container.dispose);
+      await container
+          .read(authCredentialsStoreProvider.notifier)
+          .saveSimpleLoginCookie('JSESSIONID=stale', password: 'hunter2');
+
+      final result = await container
+          .read(graphQlClientProvider)
+          .query(probe);
+
+      expect(result.hasException, isFalse);
+      expect(signIns, ['aaron']);
+      final saved = await container.read(authCredentialsStoreProvider.future);
+      expect(saved.simpleLoginCookie, 'JSESSIONID=fresh');
+    }, createHttpClient: _RealHttpOverrides().createHttpClient);
+  });
+
+  test('a rejected saved password is deleted and never tried again', () async {
+    final signIns = <String>[];
+    final server = await _simpleLoginServer('hunter2', signIns);
+    addTearDown(() => server.close(force: true));
+    await HttpOverrides.runZoned(() async {
+      final container = await _containerFor(server, _simpleSession(server));
+      addTearDown(container.dispose);
+      final store = container.read(authCredentialsStoreProvider.notifier);
+      await store.saveSimpleLoginCookie('JSESSIONID=stale', password: 'wrong');
+      final client = container.read(graphQlClientProvider);
+
+      expect((await client.query(probe)).hasException, isTrue);
+      expect((await client.query(probe)).hasException, isTrue);
+
+      expect(signIns, ['aaron']);
+      expect(container.read(needsReauthProvider), isTrue);
+      expect(store.simpleLoginPassword, isNull);
     }, createHttpClient: _RealHttpOverrides().createHttpClient);
   });
 }

@@ -43,6 +43,17 @@ void main() {
         ),
         (
           accounts: false,
+          from: AuthType.simpleLogin,
+          to: AuthType.simpleLogin,
+          diff: const SignInDiff(password: true),
+          admin: true,
+          web: false,
+          sameOrigin: false,
+          follow: SignInFollowUp.simple,
+          refusal: null,
+        ),
+        (
+          accounts: false,
           from: AuthType.none,
           to: AuthType.uiLogin,
           diff: const SignInDiff(audience: true, password: true),

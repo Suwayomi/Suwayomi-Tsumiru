@@ -11,11 +11,11 @@ Pluggable authentication for all traffic (queries, mutations, subscriptions, ima
 | Path | Responsibility |
 |---|---|
 | `features/auth/data/auth_state.dart` | `NeedsReauth` notifier (keepAlive bool) — set on 401 death, cleared on reauth |
-| `features/auth/data/auth_credentials_store.dart` | `AuthCredentialsStore` AsyncNotifier — in-memory snapshot, writes through to secure storage |
+| `features/auth/data/auth_credentials_store.dart` | `AuthCredentialsStore` AsyncNotifier — in-memory snapshot, writes through to secure storage; saves, renews and deletes the Simple Login password and cookie |
 | `features/auth/data/secure_credentials_provider.dart` | Thin wrapper over `FlutterSecureStorage` (`encryptedSharedPreferences: true` on Android) |
-| `features/auth/data/suwayomi_auth_link.dart` | GraphQL `Link` — injects headers, handles 401 → refresh → retry (ui) / reauth signal (simple) |
-| `features/auth/data/auth_coordinator.dart` | `AuthCoordinator` — login, refresh, test-connection, proactive-refresh Timer, single-flight `Completer` |
-| `features/auth/data/simple_login_client.dart` | Raw client POSTing `/login.html`, returns the `JSESSIONID` |
+| `features/auth/data/suwayomi_auth_link.dart` | GraphQL `Link` — injects headers, handles a 401 → renew (simple) or refresh (ui) → retry once; any other failure signals reauth |
+| `features/auth/data/auth_coordinator.dart` | `AuthCoordinator` — login, refresh, Simple Login renewal, test-connection, proactive-refresh Timer, single-flight `Completer` |
+| `features/auth/data/simple_login_client.dart` | Raw client POSTing `/login.html`, returns the `JSESSIONID`; a 200 counts as a rejected password only when the page is a login form |
 | `features/auth/data/jwt_utils.dart` | `decodeJwtExp()` — parses JWT `exp` (no signature verification; for Timer sizing only) |
 | `features/auth/data/auth_lifecycle_observer.dart` | On app resume, refresh if due (covers Android Doze Timer gaps) |
 | `features/auth/data/basic_auth_migration.dart` | One-shot legacy basic-auth → secure storage migration |
@@ -31,7 +31,9 @@ Pluggable authentication for all traffic (queries, mutations, subscriptions, ima
 | `simpleLogin` | `SuwayomiAuthLink`: `Cookie: JSESSIONID=…` | WS handshake header | cookie header |
 | `uiLogin` | `SuwayomiAuthLink`: `Authorization: Bearer <jwt>` | WS `initialPayload` `{Authorization: <bare token>}` | `?token=` query param |
 
-`AuthType` is stored in SharedPreferences (`DBKeys.authType`); username in SharedPreferences (`DBKeys.authUsername`). **Credentials go to `flutter_secure_storage`**: `auth.password`, `auth.simple.cookie`, `auth.ui.accessToken`, `auth.ui.refreshToken`, `auth.ui.accountBinding`, `auth.basic.credentials`.
+`AuthType` is stored in SharedPreferences (`DBKeys.authType`); username in SharedPreferences (`DBKeys.authUsername`). **Credentials go to `flutter_secure_storage`**: `auth.password`, `auth.simple.cookie`, `auth.simple.password`, `auth.ui.accessToken`, `auth.ui.refreshToken`, `auth.ui.accountBinding`, `auth.basic.credentials`.
+
+The Simple Login password is saved with a native sign-in, never for a browser session. It is used only to sign in again when the server ends the session. A rejected password deletes it, and sign-out or a server switch clears it.
 
 ## Browser Simple Login
 
@@ -66,7 +68,8 @@ cookie; an unexpected response or a connection failure can also cause it.
 
 - `uiAccessTokenExpiresAt` derived from JWT `exp` on every set; **not persisted** (recomputed on `build()`).
 - **Proactive refresh:** `AuthCoordinator` schedules a Timer at `exp − 60s` (capped 24h). Transient failure → backoff `[30s,60s,120s,300s]`. Auth failure → clear tokens, set `NeedsReauth`. App-resume observer covers Doze gaps.
-- **On-demand (401 path in `SuwayomiAuthLink`):** detect 401 → (`simpleLogin`: call reauth immediately; `uiLogin`: `refreshUiAccessToken()`) → single-flight via file-static `Completer` → refresh via a **raw un-authed client** → on success retry once (retry 401 → reauth); auth-failure → clear + reauth; transient → yield original 401.
+- **On-demand (401 path in `SuwayomiAuthLink`):** detect an ended session (a 403 is not renewed) → (`simpleLogin`: `renewSimpleSession()`, which signs in again with the saved password; `uiLogin`: `refreshUiAccessToken()`) → single-flight via file-static `Completer`, with a **raw un-authed client** for ui refresh → on success retry once with the new Cookie or Bearer token (retry 401 → reauth); auth-failure → clear + reauth; transient → yield original 401.
+- **Simple Login renewal:** a stored cookie that differs from the one that failed is returned without signing in. A rejected or missing password is an auth failure: a rejected password is deleted and never retried, and reauth is requested. A malformed sign-in response, including an unexpected HTTP status such as a proxy 502 on the login POST, is transient and starts a 10-second cooldown. Other errors, such as network failures and timeouts, are transient with no cooldown, so the handover retry runs and renewal resumes once the server is back.
 - **Reauth flow:** `NeedsReauth=true` → `ReauthBannerHost` banner → `LoginCredentialsPopup` → coordinator login → `NeedsReauth=false`.
 
 ## Gotchas (security-sensitive)

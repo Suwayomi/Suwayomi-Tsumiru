@@ -117,8 +117,11 @@ class SimpleLoginClient {
       return kBrowserManagedSimpleSession;
     }
 
-    if (response.statusCode == 200) {
+    if (response.statusCode == 200 && _looksLikeLoginForm(response.body)) {
       throw const SimpleLoginAuthFailure();
+    }
+    if (response.statusCode == 200) {
+      throw const SimpleLoginShapeFailure('200 response was not a login form');
     }
     if (response.statusCode != 303) {
       throw SimpleLoginShapeFailure('unexpected status ${response.statusCode}');

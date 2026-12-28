@@ -26,8 +26,9 @@ class SuwayomiAuthLink extends Link {
   /// Called per request; null means no auth headers.
   final Future<Map<String, String>?> Function() getHeaders;
 
-  /// UI Login refresh after a 401; AuthCoordinator shares one in-flight refresh across links.
-  final Future<RefreshOutcome> Function() refreshAccessToken;
+  /// Simple Login renewal or UI Login refresh after a 401, given the Cookie the failed request sent.
+  /// AuthCoordinator shares one in-flight refresh across links.
+  final Future<RefreshOutcome> Function(String? sentCookie) refreshAccessToken;
 
   final void Function() onNeedsReauth;
 
@@ -88,14 +89,24 @@ class SuwayomiAuthLink extends Link {
       _checkSession();
       // HttpLink throws on HTTP 401/403 instead of emitting a GraphQL error response.
       if (_isThrownAuthError(error)) {
-        yield* _handle401(request, next, originalError: error);
+        yield* _handle401(
+          request,
+          next,
+          originalError: error,
+          sentCookie: resolvedHeaders?['Cookie'],
+        );
         return;
       }
       rethrow;
     }
 
     if (first401 != null) {
-      yield* _handle401(request, next, originalResponse: first401);
+      yield* _handle401(
+        request,
+        next,
+        originalResponse: first401,
+        sentCookie: resolvedHeaders?['Cookie'],
+      );
     }
   }
 
@@ -105,9 +116,14 @@ class SuwayomiAuthLink extends Link {
     NextLink forward, {
     Response? originalResponse,
     Object? originalError,
+    String? sentCookie,
   }) async* {
     _checkSession();
-    if (authType() != AuthType.uiLogin) {
+    final mode = authType();
+    final sessionEnded =
+        originalResponse != null || isSignInSessionEnded(originalError!);
+    if (mode != AuthType.uiLogin &&
+        !(mode == AuthType.simpleLogin && sessionEnded)) {
       _checkSession();
       onNeedsReauth();
       yield* _surfaceOriginal(originalResponse, originalError);
@@ -115,7 +131,7 @@ class SuwayomiAuthLink extends Link {
     }
 
     _checkSession();
-    final outcome = await refreshAccessToken();
+    final outcome = await refreshAccessToken(sentCookie);
     _checkSession();
     switch (outcome) {
       case RefreshAuthFailure():
@@ -129,12 +145,12 @@ class SuwayomiAuthLink extends Link {
         return;
       case RefreshSuccess(:final newAccessToken):
         // Retry once; a second auth failure marks the session dead.
+        final retryHeader = mode == AuthType.simpleLogin
+            ? {'Cookie': newAccessToken}
+            : {'Authorization': 'Bearer $newAccessToken'};
         final retried = request.updateContextEntry<HttpLinkHeaders>(
           (HttpLinkHeaders? entry) => HttpLinkHeaders(
-            headers: <String, String>{
-              ...?entry?.headers,
-              'Authorization': 'Bearer $newAccessToken',
-            },
+            headers: <String, String>{...?entry?.headers, ...retryHeader},
           ),
         );
         Response? retryFirst401;
