@@ -11,12 +11,16 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
+import 'package:tsumiru/src/features/about/presentation/about/controllers/about_controller.dart';
 import 'package:tsumiru/src/features/account/domain/account_binding.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/browse_center/data/source_repository/source_repository.dart';
@@ -32,12 +36,15 @@ import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/features/migration/data/migration_repository.dart';
 import 'package:tsumiru/src/features/migration/domain/migration_models.dart';
 import 'package:tsumiru/src/features/migration/presentation/screens/migration_bulk_run_screen.dart';
+import 'package:tsumiru/src/features/migration/presentation/screens/migration_global_search_screen.dart';
 import 'package:tsumiru/src/features/migration/presentation/screens/migration_single_search_body.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
+import 'package:tsumiru/src/features/onboarding/data/onboarding_complete.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+import 'package:tsumiru/src/routes/router_config.dart';
 
 import '../manga_book/reader/reader_test_fixtures.dart';
 
@@ -178,6 +185,7 @@ Future<ProviderContainer> _runContainer({
   MigrationRepository? migration,
   Completer<List<SourceDto>?>? sourceList,
   MangaBookRepository Function(GraphQLClient)? chapters,
+  List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues({
     CatchupStateStore.identityAuthorizedKey: true,
@@ -208,6 +216,7 @@ Future<ProviderContainer> _runContainer({
         sourceRepositoryProvider.overrideWith((ref) => source),
       if (migration != null)
         migrationRepositoryProvider.overrideWith((ref) => migration),
+      ...overrides,
     ],
   );
   await container.read(authCredentialsStoreProvider.future);
@@ -443,6 +452,85 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a pushed migration keeps its data through keyboard and rotation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    final container = await _runContainer(
+      migration: _MatchingMigration(),
+      overrides: [
+        packageInfoProvider.overrideWithValue(
+          PackageInfo(
+            appName: 'Tsumiru',
+            packageName: 'test',
+            version: '1',
+            buildNumber: '1',
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(onboardingCompleteProvider.notifier).update(true);
+    final routerSub = container.listen(routerConfigProvider, (previous, next) {});
+    addTearDown(routerSub.close);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: container.read(routerConfigProvider),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final context = rootNavigatorKey.currentContext!;
+    const MoreRoute().go(context);
+    await tester.pump(const Duration(milliseconds: 300));
+    const LibraryRoute(categoryId: 0).go(context);
+    await tester.pump(const Duration(milliseconds: 300));
+    const MigrationBulkConfigData bulk = MigrationBulkConfigData(mangaIds: [1]);
+    const MigrationBulkConfigRoute($extra: bulk).push<void>(context);
+    await tester.pump(const Duration(milliseconds: 300));
+    String? result;
+    MigrationGlobalSearchRoute(
+      $extra: MigrationRouteData(
+        sourceManga: testManga(),
+        targetSourceIds: const ['target'],
+      ),
+    ).push<String>(context).then((value) => result = value);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.byType(MigrationGlobalSearchScreen, skipOffstage: false),
+      findsOneWidget,
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.view.physicalSize = const Size(800, 400);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text(
+        'This migration was not restored. Go back and start it again.',
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byType(MigrationGlobalSearchScreen, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    GoRouter.of(context).pop('picked');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(result, 'picked');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 class _StaticSearchSource extends _HangingSource {
