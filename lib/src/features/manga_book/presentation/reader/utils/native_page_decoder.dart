@@ -35,6 +35,8 @@ abstract final class NativePageDecoder {
   static Future<void> clearMemoryCache() => impl.clearMemoryCache();
 
   static Future<bool> isLowRam() => impl.isLowRam();
+
+  static Future<bool> keepsPassedStrips() => impl.keepsPassedStrips();
 }
 
 Future<ui.Image?> uploadRawRgbaFile({

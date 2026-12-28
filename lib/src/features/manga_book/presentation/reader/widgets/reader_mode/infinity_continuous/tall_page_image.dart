@@ -150,15 +150,17 @@ class _TallPageSource {
     this.size,
     this.stripHeight,
     this.textureLimit,
+    this.filePath,
     this.onPermanentFailure,
   );
 
-  final String path;
+  String path;
   final String cacheKey;
   final ui.Size size;
   final int stripHeight;
   final int? textureLimit;
-  final VoidCallback onPermanentFailure;
+  Future<String> Function()? filePath;
+  VoidCallback? onPermanentFailure;
   Future<List<_StripPixels>>? _fallback;
   bool _disposed = false;
 
@@ -169,6 +171,8 @@ class _TallPageSource {
   Future<ui.Image> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
     try {
+      await _ensureFile();
+      if (_disposed) throw StateError('Page has been released');
       if (NativePageDecoder.isSupported) {
         final image = await NativePageDecoder.decodeStrip(
           path: path,
@@ -187,8 +191,13 @@ class _TallPageSource {
       return await _uploadStrip(strips[index]);
     } catch (_) {
       if (!_disposed) {
+        _pageProbes.remove(cacheKey);
+        for (var i = 0; i < count; i++) {
+          PaintingBinding.instance.imageCache
+              .evict(_StripImageProvider(this, i));
+        }
+        onPermanentFailure?.call();
         dispose();
-        onPermanentFailure();
       }
       rethrow;
     }
@@ -214,9 +223,18 @@ class _TallPageSource {
     }
   }
 
+  Future<void> _ensureFile() async {
+    if (await File(path).exists()) return;
+    if (_disposed) throw StateError('Page has been released');
+    _pageProbes.remove(cacheKey);
+    path = await filePath!();
+  }
+
   void dispose() {
     _disposed = true;
     _fallback = null;
+    filePath = null;
+    onPermanentFailure = null;
   }
 }
 
@@ -251,6 +269,68 @@ class _StripImageProvider extends ImageProvider<_StripImageProvider> {
   int get hashCode => Object.hash(source.cacheKey, index, source.stripHeight);
 }
 
+typedef _PageProbe = ({
+  String path,
+  ({ui.Size size, bool isAnimated})? intrinsic,
+  bool lowRam,
+  bool keepStrips,
+});
+
+final _pageProbes = <String, _PageProbe>{};
+final _keptStrips = <_StripImageProvider>{};
+var _openReaders = 0;
+
+void _releaseStrip(_StripImageProvider image, {required bool keep}) {
+  final cache = PaintingBinding.instance.imageCache;
+  if (!keep || !cache.statusForKey(image).keepAlive) {
+    cache.evict(image);
+  } else {
+    _keptStrips.add(image);
+  }
+}
+
+void tallPageEvictKept() {
+  final cache = PaintingBinding.instance.imageCache;
+  _keptStrips.removeWhere((strip) {
+    if (cache.statusForKey(strip).live) return false;
+    cache.evict(strip);
+    return true;
+  });
+}
+
+void tallPageReaderOpened() {
+  _openReaders++;
+}
+
+void tallPageReaderClosed() {
+  if (--_openReaders > 0) return;
+  tallPageEvictKept();
+  _keptStrips.clear();
+  _pageProbes.clear();
+}
+
+Future<_PageProbe> _probeTallPage(
+  String cacheKey,
+  Future<String> Function() filePath,
+) async {
+  final path = await filePath();
+  final intrinsic = await tallPageIntrinsicSize(path);
+  final lowRam =
+      intrinsic == null ? false : await NativePageDecoder.isLowRam();
+  final keepStrips =
+      intrinsic == null ? false : await NativePageDecoder.keepsPassedStrips();
+  final probe = (
+    path: path,
+    intrinsic: intrinsic,
+    lowRam: lowRam,
+    keepStrips: keepStrips,
+  );
+  if (intrinsic != null && _openReaders > 0) {
+    _pageProbes[cacheKey] = probe;
+  }
+  return probe;
+}
+
 class TallPageImage extends HookWidget {
   const TallPageImage({
     super.key,
@@ -281,14 +361,12 @@ class TallPageImage extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final future = useMemoized(() async {
-      final path = await filePath();
-      final intrinsic = await tallPageIntrinsicSize(path);
-      final lowRam =
-          intrinsic == null ? false : await NativePageDecoder.isLowRam();
-      return (path: path, intrinsic: intrinsic, lowRam: lowRam);
-    }, [cacheKey]);
-    final snapshot = useFuture(future);
+    final remembered = _pageProbes[cacheKey];
+    final future = useMemoized(
+      () => remembered == null ? _probeTallPage(cacheKey, filePath) : null,
+      [cacheKey],
+    );
+    final snapshot = useFuture(future, initialData: remembered);
     final data = snapshot.data;
     final intrinsic = data?.intrinsic;
     final width = intrinsic == null
@@ -331,11 +409,12 @@ class TallPageImage extends HookWidget {
         resolved.size,
         height,
         limit,
+        filePath,
         () => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted) failed.value = true;
         }),
       );
-    }, [data?.path, stripHeight, cut]);
+    }, [data != null, stripHeight, cut]);
     useEffect(() => source?.dispose, [source]);
     final ready = useState(false);
     useEffect(() {
@@ -343,7 +422,9 @@ class TallPageImage extends HookWidget {
       failed.value = false;
       return null;
     }, [source]);
-    if (snapshot.connectionState != ConnectionState.done) return placeholder;
+    if (data == null && snapshot.connectionState != ConnectionState.done) {
+      return placeholder;
+    }
     if (!cut || failed.value || source == null) return fallback;
     final column = SizedBox(
       width: width,
@@ -356,6 +437,7 @@ class TallPageImage extends HookWidget {
               height: width * source.heightAt(i) / source.size.width,
               child: _LazyStrip(
                 image: _StripImageProvider(source, i),
+                keepStrips: data?.keepStrips ?? false,
                 onFrame: () {
                   if (!ready.value && context.mounted) ready.value = true;
                 },
@@ -375,9 +457,14 @@ class TallPageImage extends HookWidget {
 }
 
 class _LazyStrip extends StatefulWidget {
-  const _LazyStrip({required this.image, required this.onFrame});
+  const _LazyStrip({
+    required this.image,
+    required this.keepStrips,
+    required this.onFrame,
+  });
 
-  final ImageProvider image;
+  final _StripImageProvider image;
+  final bool keepStrips;
   final VoidCallback onFrame;
 
   @override
@@ -393,7 +480,7 @@ class _LazyStripState extends State<_LazyStrip> {
   void didUpdateWidget(covariant _LazyStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.image != widget.image && _nearViewport) {
-      unawaited(oldWidget.image.evict());
+      PaintingBinding.instance.imageCache.evict(oldWidget.image);
     }
   }
 
@@ -433,8 +520,7 @@ class _LazyStripState extends State<_LazyStrip> {
           start + extent >= position.pixels - margin &&
           start <= position.pixels + position.viewportDimension + margin;
       if (near == _nearViewport) return;
-      // Only strips near the viewport stay decoded.
-      if (!near) unawaited(widget.image.evict());
+      if (!near) _releaseStrip(widget.image, keep: widget.keepStrips);
       setState(() => _nearViewport = near);
     });
   }
@@ -442,7 +528,7 @@ class _LazyStripState extends State<_LazyStrip> {
   @override
   void dispose() {
     _position?.removeListener(_schedule);
-    if (_nearViewport) unawaited(widget.image.evict());
+    if (_nearViewport) _releaseStrip(widget.image, keep: widget.keepStrips);
     super.dispose();
   }
 
