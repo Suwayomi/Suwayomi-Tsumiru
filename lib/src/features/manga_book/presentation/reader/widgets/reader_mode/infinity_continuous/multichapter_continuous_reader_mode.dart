@@ -649,6 +649,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // Tracked between ScrollStart/ScrollEnd so a touch landing mid-coast can be
     // told from one landing on a still page.
     final stripInMotion = useRef<bool>(false);
+    final motionStartedByFinger = useRef<bool>(false);
     final bool chromeVisible = ref.watch(readerChromeVisibleProvider) ?? false;
 
     // Cache decoded aspect-derived extents before display so pages cannot resize on arrival.
@@ -1667,6 +1668,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         child: NotificationListener<ScrollStartNotification>(
           onNotification: (notification) {
             if (!programmaticScroll.value) stripInMotion.value = true;
+            motionStartedByFinger.value = notification.dragDetails != null;
             // The reader took over before the page measured: keep their spot.
             if (notification.dragDetails != null) readerTookOver();
             return false;
@@ -1737,17 +1739,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       child: edgeAwareList,
     );
 
-    // Pointer-down is the last moment the fling is still live before the drag
-    // cancels it, so the arrest decision is snapshotted here.
-    final flingAwareChild = Listener(
-      onPointerDown: (_) {
-        final arrests = stripInMotion.value && !programmaticScroll.value;
-        final gate = ref.read(readerTapArrestsFlingProvider.notifier);
-        if (gate.state != arrests) gate.state = arrests;
-      },
-      child: wheelAware,
-    );
-
     final child = AppUtils.wrapOn(
       isPinchToZoomEnabled || isDoubleTapZoomEnabled
           ? (Widget child) => ReaderZoomView(
@@ -1771,7 +1762,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
               child: child,
             )
           : null,
-      flingAwareChild,
+      wheelAware,
     );
 
     return ReaderWrapper(
@@ -1792,6 +1783,15 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       onNext: () => handlePageNavigation(isNext: true),
       onViewportScrollForward: () => handleViewportScroll(forward: true),
       onViewportScrollBackward: () => handleViewportScroll(forward: false),
+      isGliding: () =>
+          stripInMotion.value &&
+          motionStartedByFinger.value &&
+          !programmaticScroll.value,
+      stopGlide: () {
+        if (!itemScrollController.isAttached) return;
+        final pos = scrollOffsetController.position;
+        pos.jumpTo(pos.pixels);
+      },
       viewportJumpSignal: viewportJumpSignal,
       // Use the shared jump path to keep page index, prefetch, and scroll-adjust guards in sync.
       onJumpToFirst: () => jumpToChapterRelative(0),

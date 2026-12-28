@@ -8,8 +8,5 @@
 
 import 'package:hooks_riverpod/legacy.dart';
 
-/// Snapshot fling state on pointer-down: the first tap arrests it without opening chrome.
-final readerTapArrestsFlingProvider = StateProvider<bool>((ref) => false);
-
 /// Read zoom state during gestures so chapter-swipe recognizers yield to page panning.
 final readerIsZoomedInProvider = StateProvider<bool>((ref) => false);

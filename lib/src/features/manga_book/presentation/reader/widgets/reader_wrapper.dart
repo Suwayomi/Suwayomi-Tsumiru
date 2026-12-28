@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_android_volume_keydown/flutter_android_volume_keydown.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -51,7 +52,6 @@ import 'chrome/reader_page_actions_sheet.dart';
 import 'chrome/reader_settings_dialog.dart';
 import 'directional_swipe_gesture_handler.dart';
 import 'reader_chapter_gap_warning.dart';
-import 'reader_gesture_state.dart';
 import 'reader_navigation_layout/reader_navigation_layout.dart';
 
 export 'reader_gesture_state.dart';
@@ -143,6 +143,8 @@ class ReaderWrapper extends HookConsumerWidget {
     required this.onPrevious,
     this.onViewportScrollForward,
     this.onViewportScrollBackward,
+    this.isGliding,
+    this.stopGlide,
     this.onToggleAutoScroll,
     this.onAutoScrollFaster,
     this.onAutoScrollSlower,
@@ -170,6 +172,8 @@ class ReaderWrapper extends HookConsumerWidget {
   final VoidCallback onNext;
   final bool Function()? onViewportScrollForward;
   final bool Function()? onViewportScrollBackward;
+  final bool Function()? isGliding;
+  final VoidCallback? stopGlide;
   final VoidCallback? onToggleAutoScroll;
   final VoidCallback? onAutoScrollFaster;
   final VoidCallback? onAutoScrollSlower;
@@ -781,16 +785,10 @@ class ReaderWrapper extends HookConsumerWidget {
                           onPreviousChapterCommand: () =>
                               pushPreviousChapter(openAtEnd: true),
                           toggleVisibility: () {
-                            final gate = ref.read(
-                              readerTapArrestsFlingProvider.notifier,
-                            );
-                            // Consume and clear the fling-arrest flag so it cannot suppress a later paged-reader tap.
-                            if (gate.state) {
-                              gate.state = false;
-                              return;
-                            }
                             visibility.value = !visibility.value;
                           },
+                          isGliding: isGliding,
+                          stopGlide: stopGlide,
                           scrollDirection: scrollDirection,
                           mangaId: manga.id,
                           readerScanlatorGroup: readerScanlatorGroup ?? '',
@@ -1133,6 +1131,8 @@ class ReaderView extends HookConsumerWidget {
   const ReaderView({
     super.key,
     required this.toggleVisibility,
+    this.isGliding,
+    this.stopGlide,
     required this.scrollDirection,
     required this.mangaId,
     required this.readerScanlatorGroup,
@@ -1161,6 +1161,8 @@ class ReaderView extends HookConsumerWidget {
   });
 
   final VoidCallback toggleVisibility;
+  final bool Function()? isGliding;
+  final VoidCallback? stopGlide;
   final VoidCallback? onNextChapterCommand;
   final VoidCallback? onPreviousChapterCommand;
   final Axis scrollDirection;
@@ -1190,6 +1192,10 @@ class ReaderView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pageActionsOpen = useState(false);
+    final ignoreTap = useRef(false);
+    final glidePointers = useRef(<int>{});
+    final glideStoppedAt = useRef<Duration?>(null);
+    final lastPointerUpAt = useRef<DateTime?>(null);
 
     final readWithLongTap =
         ref.watch(readWithLongTapProvider) ?? DBKeys.readWithLongTap.initial;
@@ -1266,6 +1272,33 @@ class ReaderView extends HookConsumerWidget {
       seriesOverride: mangaTapInvert,
     );
 
+    // Screen reader taps send no pointer events, so the flag only holds for a second.
+    bool shouldIgnoreTap() {
+      if (!ignoreTap.value) return false;
+      final upAt = lastPointerUpAt.value;
+      if (upAt == null ||
+          DateTime.now().difference(upAt) > const Duration(seconds: 1)) {
+        return false;
+      }
+      if (isGliding?.call() ?? false) stopGlide?.call();
+      return true;
+    }
+
+    void onChromeTap() {
+      if (shouldIgnoreTap()) return;
+      toggleVisibility();
+    }
+
+    void zoneNext() {
+      if (shouldIgnoreTap()) return;
+      onNext();
+    }
+
+    void zonePrevious() {
+      if (shouldIgnoreTap()) return;
+      onPrevious();
+    }
+
     if (childHandlesGestures) {
       final layout = resolvedNavigationLayout;
       final tapInvert = resolvedTapInvert;
@@ -1291,7 +1324,7 @@ class ReaderView extends HookConsumerWidget {
         onNextChapterCommand: onNextChapterCommand,
         onPreviousChapterCommand: onPreviousChapterCommand,
         readerScanlatorGroup: readerScanlatorGroup,
-        onTap: toggleVisibility,
+        onTap: onChromeTap,
         onLongPressStart: readWithLongTap
             ? (details) => handleLongPressStart(details.localPosition)
             : null,
@@ -1318,13 +1351,38 @@ class ReaderView extends HookConsumerWidget {
         IgnorePointer(
           ignoring: childHandlesGestures,
           child: ReaderNavigationLayoutWidget(
-            onNext: onNext,
-            onPrevious: onPrevious,
+            onNext: zoneNext,
+            onPrevious: zonePrevious,
             navigationLayout: resolvedNavigationLayout,
             tapInvert: resolvedTapInvert,
             showReaderLayoutAnimation: showZonesOnOpen,
           ),
         ),
+        // Last in the Stack so it sees each touch before the content and the zones.
+        if (!childHandlesGestures)
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if (isGliding?.call() ?? false) {
+                  glidePointers.value.add(event.pointer);
+                }
+                final stoppedAt = glideStoppedAt.value;
+                ignoreTap.value =
+                    glidePointers.value.isNotEmpty ||
+                    (stoppedAt != null &&
+                        event.timeStamp - stoppedAt < kDoubleTapTimeout);
+              },
+              onPointerUp: (event) {
+                lastPointerUpAt.value = DateTime.now();
+                if (glidePointers.value.remove(event.pointer)) {
+                  glideStoppedAt.value = event.timeStamp;
+                }
+              },
+              onPointerCancel: (event) =>
+                  glidePointers.value.remove(event.pointer),
+            ),
+          ),
       ],
     );
   }
