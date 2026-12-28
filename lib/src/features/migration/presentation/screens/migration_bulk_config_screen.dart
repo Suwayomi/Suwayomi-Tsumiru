@@ -26,6 +26,7 @@ import '../../../manga_book/presentation/manga_details/widgets/chapter_context_m
 import '../../controller/bulk_migration_providers.dart';
 import '../../domain/migration_models.dart';
 import '../widgets/migration_config_sheet.dart';
+import 'migration_window.dart';
 
 Set<String> migrationOriginSourceIds(
   Iterable<MangaDto> library,
@@ -75,13 +76,12 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
     final allSources = ref.watch(searchableSourcesProvider).value ?? const [];
     final saved = ref.watch(migrationTargetSourcesPrefProvider) ?? const [];
 
-    final selectedIds = useState<List<String>>([
-      for (final id in saved)
-        if (allSources.any((s) => s.id == id)) id,
-    ]);
+    final selectedIds = useState<List<String>>([...saved]);
     final query = useState<String>('');
+    final libraryAsync = ref.watch(libraryMangaListProvider);
+    final libraryLoading = libraryAsync.isLoading && !libraryAsync.hasValue;
     final originIds = migrationOriginSourceIds(
-      ref.watch(libraryMangaListProvider).value ?? const [],
+      libraryAsync.value ?? const [],
       mangaIds,
     );
     final effectiveIds = [
@@ -142,7 +142,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
               title: title,
               actions: actions,
             ),
-      floatingActionButton: !canContinue
+      floatingActionButton: !canContinue || libraryLoading
           ? null
           : FloatingActionButton.extended(
               onPressed: () {
@@ -192,6 +192,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
       MigrationRunConfig config,
       String? extraSearchQuery,
       List<String> targetSourceIds) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     MangaDto? pickedTarget;
     if (mangaIds.length == 1) {
       final library = ref.read(libraryMangaListProvider).value ?? const [];
@@ -226,7 +227,9 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
         initialTarget: pickedTarget,
       ),
     ).push<Object?>(context);
-    if (context.mounted) Navigator.of(context).pop(result);
+    container.invalidate(libraryMangaListProvider);
+    container.invalidate(librarySourceGroupsProvider);
+    if (context.mounted) leaveMigrationPage(context, result);
   }
 }
 

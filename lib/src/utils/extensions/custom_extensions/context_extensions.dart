@@ -17,6 +17,19 @@ extension WindowSizeClassOrder on WindowSizeClass {
   bool operator <(WindowSizeClass other) => index < other.index;
 }
 
+WindowSizeClass windowSizeClassForWidth(double width) {
+  if (width < 600) return WindowSizeClass.compact;
+  if (width < 840) return WindowSizeClass.medium;
+  if (width < 1200) return WindowSizeClass.expanded;
+  if (width < 1600) return WindowSizeClass.large;
+  return WindowSizeClass.extraLarge;
+}
+
+/// Require 600 px on both axes so landscape phones retain their compact shell.
+bool usesDesktopShellFor(Size size) =>
+    windowSizeClassForWidth(size.width) >= WindowSizeClass.medium &&
+    size.shortestSide >= 600;
+
 extension ContextExtensions on BuildContext {
   String get location {
     GoRouter router = GoRouter.of(this);
@@ -101,18 +114,9 @@ extension ContextExtensions on BuildContext {
   double get mediaQueryShortestSide => mediaQuerySize.shortestSide;
 
   /// Material window size class, determined by width only.
-  WindowSizeClass get windowSizeClass {
-    if (width < 600) return WindowSizeClass.compact;
-    if (width < 840) return WindowSizeClass.medium;
-    if (width < 1200) return WindowSizeClass.expanded;
-    if (width < 1600) return WindowSizeClass.large;
-    return WindowSizeClass.extraLarge;
-  }
+  WindowSizeClass get windowSizeClass => windowSizeClassForWidth(width);
 
-  /// Require 600 px on both axes so landscape phones retain their compact shell.
-  bool get usesDesktopShell =>
-      windowSizeClass >= WindowSizeClass.medium &&
-      mediaQueryShortestSide >= 600;
+  bool get usesDesktopShell => usesDesktopShellFor(mediaQuerySize);
 
   AppLocalizations get l10n => AppLocalizations.of(this)!;
 

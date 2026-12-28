@@ -5,6 +5,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,12 +34,13 @@ import '../../../quick_open/presentation/unified_search/unified_search_providers
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../connection/connection_status.dart';
+import '../general/widgets/start_screen_tile.dart';
 import '../incognito/incognito_mode.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../server/widget/client/server_port_tile/server_port_tile.dart';
 import '../server/widget/client/server_url_tile/server_url_tile.dart';
 
-class MoreScreen extends ConsumerWidget {
+class MoreScreen extends HookConsumerWidget {
   const MoreScreen({super.key});
 
   @override
@@ -58,6 +61,30 @@ class MoreScreen extends ConsumerWidget {
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
+    final desktopExpanded =
+        context.usesDesktopShell &&
+        context.windowSizeClass >= WindowSizeClass.expanded;
+    useEffect(() {
+      if (!desktopExpanded) return null;
+      void enforceStartScreen() {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted ||
+              context.location != const MoreRoute().location) {
+            return;
+          }
+          GoRouter.of(context).go(
+            startScreenLocation(
+              ref.read(startScreenProvider) ?? StartScreen.library,
+            ),
+          );
+        });
+      }
+
+      final routerDelegate = GoRouter.of(context).routerDelegate;
+      enforceStartScreen();
+      routerDelegate.addListener(enforceStartScreen);
+      return () => routerDelegate.removeListener(enforceStartScreen);
+    }, [desktopExpanded]);
     final topBar = showsMergedTopBar(context);
     final isWeb = ref.watch(isWebProvider);
     final showMediumWebAppsCard =
