@@ -30,20 +30,19 @@ class MangaChapterFilter extends ConsumerWidget {
     final showAll = ref.watch(
       mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
     );
-    void showError(AsyncValue<void> result) {
-      if (context.mounted) result.showToastOnError(ref.read(toastProvider));
-    }
-
     ValueChanged<bool?> onChanged(MangaChapterFilterKind kind) =>
-        (bool? value) => ref
-            .read(
-              mangaChapterFilterPreferenceProvider(
-                mangaId: mangaId,
-                kind: kind,
-              ).notifier,
-            )
-            .update(value)
-            .then(showError);
+        (bool? value) {
+          final toast = ref.read(toastProvider);
+          ref
+              .read(
+                mangaChapterFilterPreferenceProvider(
+                  mangaId: mangaId,
+                  kind: kind,
+                ).notifier,
+              )
+              .update(value)
+              .then((result) => result.showToastOnError(toast));
+        };
 
     return ListView(
       children: [

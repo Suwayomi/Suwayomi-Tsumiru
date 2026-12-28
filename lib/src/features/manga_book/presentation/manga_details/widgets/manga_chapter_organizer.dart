@@ -49,7 +49,12 @@ class MangaChapterOrganizer extends StatelessWidget {
   final int initialTabIndex;
   @override
   Widget build(BuildContext context) {
+    final tabTheme = TabBarTheme.of(context);
+    final dividerColor =
+        tabTheme.dividerColor ?? context.theme.colorScheme.outlineVariant;
+    final dividerHeight = tabTheme.dividerHeight ?? 1;
     final tabBar = TabBar(
+      dividerHeight: 0,
       // Fill alignment so the underline aligns under each tab (the global
       // theme's center alignment is for the scrollable category tabs).
       tabAlignment: TabAlignment.fill,
@@ -68,10 +73,21 @@ class MangaChapterOrganizer extends StatelessWidget {
       child: Scaffold(
         appBar: PreferredSize(
           preferredSize: tabBar.preferredSize,
-          child: Row(
+          child: Stack(
             children: [
-              Expanded(child: tabBar),
-              _MangaChapterMenuButton(mangaId: mangaId),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: dividerHeight,
+                child: ColoredBox(color: dividerColor),
+              ),
+              Row(
+                children: [
+                  Expanded(child: tabBar),
+                  _MangaChapterMenuButton(mangaId: mangaId),
+                ],
+              ),
             ],
           ),
         ),
@@ -95,15 +111,12 @@ class _MangaChapterMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void showError(AsyncValue<void> result) {
-      if (context.mounted) result.showToastOnError(ref.read(toastProvider));
-    }
-
     return PopupMenuButton<_MangaChapterMenuAction>(
       tooltip: context.l10n.more,
       icon: const Icon(FluentIcons.more_vertical_24_regular),
       popUpAnimationStyle: context.motionStyle,
       onSelected: (action) async {
+        final toast = ref.read(toastProvider);
         switch (action) {
           case _MangaChapterMenuAction.setAsDefault:
             final confirmed = await confirmAction(
@@ -117,11 +130,10 @@ class _MangaChapterMenuButton extends ConsumerWidget {
                 .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
                 .setAsDefault();
           case _MangaChapterMenuAction.reset:
-            showError(
-              await ref
-                  .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
-                  .reset(),
-            );
+            (await ref
+                    .read(mangaChapterFilterMenuProvider(mangaId: mangaId).notifier)
+                    .reset())
+                .showToastOnError(toast);
         }
       },
       itemBuilder: (context) => [

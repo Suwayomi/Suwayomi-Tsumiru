@@ -4,8 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:async';
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -31,17 +29,6 @@ bool isHistoryChapterCompleted(HistoryItemDto item) {
   return isFullyRead || hasFinishedChapter;
 }
 
-void ensureHistoryPreferenceProvidersInitialized(WidgetRef ref, int mangaId) {
-  ref.read(mangaChapterSortProvider);
-  ref.read(mangaChapterSortDirectionProvider);
-  for (final kind in MangaChapterFilterKind.values) {
-    ref.read(
-      mangaChapterFilterPreferenceProvider(mangaId: mangaId, kind: kind),
-    );
-  }
-  ref.read(mangaPreferredScanlatorsProvider(mangaId: mangaId));
-}
-
 void navigateHistoryItemToReader(
   BuildContext context,
   WidgetRef ref,
@@ -59,71 +46,40 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
   WidgetRef ref,
   HistoryItemDto item,
 ) async {
-  final completer = Completer<void>();
-  ProviderSubscription? chapterSubscription;
-  ProviderSubscription? mangaSubscription;
-  AsyncValue<Object?>? settledChapters;
-
-  void navigateAndCleanup(int chapterId) {
-    if (completer.isCompleted) return;
-
-    if (context.mounted) {
-      ReaderRoute(mangaId: item.mangaId, chapterId: chapterId).push(context);
-    }
-    chapterSubscription?.close();
-    mangaSubscription?.close();
-    completer.complete();
-  }
-
-  void tryNavigate() {
-    final chapters = settledChapters;
-    if (completer.isCompleted || chapters == null) return;
-    final manga = ref.read(mangaWithIdProvider(mangaId: item.mangaId));
-    if (!manga.hasValue && !manga.hasError) return;
-    if (chapters is AsyncError) {
-      navigateAndCleanup(item.id);
-      return;
-    }
+  final chapterSubscription = ref.listenManual(
+    mangaChapterListWithFilterProvider(mangaId: item.mangaId),
+    (previous, next) {},
+  );
+  final mangaSubscription = ref.listenManual(
+    mangaWithIdProvider(mangaId: item.mangaId),
+    (previous, next) {},
+  );
+  try {
+    ref.invalidate(mangaWithIdProvider(mangaId: item.mangaId));
+    await Future.wait<void>([
+      ref.read(mangaWithIdProvider(mangaId: item.mangaId).future).then((_) {}),
+      ref
+          .read(mangaChapterListProvider(mangaId: item.mangaId).notifier)
+          .refresh(),
+    ]).then((_) {}, onError: (Object _) {}).timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {},
+    );
+    if (!context.mounted) return;
     final nextPrevChapterPair = ref.read(
       getNextAndPreviousChaptersProvider(
         mangaId: item.mangaId,
         chapterId: item.id,
       ),
     );
-    navigateAndCleanup(nextPrevChapterPair?.first?.id ?? item.id);
+    ReaderRoute(
+      mangaId: item.mangaId,
+      chapterId: nextPrevChapterPair?.first?.id ?? item.id,
+    ).push(context);
+  } finally {
+    chapterSubscription.close();
+    mangaSubscription.close();
   }
-
-  chapterSubscription = ref.listenManual(
-    mangaChapterListWithFilterProvider(mangaId: item.mangaId),
-    (previous, next) {
-      if (next is AsyncData || next is AsyncError) {
-        settledChapters = next;
-        tryNavigate();
-      }
-    },
-  );
-  mangaSubscription = ref.listenManual(
-    mangaWithIdProvider(mangaId: item.mangaId),
-    (previous, next) => tryNavigate(),
-  );
-
-  ensureHistoryPreferenceProvidersInitialized(ref, item.mangaId);
-  try {
-    await ref
-        .read(mangaChapterListProvider(mangaId: item.mangaId).notifier)
-        .refresh();
-  } catch (_) {
-    navigateAndCleanup(item.id);
-  }
-
-  Future.any([
-    completer.future,
-    Future.delayed(const Duration(seconds: 10)).then((_) {
-      if (!completer.isCompleted) {
-        navigateAndCleanup(item.id);
-      }
-    }),
-  ]);
 }
 
 class HistoryItemTile extends StatelessWidget {

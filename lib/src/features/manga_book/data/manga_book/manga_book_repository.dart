@@ -381,7 +381,7 @@ class MangaBookRepository {
 
   Future<void> deleteMangaMetas({
     required Iterable<int> mangaIds,
-    required String key,
+    required Iterable<String> keys,
   }) async => client
       .mutate$DeleteMangaMetas(
         Options$Mutation$DeleteMangaMetas(
@@ -390,7 +390,7 @@ class MangaBookRepository {
               items: [
                 Input$DeleteMangaMetasItemInput(
                   mangaIds: mangaIds.toList(),
-                  keys: [key],
+                  keys: keys.toList(),
                 ),
               ],
             ),
@@ -400,7 +400,9 @@ class MangaBookRepository {
       .getData<Object>((data) => null)
       .then((_) async {
         for (final mangaId in mangaIds) {
-          await mirrorMangaMeta(readOfflineDb, mangaId, key);
+          for (final key in keys) {
+            await mirrorMangaMeta(readOfflineDb, mangaId, key);
+          }
         }
       });
 

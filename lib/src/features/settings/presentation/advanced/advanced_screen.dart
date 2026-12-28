@@ -132,7 +132,7 @@ class AdvancedScreen extends ConsumerWidget {
                                 .read(mangaBookRepositoryProvider)
                                 .deleteMangaMetas(
                                   mangaIds: ids,
-                                  key: MangaMetaKeys.customCover.key,
+                                  keys: [MangaMetaKeys.customCover.key],
                                 ),
                           );
                           if (!context.mounted) return;
