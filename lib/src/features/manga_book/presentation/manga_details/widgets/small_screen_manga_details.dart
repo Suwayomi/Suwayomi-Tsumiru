@@ -21,6 +21,7 @@ import 'add_to_library_category.dart';
 import 'chapter_grid_tile.dart';
 import 'chapter_list_mode_toggle.dart';
 import 'chapter_list_tile.dart';
+import 'manga_chapter_organizer.dart';
 import 'manga_description.dart';
 import 'missing_chapters_tile.dart';
 import 'recommends_row.dart';
@@ -90,6 +91,14 @@ class SmallScreenMangaDetails extends ConsumerWidget {
                 ).onDesktopPageLine(context),
                 title: Text(context.l10n.noOfChapters(chapterCount)),
                 trailing: ChapterListModeToggle(mangaId: mangaId),
+                onTap: selectedChapters.value.isNotEmpty
+                    ? null
+                    : () => showMangaChapterOrganizer(
+                        context,
+                        mangaId: mangaId,
+                        initialTabIndex:
+                            MangaChapterOrganizer.sortTabIndex,
+                      ),
               ),
             ),
             chapterList.showUiWhenData(

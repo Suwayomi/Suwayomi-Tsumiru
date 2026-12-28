@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
@@ -83,6 +84,8 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     final moreButtonKey = useMemoized(GlobalKey.new);
     final filterFocus = useMemoized(FocusNode.new);
     useEffect(() => filterFocus.dispose, [filterFocus]);
+    final chapterCountFocus = useMemoized(FocusNode.new);
+    useEffect(() => chapterCountFocus.dispose, [chapterCountFocus]);
 
     final rawChapters = ref.watch(mangaChapterListProvider(mangaId: mangaId));
     final totalCount = rawChapters.value?.length ?? 0;
@@ -143,16 +146,20 @@ class BigScreenMangaDetails extends HookConsumerWidget {
       refocus: refocus,
     );
 
-    Future<void> openFilterPanel() async {
+    Future<void> openFilterPanel(
+      FocusNode returnFocus, [
+      int initialTabIndex = 0,
+    ]) async {
       final box =
           filterButtonKey.currentContext?.findRenderObject() as RenderBox?;
       if (box == null) return;
       final rect = box.localToGlobal(Offset.zero) & box.size;
+      final hadFocus = returnFocus.hasFocus;
       await showMenu<void>(
         context: context,
         position: menuAnchorForRect(
           context,
-          Rect.fromLTWH(rect.right - 300, rect.bottom + 6, 0, 0),
+          Rect.fromLTWH(rect.left, rect.bottom + 6, rect.width, 0),
         ),
         shape: Theme.of(context).popupMenuTheme.shape ??
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -160,12 +167,15 @@ class BigScreenMangaDetails extends HookConsumerWidget {
           _FilterPanelEntry(
             panelWidth: 300,
             panelHeight: 420,
-            child: MangaChapterOrganizer(mangaId: mangaId),
+            child: MangaChapterOrganizer(
+              mangaId: mangaId,
+              initialTabIndex: initialTabIndex,
+            ),
           ),
         ],
         popUpAnimationStyle: context.motionStyle,
       );
-      if (context.mounted) filterFocus.requestFocus();
+      if (context.mounted && hadFocus) returnFocus.requestFocus();
     }
 
     final chapterEntries = chapterList.value;
@@ -221,6 +231,30 @@ class BigScreenMangaDetails extends HookConsumerWidget {
           Expanded(
             flex: wide ? 50 : (desktop ? 45 : 1),
             child: chapterList.showUiWhenData(context, (data) {
+              final chapterHeader = _ChapterHeader(
+                mangaId: mangaId,
+                totalCount: totalCount == 0 ? chapterCount : totalCount,
+                unreadCount: unreadCount,
+                onDeviceBytes: onDeviceBytes,
+                filterCount: filterCount,
+                desktop: wide,
+                filterButtonKey: filterButtonKey,
+                filterFocus: filterFocus,
+                chapterCountFocus: chapterCountFocus,
+                onRefresh: () => onRefresh(true),
+                onFilter: () => openFilterPanel(filterFocus),
+                onSort: () => openFilterPanel(
+                  chapterCountFocus,
+                  MangaChapterOrganizer.sortTabIndex,
+                ),
+              );
+              final emptyState = Emoticons(
+                title: context.l10n.noChaptersFound,
+                button: TextButton(
+                  onPressed: () => onListRefresh(true),
+                  child: Text(context.l10n.refresh),
+                ),
+              );
               if (data.isNotBlank) {
                 final ordered = [
                   for (final e in chapterEntries!)
@@ -290,20 +324,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                               anchor.value = anchorId;
                             },
                           )
-                        : _ChapterHeader(
-                            mangaId: mangaId,
-                            totalCount: totalCount == 0
-                                ? chapterCount
-                                : totalCount,
-                            unreadCount: unreadCount,
-                            onDeviceBytes: onDeviceBytes,
-                            filterCount: filterCount,
-                            desktop: wide,
-                            filterButtonKey: filterButtonKey,
-                            filterFocus: filterFocus,
-                            onRefresh: () => onRefresh(true),
-                            onFilter: openFilterPanel,
-                          ),
+                        : chapterHeader,
                     Expanded(
                       child: listMode == ChapterListMode.grid
                           ? GridView.builder(
@@ -409,12 +430,12 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                   ],
                 );
               } else {
-                return Emoticons(
-                  title: context.l10n.noChaptersFound,
-                  button: TextButton(
-                    onPressed: () => onListRefresh(true),
-                    child: Text(context.l10n.refresh),
-                  ),
+                if (totalCount == 0) return emptyState;
+                return Column(
+                  children: [
+                    chapterHeader,
+                    Expanded(child: emptyState),
+                  ],
                 );
               }
             }, refresh: () => onRefresh(false)),
@@ -435,8 +456,10 @@ class _ChapterHeader extends StatelessWidget {
     required this.desktop,
     required this.filterButtonKey,
     required this.filterFocus,
+    required this.chapterCountFocus,
     required this.onRefresh,
     required this.onFilter,
+    required this.onSort,
   });
   final int mangaId;
   final int totalCount;
@@ -446,8 +469,10 @@ class _ChapterHeader extends StatelessWidget {
   final bool desktop;
   final GlobalKey filterButtonKey;
   final FocusNode filterFocus;
+  final FocusNode chapterCountFocus;
   final VoidCallback onRefresh;
   final VoidCallback onFilter;
+  final VoidCallback onSort;
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
@@ -496,25 +521,51 @@ class _ChapterHeader extends StatelessWidget {
             ),
           );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 10)
-          .onDesktopPageLine(context, top: true),
+      padding:
+          EdgeInsetsDirectional.fromSTEB(16, 14, 8, 10)
+              .resolve(Directionality.of(context))
+              .onDesktopPageLine(
+                context,
+                top: true,
+              ) -
+          const EdgeInsetsDirectional.only(
+            start: 8,
+          ).resolve(Directionality.of(context)),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.noOfChapters(totalCount),
-                  style: context.textTheme.titleMedium,
-                ),
-                Text(
-                  subline.toString(),
-                  style: context.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  child: InkWell(
+                    focusNode: chapterCountFocus,
+                    borderRadius: KBorderRadius.r8.radius,
+                    onTap: onSort,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.l10n.noOfChapters(totalCount),
+                            style: context.textTheme.titleMedium,
+                          ),
+                          Text(
+                            subline.toString(),
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
           ChapterListModeToggle(mangaId: mangaId),
