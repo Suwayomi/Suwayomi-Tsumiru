@@ -70,6 +70,7 @@ Future<int?> startMigration(
   }
   final container = ProviderScope.containerOf(context, listen: false);
   final result = await MigrationBulkConfigRoute(
+    ids: mangaIds.join(','),
     $extra: MigrationBulkConfigData(mangaIds: mangaIds),
   ).push<Object?>(context);
   container.invalidate(libraryMangaListProvider);

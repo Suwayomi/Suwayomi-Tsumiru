@@ -40,19 +40,25 @@ class MigrationSourceMangaRoute extends DetailShellRouteData
   }
 }
 
+List<int> _resolveMigrationIds(MigrationBulkConfigData? extra, String? ids) {
+  final fromExtra = extra?.mangaIds;
+  if (fromExtra != null && fromExtra.isNotEmpty) return fromExtra;
+  if (ids == null || ids.isEmpty) return const [];
+  return [for (final part in ids.split(',')) ?int.tryParse(part.trim())];
+}
+
 class MigrationBulkConfigRoute extends DetailShellRouteData
     with $MigrationBulkConfigRoute {
-  const MigrationBulkConfigRoute({this.$extra});
+  const MigrationBulkConfigRoute({this.ids, this.$extra});
 
+  final String? ids;
   final MigrationBulkConfigData? $extra;
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
-    final extra = $extra;
-    if (extra == null || extra.mangaIds.isEmpty) {
-      return const _MigrationDataUnavailable();
-    }
-    return MigrationBulkConfigScreen(mangaIds: extra.mangaIds);
+    final mangaIds = _resolveMigrationIds($extra, ids);
+    if (mangaIds.isEmpty) return const _MigrationDataUnavailable();
+    return MigrationBulkConfigScreen(mangaIds: mangaIds);
   }
 }
 
@@ -80,15 +86,7 @@ class MigrationWindowRoute extends GoRouteData with $MigrationWindowRoute {
 
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
 
-  List<int> _resolvedIds() {
-    final fromExtra = $extra?.mangaIds;
-    if (fromExtra != null && fromExtra.isNotEmpty) return fromExtra;
-    final raw = ids;
-    if (raw == null || raw.isEmpty) return const [];
-    return [
-      for (final part in raw.split(',')) ?int.tryParse(part.trim()),
-    ];
-  }
+  List<int> _resolvedIds() => _resolveMigrationIds($extra, ids);
 
   @override
   bool onExit(BuildContext context, GoRouterState state) =>
