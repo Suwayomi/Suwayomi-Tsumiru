@@ -6,6 +6,7 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,10 +76,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
     final allSources = ref.watch(searchableSourcesProvider).value ?? const [];
     final saved = ref.watch(migrationTargetSourcesPrefProvider) ?? const [];
 
-    final selectedIds = useState<List<String>>([
-      for (final id in saved)
-        if (allSources.any((s) => s.id == id)) id,
-    ]);
+    final selectedIds = useState<List<String>>([...saved]);
     final query = useState<String>('');
     final originIds = migrationOriginSourceIds(
       ref.watch(libraryMangaListProvider).value ?? const [],
@@ -192,6 +190,7 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
       MigrationRunConfig config,
       String? extraSearchQuery,
       List<String> targetSourceIds) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     MangaDto? pickedTarget;
     if (mangaIds.length == 1) {
       final library = ref.read(libraryMangaListProvider).value ?? const [];
@@ -226,7 +225,16 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
         initialTarget: pickedTarget,
       ),
     ).push<Object?>(context);
-    if (context.mounted) Navigator.of(context).pop(result);
+    container.invalidate(libraryMangaListProvider);
+    container.invalidate(librarySourceGroupsProvider);
+    if (!context.mounted) return;
+    if (GoRouter.of(context).canPop()) {
+      Navigator.of(context).pop(result);
+    } else if (result is int) {
+      MangaRoute(mangaId: result).go(context);
+    } else {
+      const LibraryRoute(categoryId: 0).go(context);
+    }
   }
 }
 

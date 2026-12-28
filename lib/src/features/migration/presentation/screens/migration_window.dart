@@ -68,13 +68,10 @@ Future<int?> startMigration(
   if (context.usesDesktopShell) {
     return showMigrationWindow(context, mangaIds: mangaIds);
   }
-  final container = ProviderScope.containerOf(context, listen: false);
   final result = await MigrationBulkConfigRoute(
     ids: mangaIds.join(','),
     $extra: MigrationBulkConfigData(mangaIds: mangaIds),
   ).push<Object?>(context);
-  container.invalidate(libraryMangaListProvider);
-  container.invalidate(librarySourceGroupsProvider);
   return result is int ? result : null;
 }
 

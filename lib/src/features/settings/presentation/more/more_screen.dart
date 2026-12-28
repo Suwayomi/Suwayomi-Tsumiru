@@ -66,17 +66,24 @@ class MoreScreen extends HookConsumerWidget {
         context.windowSizeClass >= WindowSizeClass.expanded;
     useEffect(() {
       if (!desktopExpanded) return null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted || context.location != const MoreRoute().location) {
-          return;
-        }
-        GoRouter.of(context).go(
-          startScreenLocation(
-            ref.read(startScreenProvider) ?? StartScreen.library,
-          ),
-        );
-      });
-      return null;
+      void enforceStartScreen() {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted ||
+              context.location != const MoreRoute().location) {
+            return;
+          }
+          GoRouter.of(context).go(
+            startScreenLocation(
+              ref.read(startScreenProvider) ?? StartScreen.library,
+            ),
+          );
+        });
+      }
+
+      final routerDelegate = GoRouter.of(context).routerDelegate;
+      enforceStartScreen();
+      routerDelegate.addListener(enforceStartScreen);
+      return () => routerDelegate.removeListener(enforceStartScreen);
     }, [desktopExpanded]);
     final topBar = showsMergedTopBar(context);
     final isWeb = ref.watch(isWebProvider);
