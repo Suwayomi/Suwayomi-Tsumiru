@@ -32,10 +32,19 @@ class MangaChapterFilter extends ConsumerWidget {
     );
     ValueChanged<bool?> onChanged(MangaChapterFilterKind kind) =>
         (bool? value) {
+          if (value ==
+              ref.read(
+                mangaChapterFilterPreferenceProvider(
+                  mangaId: mangaId,
+                  kind: kind,
+                ),
+              )) {
+            return;
+          }
           final toast = ref.read(toastProvider);
           ref
               .read(
-                mangaChapterFilterPreferenceProvider(
+                mangaChapterFilterChoiceProvider(
                   mangaId: mangaId,
                   kind: kind,
                 ).notifier,
