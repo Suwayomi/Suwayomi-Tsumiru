@@ -50,12 +50,18 @@ class PageStripDecoder(activity: Activity) {
     private val appActivity = activity
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val probeExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val lowRamDevice =
-        (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    private val activityManager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    private val lowRamDevice = activityManager.isLowRamDevice
+    private val keepsStrips = run {
+        val info = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
+        !lowRamDevice && info.totalMem > 5L * 1024 * 1024 * 1024
+    }
     private val pages = LinkedHashMap<PageKey, PageEntry>(4, 0.75f, true)
     private var cachedBytes = 0L
 
     fun isLowRam(): Boolean = lowRamDevice
+
+    fun keepsPassedStrips(): Boolean = keepsStrips
 
     fun probe(path: String, callback: (Result<Map<String, Any>?>) -> Unit) {
         probeExecutor.execute {

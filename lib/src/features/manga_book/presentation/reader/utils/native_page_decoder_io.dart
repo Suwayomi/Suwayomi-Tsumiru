@@ -300,3 +300,13 @@ Future<bool> isLowRam() async {
     return false;
   }
 }
+
+Future<bool> keepsPassedStrips() async {
+  if (Platform.isIOS) return false;
+  if (!Platform.isAndroid) return true;
+  try {
+    return await _channel.invokeMethod<bool>('keepsPassedStrips') ?? false;
+  } catch (_) {
+    return false;
+  }
+}

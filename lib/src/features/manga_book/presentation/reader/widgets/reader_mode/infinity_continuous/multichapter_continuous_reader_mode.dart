@@ -755,11 +755,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     }
 
     useEffect(() {
+      tallPageReaderOpened();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) prefetchPagesFrom(currentChapterPageIndex.value);
       });
       return () {
         adjustIdleTimer.value?.cancel();
+        tallPageReaderClosed();
         unawaited(NativePageDecoder.clearMemoryCache());
       };
     }, const []);
@@ -1876,8 +1878,10 @@ void _markChapterRead(
 
 class _MemoryPressureObserver with WidgetsBindingObserver {
   @override
-  void didHaveMemoryPressure() =>
-      unawaited(NativePageDecoder.clearMemoryCache());
+  void didHaveMemoryPressure() {
+    unawaited(NativePageDecoder.clearMemoryCache());
+    tallPageEvictKept();
+  }
 }
 
 class _PageLoc {

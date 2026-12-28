@@ -29,3 +29,5 @@ Future<String> nextStripTempPath(String prefix) {
 Future<void> clearMemoryCache() async {}
 
 Future<bool> isLowRam() async => false;
+
+Future<bool> keepsPassedStrips() async => false;
