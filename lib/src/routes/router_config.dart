@@ -212,6 +212,7 @@ GoRouter routerConfig(Ref ref) {
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const HostedLoginScreen(),
       ),
+      GoRoute(path: '/', redirect: (_, _) => configuredStartLocation()),
     ],
     refreshListenable: hostedLoginRefresh,
     debugLogDiagnostics: true,

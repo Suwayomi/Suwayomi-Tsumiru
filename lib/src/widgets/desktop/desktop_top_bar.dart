@@ -18,6 +18,7 @@ import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import '../../utils/platform/platform_runtime.dart';
 import '../../utils/platform/web_auth_mode.dart';
+import '../deferred_listenable_builder.dart';
 import '../shell/desktop_sidebar.dart';
 import '../shell/sidebar_expanded.dart';
 import '../web_get_apps.dart';
@@ -689,7 +690,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     if (delegate == null) {
       return _buildBar(context, ref, _matchedLocationOrNull(context) ?? '');
     }
-    return ListenableBuilder(
+    return DeferredListenableBuilder(
       listenable: delegate,
       builder: (context, _) => _buildBar(
         context,

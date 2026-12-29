@@ -29,7 +29,7 @@ class GeneralScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final highlight = GoRouter.maybeOf(
       context,
-    )?.state.uri.queryParameters['highlight'];
+    )?.activeUri?.queryParameters['highlight'];
     if (highlight == 'appLanguage') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) {

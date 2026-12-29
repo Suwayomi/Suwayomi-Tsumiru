@@ -39,6 +39,7 @@ import 'utils/motion/reduce_motion.dart';
 import 'utils/platform/supports_local_notifications.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'widgets/custom_circular_progress_indicator.dart';
+import 'widgets/deferred_listenable_builder.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
 import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/side_inset_safe_area.dart';
@@ -230,7 +231,7 @@ class _WebTitleBridge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Imperative pops update the delegate only; pushes also need the route-information provider.
-    return ListenableBuilder(
+    return DeferredListenableBuilder(
       listenable: Listenable.merge([
         routes.routerDelegate,
         routes.routeInformationProvider,

@@ -33,6 +33,12 @@
       }, { passive: false });
     })();
   </script>
+  <!-- Clicking a Link focuses its hidden anchor; the route change removes it and the keyboard goes dead. -->
+  <script>
+    document.addEventListener('focusin', (event) => {
+      if (event.target.matches?.('a[aria-hidden="true"]')) event.target.closest('flutter-view')?.focus({ preventScroll: true });
+    }, true);
+  </script>
   <!-- Chrome rejects still AVIF when Flutter passes preferAnimation; remove once Flutter stable has flutter/flutter#195958. -->
   <script>
     (function () {

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../routes/router_config.dart';
 import '../../utils/desktop/desktop_fullscreen.dart';
 import '../../utils/platform/platform_runtime.dart';
+import '../deferred_listenable_builder.dart';
 import 'desktop_title_bar.dart';
 import 'desktop_top_bar.dart';
 import 'linux_window_frame.dart';
@@ -67,7 +68,7 @@ class _DesktopWindowScaffoldState extends ConsumerState<DesktopWindowScaffold> {
     final content = Column(
       children: [
         if (showTitleBar)
-          ListenableBuilder(
+          DeferredListenableBuilder(
             listenable: Listenable.merge([
               routes.routerDelegate,
               desktopFullscreenNotifier,

@@ -362,11 +362,13 @@ class _OnboardingBody extends StatelessWidget {
           const SizedBox(height: 12),
           _dotsRow(context, step, false),
           Expanded(
-            child: _StepSwitcher(
-              child: SingleChildScrollView(
-                key: ValueKey(step),
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-                child: _stepBody(context, step),
+            child: FocusTraversalGroup(
+              child: _StepSwitcher(
+                child: SingleChildScrollView(
+                  key: ValueKey(step),
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+                  child: _stepBody(context, step),
+                ),
               ),
             ),
           ),
@@ -386,10 +388,12 @@ class _OnboardingBody extends StatelessWidget {
                 _dotsRow(context, step, true),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: _StepSwitcher(
-                    child: KeyedSubtree(
-                      key: ValueKey(step),
-                      child: _stepBody(context, step),
+                  child: FocusTraversalGroup(
+                    child: _StepSwitcher(
+                      child: KeyedSubtree(
+                        key: ValueKey(step),
+                        child: _stepBody(context, step),
+                      ),
                     ),
                   ),
                 ),

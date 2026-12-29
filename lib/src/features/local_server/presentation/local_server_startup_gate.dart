@@ -13,6 +13,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/platform/platform_runtime.dart';
 import '../../../widgets/custom_circular_progress_indicator.dart';
+import '../../../widgets/deferred_listenable_builder.dart';
 import '../../../widgets/tsumiru_logo.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../data/local_server_controller.dart';
@@ -34,7 +35,7 @@ class LocalServerStartupGate extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final router = ref.watch(routerConfigProvider);
-    return ListenableBuilder(
+    return DeferredListenableBuilder(
       listenable: Listenable.merge([
         router.routeInformationProvider,
         router.routerDelegate,
