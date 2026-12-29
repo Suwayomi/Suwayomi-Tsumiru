@@ -15,18 +15,29 @@ import '../domain/migration_models.dart';
 import 'migration_journal.dart';
 import 'migration_repository.dart';
 
+/// Deletes the downloads of a migrated series. [keepServerFiles] limits it to
+/// the device, whose copies are stored per series.
+typedef DeleteSourceDownloads =
+    Future<void> Function(
+      int fromMangaId,
+      MigrationOption options, {
+      required bool keepServerFiles,
+    });
+
 class _CommitSnapshot {
   const _CommitSnapshot({
     required this.deleteSource,
     required this.options,
     required this.toMangaId,
     required this.inspectionGeneration,
+    required this.mayShareServerFiles,
   });
 
   final bool deleteSource;
   final MigrationOption options;
   final int toMangaId;
   final int inspectionGeneration;
+  final bool mayShareServerFiles;
 }
 
 /// Journals copy and removal before each server mutation so interrupted batches can recover.
@@ -54,7 +65,16 @@ class BulkMigrationRunner extends ChangeNotifier {
        semaphore = semaphore ?? Semaphore(3),
        rateLimiter =
            rateLimiter ??
-           RateLimiter(minInterval: const Duration(milliseconds: 250));
+           RateLimiter(minInterval: const Duration(milliseconds: 250)) {
+    for (final e in _entries) {
+      e.isMigrating = _isMigrating;
+    }
+  }
+
+  // Migrating removes the series, so no other row may migrate to it.
+  bool _isMigrating(int mangaId) => _entries.any(
+    (e) => e.fromMangaId == mangaId && e.phase != BulkEntryPhase.skipped,
+  );
 
   final bool Function()? isSessionCurrent;
 
@@ -80,8 +100,7 @@ class BulkMigrationRunner extends ChangeNotifier {
   /// Evicts device copies after source removal; failures do not fail migration.
   final Future<void> Function(int fromMangaId)? onSourceRemoved;
 
-  final Future<void> Function(int fromMangaId, MigrationOption options)?
-  deleteSourceDownloads;
+  final DeleteSourceDownloads? deleteSourceDownloads;
 
   // Optional fetchers let callers without chapter access skip inspection.
   final Future<List<ChapterState>?> Function(int mangaId)? loadTargetChapters;
@@ -436,6 +455,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       ),
       toMangaId: e.toMangaId!,
       inspectionGeneration: e.inspectionGeneration,
+      mayShareServerFiles: e.mayShareServerFiles,
     );
   }
 
@@ -502,6 +522,7 @@ class BulkMigrationRunner extends ChangeNotifier {
           toMangaId: toId,
           state: MigrationPairState.prepared,
           options: s.options,
+          mayShareServerFiles: s.mayShareServerFiles,
         ),
       );
       _checkActive(token);
@@ -578,7 +599,12 @@ class BulkMigrationRunner extends ChangeNotifier {
       }
       await journal.advance(e.fromMangaId, MigrationPairState.removed);
       _checkSession();
-      await _deleteOldDownloads(deleteSourceDownloads, e.fromMangaId, s.options);
+      await _deleteOldDownloads(
+        deleteSourceDownloads,
+        e.fromMangaId,
+        s.options,
+        keepServerFiles: s.mayShareServerFiles,
+      );
       _checkSession();
       await journal.removeEntry(e.fromMangaId);
       await _evict(e.fromMangaId);
@@ -774,13 +800,14 @@ class BulkMigrationRunner extends ChangeNotifier {
 
 /// Failures never fail migration.
 Future<void> _deleteOldDownloads(
-  Future<void> Function(int fromMangaId, MigrationOption options)? hook,
+  DeleteSourceDownloads? hook,
   int fromMangaId,
-  MigrationOption options,
-) async {
+  MigrationOption options, {
+  required bool keepServerFiles,
+}) async {
   if (hook == null || !options.deleteOldDownloads) return;
   try {
-    await hook(fromMangaId, options);
+    await hook(fromMangaId, options, keepServerFiles: keepServerFiles);
   } catch (_) {}
 }
 
@@ -789,8 +816,7 @@ Future<void> recoverMigrationJournal({
   required MigrationRepository repo,
   required MigrationJournal journal,
   Future<void> Function(int fromMangaId)? onSourceRemoved,
-  Future<void> Function(int fromMangaId, MigrationOption options)?
-  deleteSourceDownloads,
+  DeleteSourceDownloads? deleteSourceDownloads,
   bool Function()? isSessionCurrent,
   DirtyGate? dirtyGate,
   CancelToken? cancelToken,
@@ -890,6 +916,7 @@ Future<void> recoverMigrationJournal({
           deleteSourceDownloads,
           entry.fromMangaId,
           entry.options,
+          keepServerFiles: entry.mayShareServerFiles,
         );
       }
       if (!current()) return;
@@ -915,6 +942,7 @@ Future<void> recoverMigrationJournal({
             deleteSourceDownloads,
             entry.fromMangaId,
             entry.options,
+            keepServerFiles: entry.mayShareServerFiles,
           );
         }
         if (!current()) return;

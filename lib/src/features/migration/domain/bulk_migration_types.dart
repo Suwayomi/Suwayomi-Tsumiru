@@ -49,6 +49,9 @@ enum MigrationBlockKind {
   targetChaptersUnavailable,
   targetEmpty,
   unmatchedState,
+
+  /// The target is a row of the same run, which would then remove it.
+  targetAlsoMigrating,
 }
 
 enum MigrationFailureKind {
@@ -133,6 +136,14 @@ class BulkMigrationEntry {
   /// target, as when a source re-lists its series under new urls.
   bool get isSelfTarget => toMangaId == fromMangaId;
 
+  /// Whether a series is itself a row of the run. Set by the runner.
+  bool Function(int mangaId)? isMigrating;
+
+  /// The server names download folders after the source and the title, so two
+  /// entries of one source can share their files. An unknown source counts.
+  bool get mayShareServerFiles =>
+      fromSourceId == null || toSourceId == null || fromSourceId == toSourceId;
+
   /// Copy keeps the source, so only migrate is blocked.
   bool get blocksMigrate =>
       blockKind != null && blockKind != MigrationBlockKind.unmatchedState;
@@ -143,7 +154,11 @@ class BulkMigrationEntry {
 
   MigrationBlockKind? get blockKind {
     if (isSelfTarget) return MigrationBlockKind.selfTarget;
-    if (toMangaId == null) return null;
+    final toId = toMangaId;
+    if (toId == null) return null;
+    if (isMigrating?.call(toId) ?? false) {
+      return MigrationBlockKind.targetAlsoMigrating;
+    }
     if (fromChaptersError != null) {
       return MigrationBlockKind.sourceChaptersUnavailable;
     }

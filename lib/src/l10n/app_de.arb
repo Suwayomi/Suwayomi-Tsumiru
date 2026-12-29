@@ -1461,6 +1461,10 @@
     "@migrationBlockedSelfTarget": {
         "description": "Reason shown when the picked migration target is the series itself"
     },
+    "migrationBlockedTargetMigrating": "Das Ziel wird in diesem Durchgang selbst migriert",
+    "@migrationBlockedTargetMigrating": {
+        "description": "Reason shown when the picked migration target is itself being migrated in the same run"
+    },
     "migrationFailureUnsyncedReads": "Nicht-synchronisierter Offline Lesefortschritt. Verbinde und Synchronisiere, dann versuche es erneut.",
     "@migrationFailureUnsyncedReads": {
         "description": "Failure shown when offline reads are unsynced and the source cannot be removed yet"

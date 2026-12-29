@@ -3733,6 +3733,10 @@
     "@migrationBlockedSelfTarget": {
         "description": "Reason shown when the picked migration target is the series itself"
     },
+    "migrationBlockedTargetMigrating": "Цель сама переносится в этом же запуске",
+    "@migrationBlockedTargetMigrating": {
+        "description": "Reason shown when the picked migration target is itself being migrated in the same run"
+    },
     "migrationFailureUnsyncedReads": "Есть несинхронизированные офлайн-прочтения. Подключитесь и синхронизируйте, затем повторите.",
     "@migrationFailureUnsyncedReads": {
         "description": "Failure shown when offline reads are unsynced and the source cannot be removed yet"

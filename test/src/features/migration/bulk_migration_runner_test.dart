@@ -119,6 +119,15 @@ class _GatedCopyRepository extends FakeMigrationRepository {
   }
 }
 
+const _chapter = ChapterState(
+  id: 10,
+  chapterNumber: 1,
+  name: 'c1',
+  isRead: false,
+  isBookmarked: false,
+  lastPageRead: 0,
+);
+
 BulkMigrationEntry entry(int from, {int? to, String? fromSourceId}) {
   final e = BulkMigrationEntry(
     fromMangaId: from,
@@ -146,6 +155,7 @@ BulkMigrationRunner makeRunner({
   Future<void> Function(CancelToken)? waitAuthReady,
   BulkMatcher? matcher,
   Future<void> Function(int)? onSourceRemoved,
+  DeleteSourceDownloads? deleteSourceDownloads,
   Future<List<ChapterState>?> Function(int)? loadTargetChapters,
   Future<List<ChapterState>?> Function(int)? loadSourceChapters,
 }) => BulkMigrationRunner(
@@ -164,6 +174,7 @@ BulkMigrationRunner makeRunner({
   isReauthNeeded: isReauthNeeded ?? () => false,
   waitAuthReady: waitAuthReady ?? (t) async {},
   onSourceRemoved: onSourceRemoved,
+  deleteSourceDownloads: deleteSourceDownloads,
 );
 
 void main() {
@@ -394,6 +405,120 @@ void main() {
 
       await check(deleteSource: true);
       await check(deleteSource: false);
+    });
+  });
+
+  group('two rows of one run', () {
+    Future<(FakeMigrationRepository, BulkMigrationRunner)> pair() async {
+      final repo = FakeMigrationRepository();
+      final runner = makeRunner(
+        repo: repo,
+        journal: journal,
+        entries: [entry(1, to: 2), entry(2, to: 1)],
+        loadTargetChapters: (_) async => const [_chapter],
+        loadSourceChapters: (_) async => const [_chapter],
+      );
+      return (repo, runner);
+    }
+
+    test('never remove each other', () async {
+      final (repo, runner) = await pair();
+      await runner.commit(deleteSource: true);
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.copyCalls, isEmpty);
+      expect(repo.removeCalls, isEmpty);
+      for (final e in runner.entries) {
+        expect(e.blockKind, MigrationBlockKind.targetAlsoMigrating);
+        expect(e.phase, BulkEntryPhase.failed);
+      }
+    });
+
+    test('may still be copied', () async {
+      final (repo, runner) = await pair();
+      await runner.commit(deleteSource: false);
+      expect(repo.copyCalls, unorderedEquals([1, 2]));
+      expect(repo.removeCalls, isEmpty);
+    });
+
+    for (final (name, drop) in [
+      ('skipped', (BulkMigrationRunner r) => r.skip(2)),
+      ('removed', (BulkMigrationRunner r) => r.remove(2)),
+    ]) {
+      test('a $name row is a valid target again', () async {
+        final (repo, runner) = await pair();
+        await runner.commit(deleteSource: true);
+        drop(runner);
+        await runner.retryOne(1);
+        expect(repo.copyCalls, [1]);
+        expect(repo.removeCalls, [1]);
+      });
+    }
+
+    test('a series already migrated in the run stays refused', () async {
+      final repo = FakeMigrationRepository();
+      final runner = makeRunner(
+        repo: repo,
+        journal: journal,
+        entries: [entry(1, to: 2), entry(2, to: 100)],
+      );
+      await runner.commitOne(2, deleteSource: true);
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.removeCalls, [2]);
+    });
+  });
+
+  group('old downloads', () {
+    Future<bool?> keepsServerFiles(String? from, String? to) async {
+      bool? keep;
+      final runner = makeRunner(
+        repo: FakeMigrationRepository(),
+        journal: journal,
+        entries: [entry(1, fromSourceId: from)],
+        options: const MigrationOption(deleteOldDownloads: true),
+        deleteSourceDownloads: (_, _, {required keepServerFiles}) async {
+          keep = keepServerFiles;
+        },
+      )..overrideTarget(1, 100, 'T100', toSourceId: to);
+      await runner.commit(deleteSource: true);
+      return keep;
+    }
+
+    test('stay on the server within one source only', () async {
+      expect(await keepsServerFiles('s1', 's1'), isTrue);
+      expect(await keepsServerFiles('s1', 's2'), isFalse);
+      expect(await keepsServerFiles('s1', null), isTrue);
+    });
+
+    test('are treated the same after a restart', () async {
+      Future<bool?> recover(Map<String, dynamic> saved) async {
+        bool? keep;
+        await journal.put(MigrationJournalEntry.fromJson(saved));
+        await recoverMigrationJournal(
+          repo: FakeMigrationRepository(),
+          journal: MigrationJournal(await SharedPreferences.getInstance()),
+          deleteSourceDownloads: (_, _, {required keepServerFiles}) async {
+            keep = keepServerFiles;
+          },
+        );
+        return keep;
+      }
+
+      Map<String, dynamic> saved({required bool shared}) =>
+          MigrationJournalEntry(
+            fromMangaId: 1,
+            toMangaId: 2,
+            state: MigrationPairState.removed,
+            options: const MigrationOption(
+              deleteOldDownloads: true,
+              migrateDownloads: false,
+            ),
+            mayShareServerFiles: shared,
+          ).toJson();
+
+      expect(await recover(saved(shared: true)), isTrue);
+      expect(await recover(saved(shared: false)), isFalse);
+      final older = saved(shared: false)..remove('shared');
+      expect(await recover(older), isTrue, reason: 'the sources are unknown');
     });
   });
 
