@@ -1,16 +1,14 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../../../../../constants/db_keys.dart';
-import '../../../../../constants/enum.dart';
 import '../../../../../global_providers/global_providers.dart';
+import '../../../../../utils/crash/diagnostics.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/graphql_undefined_field.dart';
-import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/data/graphql/__generated__/account.graphql.dart';
 import '../../../../account/domain/account_access.dart';
-import '../../../../auth/data/auth_credentials_store.dart';
-import '../../../../offline/data/offline_server_identity_repository.dart';
+import '../../../../offline/data/server_reachability.dart';
 import '../../../data/account_or_legacy_settings.dart';
 import '../../../domain/settings/graphql/__generated__/fragment.graphql.dart';
 import './graphql/__generated__/query.graphql.dart';
@@ -70,70 +68,78 @@ class SyncYomiSettings {
 
 /// Null means the server has no SyncYomi settings at all.
 final syncYomiSettingsProvider = FutureProvider<SyncYomiSettings?>((ref) async {
-  final accounts = ref.read(_accountsProvider);
   final settings = await accountOrLegacySettings(
     ref,
     fromUser: (user) => user == null ? null : SyncYomiSettings.fromUser(user),
     legacy: () => _legacySettings(ref),
   );
-  if (ref.mounted) {
-    ref
-        .read(syncYomiInactiveAccountsProvider.notifier)
-        .record(accounts, inactive: !(settings?.canSync ?? false));
+  // The settings screen may read a change the button's check has not seen.
+  if (ref.mounted && ref.read(syncYomiActiveProvider.exists)) {
+    ref.read(syncYomiActiveProvider.notifier).report(settings);
   }
   return settings;
 });
 
-/// What the settings belong to: the signed-in account, else the server, under
-/// each address it is known by. Empty while the account is unknown.
-final _accountsProvider = Provider<Set<String>>((ref) {
-  if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) {
-    return ref.watch(knownServerAddressesProvider);
-  }
-  final binding = ref.watch(
-    authCredentialsStoreProvider.select((state) => state.value?.accountBinding),
-  );
-  return {if (binding != null) '${binding.catalogId}/${binding.userId}'};
-});
-
-/// The accounts whose sync was off, or not set up, when last read.
+/// Whether the sync button shows: sync is on and set up.
 ///
-/// The setting lives on the server. Remembering that it is off lets the sync
-/// button stay hidden without asking for it at every launch. Opening the sync
-/// settings reads it again, which is how a change made elsewhere is noticed.
-final syncYomiInactiveAccountsProvider =
-    NotifierProvider<SyncYomiInactiveAccounts, List<String>?>(
-      SyncYomiInactiveAccounts.new,
-    );
+/// It is checked at every launch, as the setting can change elsewhere, once
+/// the server answered the start screen. It asks by itself instead of watching
+/// [syncYomiSettingsProvider], which fails when the account becomes unknown,
+/// for instance on a lost connection: sync is then just not active.
+final syncYomiActiveProvider = AsyncNotifierProvider<SyncYomiActive, bool>(
+  SyncYomiActive.new,
+);
 
-class SyncYomiInactiveAccounts extends Notifier<List<String>?>
-    with SharedPreferenceClientMixin<List<String>> {
+class SyncYomiActive extends AsyncNotifier<bool> {
   @override
-  List<String>? build() => initialize(DBKeys.syncYomiInactiveAccounts);
-
-  /// After a change to the settings: whoever needs them reads them again.
-  void forget() {
-    record(ref.read(_accountsProvider), inactive: false);
-    ref.invalidate(syncYomiSettingsProvider);
+  Future<bool> build() async {
+    final capability = ref.watch(
+      settledAccountAccessProvider.select((access) => access.capability),
+    );
+    if (capability == AccountCapability.unknown) return false;
+    final account = ref.watch(accountRepositoryProvider);
+    // A check the server could not be reached for runs again once it is.
+    var failed = false;
+    ref.listen(serverUnreachableProvider, (_, unreachable) {
+      if (failed && !unreachable) ref.invalidateSelf();
+    });
+    await ref.read(firstScreenLoadProvider).wait();
+    if (!ref.mounted) return false;
+    try {
+      final SyncYomiSettings? settings;
+      if (capability == AccountCapability.supported) {
+        final user = await account.settings();
+        if (user == null) throw StateError('Missing account settings');
+        settings = SyncYomiSettings.fromUser(user);
+      } else {
+        settings = await _legacySettings(ref);
+      }
+      if (ref.mounted) _log(settings);
+      return settings?.canSync ?? false;
+    } catch (_) {
+      failed = true;
+      rethrow;
+    }
   }
 
-  void record(Set<String> accounts, {required bool inactive}) {
-    final known = {...?state};
-    final next = inactive ? known.union(accounts) : known.difference(accounts);
-    if (next.length != known.length) state = next.toList();
+  /// The settings were read for another reason.
+  void report(SyncYomiSettings? settings) {
+    final active = settings?.canSync ?? false;
+    if (state.value != active) state = AsyncData(active);
+  }
+
+  void _log(SyncYomiSettings? settings) {
+    final result = switch (settings) {
+      null => 'not supported',
+      SyncYomiSettings(canSync: true) => 'on',
+      SyncYomiSettings(enabled: true) => 'not set up',
+      _ => 'off',
+    };
+    recordDiagnostic(
+      '[${DateTime.now().toIso8601String()}] syncyomi: $result\n',
+    );
   }
 }
-
-/// Whether the sync button has to read the settings: the account is known, and
-/// its sync was not off last time.
-final syncYomiMayBeActiveProvider = Provider<bool>((ref) {
-  final capability = ref.watch(
-    settledAccountAccessProvider.select((access) => access.capability),
-  );
-  if (capability == AccountCapability.unknown) return false;
-  final inactive = ref.watch(syncYomiInactiveAccountsProvider) ?? const [];
-  return !ref.watch(_accountsProvider).any(inactive.contains);
-});
 
 Future<SyncYomiSettings?> _legacySettings(Ref ref) async {
   final result = await ref

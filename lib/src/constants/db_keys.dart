@@ -292,9 +292,7 @@ enum DBKeys {
   localServerChannel('stable'),
   localServerAuthType(AuthType.none),
   localServerAuthUsername(null),
-  localServerAuthCredentialsInvalidated(false),
-  // Accounts (or server addresses) whose SyncYomi sync was off when last read.
-  syncYomiInactiveAccounts(<String>[]);
+  localServerAuthCredentialsInvalidated(false);
 
   const DBKeys(this.initial);
 

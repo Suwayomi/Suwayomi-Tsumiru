@@ -133,7 +133,7 @@ SyncYomiSettingsRepository syncyomiSettingsRepository(Ref ref) =>
     SyncYomiSettingsRepository(
       ref.watch(graphQlClientProvider),
       routing: ref.watch(userSettingsRoutingProvider),
-      written: ref.read(syncYomiInactiveAccountsProvider.notifier).forget,
+      written: () => ref.invalidate(syncYomiSettingsProvider),
     );
 
 @Riverpod(keepAlive: false)
