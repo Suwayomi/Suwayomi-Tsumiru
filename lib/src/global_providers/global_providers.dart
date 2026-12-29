@@ -488,11 +488,6 @@ SocketOpenAction socketOpenAction({
       : SocketOpenAction.awaitLiveToken;
 }
 
-/// Shared by client rebuilds, so a server that keeps refusing the socket
-/// does not get a reconnect loop.
-DateTime? _lastUnauthorizedSocketReconnect;
-const _unauthorizedSocketReconnectGap = Duration(minutes: 1);
-
 void _wsAuthLog(String event) =>
     recordDiagnostic('[${DateTime.now().toIso8601String()}] ws-auth: $event\n');
 
@@ -606,17 +601,19 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
           });
       }
     };
-    // A socket the server bound as a visitor anyway, e.g. with clocks apart.
+    // The server bound the socket as a visitor although its token looked live
+    // here, e.g. with clocks apart. The refused token is never sent again: a
+    // newer one reconnects at once, otherwise the visitor-bind listener does
+    // when the next refresh brings one.
     onSubscriptionUnauthorized = () {
-      if (!ref.mounted) return;
-      final now = DateTime.now();
-      final last = _lastUnauthorizedSocketReconnect;
-      if (!socketTokenIsLive(currentToken()) ||
-          (last != null &&
-              now.difference(last) < _unauthorizedSocketReconnectGap)) {
+      // Every subscription on the socket is refused; the first one decides.
+      if (!ref.mounted || boundAsVisitor) return;
+      boundAsVisitor = true;
+      final token = currentToken();
+      if (token == sentToken || !socketTokenIsLive(token)) {
+        _wsAuthLog('bound-as-visitor reason=subscription-unauthorized');
         return;
       }
-      _lastUnauthorizedSocketReconnect = now;
       _wsAuthLog('reconnect reason=subscription-unauthorized');
       Future(() {
         if (ref.mounted) ref.invalidateSelf();
