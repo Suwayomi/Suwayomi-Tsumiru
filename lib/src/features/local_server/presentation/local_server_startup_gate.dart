@@ -14,6 +14,8 @@ import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/platform/platform_runtime.dart';
 import '../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../widgets/deferred_listenable_builder.dart';
+import '../../../widgets/desktop/desktop_title_bar.dart';
+import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/tsumiru_logo.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../data/local_server_controller.dart';
@@ -50,7 +52,19 @@ class LocalServerStartupGate extends ConsumerWidget {
       child: HeroControllerScope.none(
         child: Navigator(
           onGenerateRoute: (_) => MaterialPageRoute<void>(
-            builder: (_) => const _StartupGateBody(),
+            builder: (_) => Consumer(
+              builder: (context, ref, _) {
+                final outerTitleBarHidden =
+                    showsMergedTopBar(context) &&
+                    ref.watch(mergedTopBarRegistryProvider) > 0;
+                return Column(
+                  children: [
+                    if (outerTitleBarHidden) const DesktopTitleBar(),
+                    const Expanded(child: _StartupGateBody()),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
