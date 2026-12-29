@@ -488,6 +488,7 @@ Future<bool> runCatchupDownloads({
             pages: 0,
             bytes: 0,
             generation: generation,
+            serverGaveUp: serverExhausted,
           );
         }
 

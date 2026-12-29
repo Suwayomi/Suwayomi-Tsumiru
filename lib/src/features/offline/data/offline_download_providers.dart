@@ -249,7 +249,7 @@ Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
     final db = read(offlineDatabaseProvider);
     final chapter = await repo.chapterById(chapterId);
     if (!current() || chapter == null) return;
-    await _guardDevicePermission(read, current, [chapter], () async {
+    try {
       await verifyDownloadPermission(read);
       if (!current()) return;
       final pinned = await db.transaction(() async {
@@ -263,134 +263,69 @@ Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
         return true;
       });
       if (!current() || !pinned) return;
-      await _queueErroredChapters(read, current, [chapter]);
-    });
-  });
-}
-
-/// Retries failed device chapters without pinning them; null [chapterIds] retries every failed chapter.
-Future<void> retryDeviceChapters(WidgetRef ref, {List<int>? chapterIds}) async {
-  final read = ProviderScope.containerOf(ref.context, listen: false).read;
-  final toast = read(toastProvider);
-  final result = await AsyncValue.guard(
-    () => _trackForegroundWrite(read, (current) async {
-      if (read(offlineDownloadCoordinatorProvider) == null) return;
-      final db = read(offlineDatabaseProvider);
-      final failed = await (db.select(db.offlineChapters)..where(
-            (t) => t.deviceState.equalsValue(OfflineDeviceState.error),
-          ))
-          .get();
-      final chapters = [
-        for (final chapter in failed)
-          if (chapterIds == null || chapterIds.contains(chapter.id)) chapter,
-      ];
-      if (!current() || chapters.isEmpty) return;
-      await _guardDevicePermission(read, current, chapters, () async {
+      var serverHasIt = chapter.serverIsDownloaded;
+      if (serverHasIt) {
+        final fresh = await read(
+          mangaBookRepositoryProvider,
+        ).getChapter(chapterId: chapterId);
+        if (!current()) return;
+        serverHasIt = fresh?.user.isDownloaded ?? serverHasIt;
+      }
+      if (!serverHasIt) {
         await verifyDownloadPermission(read);
         if (!current()) return;
-        await _queueErroredChapters(read, current, chapters);
-      });
-    }),
-  );
-  result.showToastOnError(toast);
-}
-
-Future<void> _guardDevicePermission(
-  ReadFn read,
-  bool Function() current,
-  List<OfflineChapter> chapters,
-  Future<void> Function() action,
-) async {
-  final db = read(offlineDatabaseProvider);
-  try {
-    await action();
-  } catch (error) {
-    final cause = error is OperationMessageException ? error.exception : error;
-    if (current() && isPermissionDenied(cause)) {
-      await pauseDownloadsForPermission(read);
-      await db.transaction(() async {
+        await read(
+          downloadsRepositoryProvider,
+        ).addChaptersBatchToDownloadQueue([chapterId]);
         if (!current()) return;
-        for (final chapter in chapters) {
-          final latest = await db.chapterById(chapter.id);
+      }
+      // Adoption is best-effort: the active worker may hold the storage lock, but queueing remains valid.
+      await adoptWorkerObligations(read);
+      final queuedGeneration = await db.transaction(() async {
+        final latest = await db.chapterById(chapterId);
+        if (!current() ||
+            latest == null ||
+            latest.downloadGeneration != chapter.downloadGeneration) {
+          return null;
+        }
+        await db.resetServerFetchAttempts(chapterId);
+        await coordinator.queueChapter(
+          chapterId,
+          allowErrored: true,
+          expectedGeneration: chapter.downloadGeneration,
+        );
+        final queued = await db.chapterById(chapterId);
+        return queued?.deviceState == OfflineDeviceState.queued
+            ? queued!.downloadGeneration
+            : null;
+      });
+      if (!current() || queuedGeneration == null) return;
+      final queued = await db.chapterById(chapterId);
+      if (current() &&
+          queued?.downloadGeneration == queuedGeneration &&
+          queued?.deviceState == OfflineDeviceState.queued) {
+        await read(downloadStarterProvider)(userInitiated: true);
+      }
+    } catch (error) {
+      final cause = error is OperationMessageException
+          ? error.exception
+          : error;
+      if (current() && isPermissionDenied(cause)) {
+        await pauseDownloadsForPermission(read);
+        await db.transaction(() async {
+          if (!current()) return;
+          final latest = await db.chapterById(chapterId);
           if (latest == null ||
               latest.downloadGeneration != chapter.downloadGeneration ||
               latest.deviceState == OfflineDeviceState.downloaded) {
-            continue;
+            return;
           }
-          await db.setChapterDeviceState(chapter.id, OfflineDeviceState.error);
-        }
-      });
-    }
-    rethrow;
-  }
-}
-
-Future<void> _queueErroredChapters(
-  ReadFn read,
-  bool Function() current,
-  List<OfflineChapter> chapters,
-) async {
-  final coordinator = read(offlineDownloadCoordinatorProvider);
-  if (coordinator == null) return;
-  final db = read(offlineDatabaseProvider);
-  final missing = <int>[];
-  for (final chapter in chapters) {
-    var serverHasIt = chapter.serverIsDownloaded;
-    if (serverHasIt) {
-      final fresh = await read(
-        mangaBookRepositoryProvider,
-      ).getChapter(chapterId: chapter.id);
-      if (!current()) return;
-      serverHasIt = fresh?.user.isDownloaded ?? serverHasIt;
-    }
-    if (!serverHasIt) missing.add(chapter.id);
-  }
-  if (missing.isNotEmpty) {
-    await verifyDownloadPermission(read);
-    if (!current()) return;
-    await read(
-      downloadsRepositoryProvider,
-    ).addChaptersBatchToDownloadQueue(missing);
-    if (!current()) return;
-  }
-  // Adoption is best-effort: the active worker may hold the storage lock, but queueing remains valid.
-  await adoptWorkerObligations(read);
-  final queuedNow = <({int id, int generation})>[];
-  for (final chapter in chapters) {
-    final generation = await db.transaction(() async {
-      final latest = await db.chapterById(chapter.id);
-      if (!current() ||
-          latest == null ||
-          latest.downloadGeneration != chapter.downloadGeneration) {
-        return null;
+          await db.setChapterDeviceState(chapterId, OfflineDeviceState.error);
+        });
       }
-      await db.resetServerFetchAttempts(chapter.id);
-      await coordinator.queueChapter(
-        chapter.id,
-        allowErrored: true,
-        expectedGeneration: chapter.downloadGeneration,
-      );
-      final queued = await db.chapterById(chapter.id);
-      return queued?.deviceState == OfflineDeviceState.queued
-          ? queued!.downloadGeneration
-          : null;
-    });
-    if (generation != null) {
-      queuedNow.add((id: chapter.id, generation: generation));
+      rethrow;
     }
-  }
-  var anyQueued = false;
-  for (final queued in queuedNow) {
-    if (!current()) return;
-    final now = await db.chapterById(queued.id);
-    if (now?.downloadGeneration == queued.generation &&
-        now?.deviceState == OfflineDeviceState.queued) {
-      anyQueued = true;
-    }
-  }
-  if (current() && anyQueued) {
-    await read(downloadStarterProvider)(userInitiated: true);
-  }
+  });
 }
 
 /// Persists locally before pushing; failed pushes remain dirty for the next sync.

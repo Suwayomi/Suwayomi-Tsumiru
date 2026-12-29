@@ -13,7 +13,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
@@ -32,7 +34,7 @@ import 'offline_download_providers.dart';
 import 'offline_repository.dart';
 import 'offline_runtime_storage.dart';
 import 'offline_storage_identity.dart';
-import 'offline_types.dart';
+import 'reconcile_logic.dart';
 
 
 // Feed-page budget; unreached watermarks fall back to a full keep-rule pass.
@@ -409,10 +411,19 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
     );
     if (!current()) return;
     final feedTouched = scan.sawWatermark ? scan.touched : keepRuleManga;
+    final stuckMangaIds = {
+      for (final c in await container
+          .read(offlineDatabaseProvider)
+          .chaptersInState(OfflineDeviceState.error))
+        if (c.serverFetchAttempts >= catchupMaxChapterAttempts &&
+            keepRuleManga.contains(c.mangaId))
+          c.mangaId,
+    };
     // Server download state can change without a feed entry; always revisit outstanding pulls.
     final touched = {
       ...feedTouched,
       ...awaitingServerDownloads.where(keepRuleManga.contains),
+      ...stuckMangaIds,
     };
     final allSynced = await _syncAndReconcile(container, touched, current);
 
@@ -567,6 +578,151 @@ Future<void> syncAndReconcileMangaSet(
   if (!current()) return;
   await container.read(downloadStarterProvider)(userInitiated: userInitiated);
 }
+
+/// Retries failed device chapters: queues missing server copies, then pulls them once the server has them.
+/// A null [chapterIds] retries every failed chapter.
+Future<void> retryDeviceChapters(WidgetRef ref, {List<int>? chapterIds}) async {
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final toast = container.read(toastProvider);
+  final result = await AsyncValue.guard(
+    () => _retryDeviceChapters(container, chapterIds),
+  );
+  result.showToastOnError(toast);
+}
+
+Future<void> _retryDeviceChapters(
+  ProviderContainer container,
+  List<int>? chapterIds,
+) async {
+  final current = container
+      .read(authCredentialsStoreProvider.notifier)
+      .captureSession();
+  if (!current() || !container.read(offlineActiveProvider)) return;
+  final failed = [
+    for (final chapter in await container
+        .read(offlineDatabaseProvider)
+        .chaptersInState(OfflineDeviceState.error))
+      if (chapterIds == null || chapterIds.contains(chapter.id)) chapter,
+  ];
+  if (failed.isEmpty) return;
+  final generations = <int, Map<int, int>>{};
+  for (final chapter in failed) {
+    (generations[chapter.mangaId] ??= {})[chapter.id] =
+        chapter.downloadGeneration;
+  }
+  await container.read(offlineRuntimeStorageProvider.notifier).track(() async {
+    await verifyDownloadPermission(container.read);
+    if (!current()) return;
+    Object? firstError;
+    for (final entry in generations.entries) {
+      if (!current()) return;
+      try {
+        await _retryManga(container, entry.key, entry.value, current);
+      } catch (error) {
+        firstError ??= error;
+        logger.w('Offline: retry skipped manga ${entry.key}: $error');
+      }
+    }
+    if (!current()) return;
+    try {
+      await writeCatchupWorkSpec(container.read);
+    } catch (e) {
+      logger.w('Offline: work spec after retry failed: $e');
+    }
+    if (!current()) return;
+    await container.read(downloadStarterProvider)(userInitiated: true);
+    if (firstError != null) throw firstError;
+  });
+}
+
+Future<void> _retryManga(
+  ProviderContainer container,
+  int mangaId,
+  Map<int, int> generations,
+  bool Function() current,
+) async {
+  final sync = container.read(offlineSyncProvider);
+  final chapters = await container
+      .read(mangaBookRepositoryProvider)
+      .getStoredChapterList(mangaId);
+  if (!current()) return;
+  if (chapters == null || sync == null) {
+    throw StateError('The chapter list could not be loaded');
+  }
+  final newlyRead = await sync.syncChapters(chapters);
+  if (!current()) return;
+  await _markRetriedChapters(
+    container.read(offlineDatabaseProvider),
+    mangaId,
+    generations,
+  );
+  if (!current()) return;
+  var queued = false;
+  try {
+    queued = await _reconcileTracked(
+      container,
+      mangaId,
+      current,
+      newlyReadChapterIds: newlyRead,
+    );
+  } catch (_) {
+    await _registerPendingPull(container, mangaId, current);
+    rethrow;
+  }
+  if (!queued) await _registerPendingPull(container, mangaId, current);
+}
+
+// The retried chapters are already none, so the next pull must pick the manga up.
+Future<void> _registerPendingPull(
+  ProviderContainer container,
+  int mangaId,
+  bool Function() current,
+) async {
+  if (!current()) return;
+  awaitingServerDownloads.add(mangaId);
+  await persistAwaitingServerDownloads(container.read);
+}
+
+/// Resets the chosen chapters to none. Pins any the rule would not keep, so the next reconcile keeps them.
+Future<void> _markRetriedChapters(
+  OfflineDatabase db,
+  int mangaId,
+  Map<int, int> generations,
+) => db.transaction(() async {
+  final manga = await (db.select(
+    db.offlineMangas,
+  )..where((t) => t.id.equals(mangaId))).getSingleOrNull();
+  if (manga == null) return;
+  final chapters = await db.chaptersForManga(mangaId);
+  final retried = {
+    for (final c in chapters)
+      if (generations[c.id] == c.downloadGeneration &&
+          c.deviceState == OfflineDeviceState.error)
+        c.id,
+  };
+  if (retried.isEmpty) return;
+  final wanted = desiredChapterIds(
+    [
+      for (final c in chapters)
+        if (retried.contains(c.id))
+          c.copyWith(deviceState: OfflineDeviceState.none)
+        else
+          c,
+    ],
+    manga.keepRule,
+    manga.keepUnreadCount,
+    sortAxis: manga.chapterSortMode,
+  );
+  for (final chapter in chapters) {
+    if (!retried.contains(chapter.id)) continue;
+    await db.bumpChapterGeneration(chapter.id);
+    await db.setChapterDeviceState(chapter.id, OfflineDeviceState.none);
+    await db.resetServerFetchAttempts(chapter.id);
+    if (!wanted.contains(chapter.id) && !chapter.pinned) {
+      await db.setChapterPinned(chapter.id, true);
+    }
+  }
+});
 
 // Process manga sequentially to keep a large catch-up behind the UI.
 Future<bool> _syncAndReconcile(

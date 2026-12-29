@@ -124,6 +124,50 @@ void main() {
     },
   );
 
+  test(
+    'a server give-up replays with 5 attempts and a device failure with 0',
+    () async {
+      await db.upsertChapterMetadata(
+        id: 6,
+        mangaId: 1,
+        name: 'd',
+        chapterIndex: 1,
+        isRead: false,
+        lastPageRead: 0,
+        isBookmarked: false,
+        serverIsDownloaded: true,
+        pageCount: 2,
+        updatedAt: DateTime(2026),
+      );
+      await db.setChapterDeviceState(6, OfflineDeviceState.downloading);
+      for (var i = 0; i < 5; i++) {
+        await db.incrementServerFetchAttempts(6);
+      }
+      await log.appendChapter(
+        chapterId: 5,
+        status: 'error',
+        pages: 0,
+        bytes: 0,
+        serverGaveUp: true,
+      );
+      await log.appendChapter(
+        chapterId: 6,
+        status: 'error',
+        pages: 0,
+        bytes: 0,
+      );
+
+      await replay();
+
+      final gaveUp = (await db.chapterById(5))!;
+      expect(gaveUp.deviceState, OfflineDeviceState.error);
+      expect(gaveUp.serverFetchAttempts, 5);
+      final deviceFailed = (await db.chapterById(6))!;
+      expect(deviceFailed.deviceState, OfflineDeviceState.error);
+      expect(deviceFailed.serverFetchAttempts, 0);
+    },
+  );
+
   group('after a run', () {
     // Chapter 5 is the run's own, finished and logged; chapter 6 is a deleted
     // chapter's leftover files, which only a check of the whole disk sweeps.

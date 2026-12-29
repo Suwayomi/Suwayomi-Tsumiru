@@ -95,6 +95,7 @@ Future<QueuedRunResult> runQueuedDownloads({
     QueuedChapterSpec chapter,
     String status, {
     int bytes = 0,
+    bool serverGaveUp = false,
   }) async {
     final manifest = await store.readManifest(
       chapter.mangaId,
@@ -106,6 +107,7 @@ Future<QueuedRunResult> runQueuedDownloads({
       manifest?.pageCount ?? 0,
       bytes,
       chapter.generation,
+      serverGaveUp: serverGaveUp,
     );
     await log.appendChapter(
       chapterId: entry.chapterId,
@@ -113,6 +115,7 @@ Future<QueuedRunResult> runQueuedDownloads({
       pages: entry.pages,
       bytes: bytes,
       generation: chapter.generation,
+      serverGaveUp: serverGaveUp,
     );
     entries.add(entry);
   }
@@ -191,7 +194,7 @@ Future<QueuedRunResult> runQueuedDownloads({
         }
         final isWaiting = waiting.contains(chapter.chapterId);
         if (!isWaiting && serverSpent >= 5) {
-          await terminal(chapter, 'error');
+          await terminal(chapter, 'error', serverGaveUp: true);
           continue;
         }
         if (!await enqueueServer(chapter.chapterId)) {

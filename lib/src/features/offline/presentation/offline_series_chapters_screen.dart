@@ -17,6 +17,7 @@ import '../../../widgets/emoticons.dart';
 import '../../../widgets/server_image.dart';
 import '../../account/data/account_providers.dart';
 import '../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
+import '../data/offline_chapter_catchup.dart';
 import '../data/offline_database.dart';
 import '../data/offline_download_providers.dart';
 import 'offline_action_confirmations.dart';
