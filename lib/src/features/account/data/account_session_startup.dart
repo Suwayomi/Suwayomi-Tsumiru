@@ -58,6 +58,11 @@ class AccountSessionStartup {
   bool _disposed = false;
   bool _initialized = false;
   bool _launchStepsFailed = false;
+  bool _verificationFailed = false;
+  DateTime? _verifiedAt;
+
+  /// The next pass uses the verification just made or started.
+  bool _verified = false;
   bool _rerun = false;
   bool _restoreUnboundRequested = false;
   bool _fullPassRequested = false;
@@ -148,6 +153,45 @@ class AccountSessionStartup {
         if (_checkAccess()) _refusalCheckedAt = accountAccessClock();
       }),
     );
+    _subscriptions.add(
+      container.listen<AsyncValue<String>>(verifiedServerInstanceIdProvider, (
+        _,
+        next,
+      ) {
+        if (next.isLoading) return;
+        if (next.hasError) {
+          _verificationFailed = true;
+          return;
+        }
+        _verifiedAt = accountAccessClock();
+        // A verification that failed and then succeeded by itself runs the
+        // steps its failure held back.
+        final recovered = _verificationFailed;
+        _verificationFailed = false;
+        if (!recovered || !_current || _flight != null) return;
+        _verified = true;
+        unawaited(_request());
+      }, onError: (_, _) {}),
+    );
+    // The first pass uses the verification this listener just started, but not
+    // one that ended before.
+    _verified = container.read(verifiedServerInstanceIdProvider).isLoading;
+    _subscriptions.add(
+      container.listen<int>(
+        socketConnectionsProvider,
+        (_, _) => _verifyIfOlderThan(accountAccessReuse),
+      ),
+    );
+    // Where a proxy blocks the socket, no reconnection tells that the server
+    // changed. A new token also means the server answers right now.
+    _subscriptions.add(
+      container.listen<String?>(
+        authCredentialsStoreProvider.select((s) => s.value?.uiAccessToken),
+        (_, token) {
+          if (token != null) _verifyIfOlderThan(identityCheckMaxAge);
+        },
+      ),
+    );
     _lifecycle = AppLifecycleListener(
       onPause: _snapshot,
       onHide: _snapshot,
@@ -190,6 +234,26 @@ class AccountSessionStartup {
     return true;
   }
 
+  /// Verifies the server and the account again when the last verification is
+  /// at least [age] old. Another server cannot take the address without
+  /// cutting the socket, so a new connection asks for a recent one.
+  void _verifyIfOlderThan(Duration age) {
+    if (!_current || container.read(authTypeKeyProvider) != AuthType.uiLogin) {
+      return;
+    }
+    // One that failed runs again by itself.
+    final verified = container.read(verifiedServerInstanceIdProvider);
+    final last = _verifiedAt;
+    if (verified.isLoading ||
+        verified.hasError ||
+        (last != null &&
+            // A clock set back must not make the verification last longer.
+            accountAccessClock().difference(last).abs() < age)) {
+      return;
+    }
+    container.invalidate(verifiedServerInstanceIdProvider);
+  }
+
   /// Launch steps that failed run again when the app comes back, instead of
   /// waiting for a network or permission change to request another pass.
   void _retryFailedLaunch() {
@@ -228,6 +292,8 @@ class AccountSessionStartup {
         _offlineActivationPending = false;
         final restoreUnbound = _restoreUnboundRequested;
         _restoreUnboundRequested = false;
+        final verified = _verified;
+        _verified = false;
         if (!_current) return;
         try {
           if (container.read(accountStorageRecoveryProvider)?.phase ==
@@ -260,7 +326,10 @@ class AccountSessionStartup {
           final wasAuthorized = CatchupStateStore(
             container.read(sharedPreferencesProvider),
           ).identityAuthorized;
-          container.invalidate(verifiedServerInstanceIdProvider);
+          if (!verified ||
+              container.read(verifiedServerInstanceIdProvider).hasError) {
+            container.invalidate(verifiedServerInstanceIdProvider);
+          }
           final catalogId = await container.read(
             verifiedServerInstanceIdProvider.future,
           );

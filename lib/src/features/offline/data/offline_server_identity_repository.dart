@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -11,6 +13,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/network/check_retry.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../account/data/account_repository.dart';
 import '../../auth/data/auth_credentials_store.dart';
@@ -20,6 +23,7 @@ import 'background/catchup_work_spec.dart';
 import 'graphql/__generated__/server_identity.graphql.dart';
 import 'offline_server_identity.dart';
 import 'offline_storage_identity.dart';
+import 'server_reachability.dart';
 
 part 'offline_server_identity_repository.g.dart';
 
@@ -112,14 +116,62 @@ Set<String> knownServerAddresses(Ref ref) {
   };
 }
 
-final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
+/// How long a verification stands when no reconnection was seen.
+const identityCheckMaxAge = Duration(hours: 1);
+
+final _identityCheckBackoffProvider = Provider<CheckRetryBackoff>(
+  (ref) => CheckRetryBackoff(),
+);
+
+/// The id of the server and account in use, verified by asking the server.
+/// Offline work is authorized only while the last verification succeeded.
+/// Verified when the account or the address changes, at the startup passes and
+/// after a reconnection; a new access token verifies again only past
+/// [identityCheckMaxAge].
+final verifiedServerInstanceIdProvider = FutureProvider<String>(
+  (ref) async {
+    final backoff = ref.read(_identityCheckBackoffProvider);
+    try {
+      final id = await _verifyServerInstanceId(ref);
+      backoff.succeeded();
+      return id;
+    } catch (_) {
+      // Without a verified sign-in there is nothing to ask; the sign-in
+      // verifies again.
+      if (ref.mounted &&
+          (ref.read(authTypeKeyProvider) != AuthType.uiLogin ||
+              ref.read(authCredentialsStoreProvider).value?.accountBinding !=
+                  null)) {
+        final retry = Timer(backoff.nextDelay(), () {
+          // Verified again by a startup pass once the server answers.
+          if (!ref.read(serverUnreachableProvider)) ref.invalidateSelf();
+        });
+        ref.onDispose(retry.cancel);
+      }
+      rethrow;
+    }
+  },
+  // While Riverpod retries, `future` stays pending: the startup pass would
+  // wait for every attempt instead of getting the failure.
+  retry: (_, _) => null,
+);
+
+Future<String> _verifyServerInstanceId(Ref ref) async {
   final preferences = ref.watch(sharedPreferencesProvider);
   // Verified through the active address; recorded under the identity one.
   final address = ref.watch(currentServerAddressProvider);
   final identityAddress = ref.watch(serverIdentityAddressProvider);
   final authType = ref.watch(authTypeKeyProvider);
   final repository = ref.watch(offlineServerIdentityRepositoryProvider);
-  final credentials = await ref.watch(authCredentialsStoreProvider.future);
+  final session = await ref.watch(
+    authCredentialsStoreProvider.selectAsync(
+      (value) => (
+        epoch: value.sessionEpoch,
+        changing: value.sessionChanging,
+        binding: value.accountBinding,
+      ),
+    ),
+  );
   final store = ref.read(authCredentialsStoreProvider.notifier);
   final sessionEpoch = store.sessionEpoch;
   final controls = CatchupStateStore(preferences);
@@ -133,7 +185,7 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       ref.read(currentServerAddressProvider) == address &&
       ref.read(serverIdentityAddressProvider) == identityAddress;
   if (!valid()) throw StateError('Authentication session changed');
-  final binding = credentials.accountBinding;
+  final binding = session.binding;
   if (authType == AuthType.uiLogin && binding == null) {
     throw StateError('Account identity has not been verified');
   }
@@ -173,7 +225,7 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
     }
     rethrow;
   }
-});
+}
 
 @riverpod
 Future<String> serverInstanceId(Ref ref) async {

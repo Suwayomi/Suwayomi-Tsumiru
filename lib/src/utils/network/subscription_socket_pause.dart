@@ -16,10 +16,13 @@ import 'package:graphql/client.dart';
 /// in [whenResumed] while paused, and [resume] reconnects only a socket that
 /// [pause] closed; a held attempt goes on by itself.
 class SubscriptionSocketPause {
-  SubscriptionSocketPause({this.onHeld});
+  SubscriptionSocketPause({this.onHeld, this.onConnected});
 
   /// Called when a connection attempt starts waiting for [resume].
   final void Function()? onHeld;
+
+  /// Called each time a socket finishes connecting.
+  final void Function()? onConnected;
 
   // Synchronous, so a toggle meets the socket state it was decided on.
   final _toggles = StreamController<ToggleConnectionState>.broadcast(
@@ -52,7 +55,10 @@ class SubscriptionSocketPause {
     _state = null;
     _closedByPause = false;
     _states = states.listen((state) {
+      final connected =
+          state == SocketConnectionState.connected && _state != state;
       _state = state;
+      if (connected) onConnected?.call();
       // An attempt already past [whenResumed] when the pause came.
       _closeIfConnected();
     });

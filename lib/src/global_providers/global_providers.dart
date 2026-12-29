@@ -460,6 +460,18 @@ bool socketTokenIsLive(String? token, {DateTime? now}) {
 void _wsAuthLog(String event) =>
     recordDiagnostic('[${DateTime.now().toIso8601String()}] ws-auth: $event\n');
 
+/// Counts the connections of the subscription socket.
+class SocketConnections extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void add() => state++;
+}
+
+final socketConnectionsProvider = NotifierProvider<SocketConnections, int>(
+  SocketConnections.new,
+);
+
 /// Pauses or resumes the subscription socket while keeping its client and
 /// subscriptions, across client rebuilds; see `SubscriptionSocketIdle`.
 final subscriptionSocketPauseProvider = Provider<SubscriptionSocketPause>((
@@ -469,6 +481,9 @@ final subscriptionSocketPauseProvider = Provider<SubscriptionSocketPause>((
     onHeld: () => recordDiagnostic(
       '[${DateTime.now().toIso8601String()}] ws: held reason=paused\n',
     ),
+    onConnected: () {
+      if (ref.mounted) ref.read(socketConnectionsProvider.notifier).add();
+    },
   );
   ref.onDispose(pause.dispose);
   return pause;

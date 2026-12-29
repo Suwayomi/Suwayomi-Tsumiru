@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
+import '../../../utils/network/check_retry.dart';
 import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/jwt_utils.dart';
@@ -30,24 +30,8 @@ final Provider<AccountRepository> accountRepositoryProvider =
       );
     });
 
-/// First delay before a failed account check runs again, doubled after each
-/// failure in a row up to [accountCheckRetryMax].
-const accountCheckRetryDelay = Duration(seconds: 5);
-const accountCheckRetryMax = Duration(minutes: 5);
-
-class _AccountCheckFailures {
-  int inARow = 0;
-
-  Duration nextDelay() {
-    // Past 6 doublings the delay is over the maximum.
-    final delay = accountCheckRetryDelay * (1 << min(inARow, 6));
-    inARow++;
-    return delay < accountCheckRetryMax ? delay : accountCheckRetryMax;
-  }
-}
-
-final _accountCheckFailuresProvider = Provider<_AccountCheckFailures>(
-  (ref) => _AccountCheckFailures(),
+final _accountCheckBackoffProvider = Provider<CheckRetryBackoff>(
+  (ref) => CheckRetryBackoff(),
 );
 
 /// The latest run of [accountAccessProvider], whichever caller asked for it.
@@ -77,12 +61,12 @@ final _latestAccountCheckProvider = Provider<_LatestAccountCheck>(
 /// a new access token alone does not check again.
 final accountAccessProvider = FutureProvider<AccountAccess>(
   (ref) async {
-    final failures = ref.read(_accountCheckFailuresProvider);
+    final backoff = ref.read(_accountCheckBackoffProvider);
     final check = _AccountCheck(ref.read(permissionRefusalsProvider));
     ref.read(_latestAccountCheckProvider).value = check;
     try {
       final access = await _checkAccountAccess(ref, check);
-      failures.inARow = 0;
+      backoff.succeeded();
       if (access.capability != AccountCapability.unknown) {
         check.verifiedAt = accountAccessClock();
       }
@@ -92,7 +76,7 @@ final accountAccessProvider = FutureProvider<AccountAccess>(
       if (ref.mounted &&
           ref.read(authCredentialsStoreProvider.notifier).uiLoginTokens() !=
               null) {
-        final retry = Timer(failures.nextDelay(), ref.invalidateSelf);
+        final retry = Timer(backoff.nextDelay(), ref.invalidateSelf);
         ref.onDispose(retry.cancel);
       }
       rethrow;

@@ -350,13 +350,6 @@ void main() {
     expect(repository.settingsReads, 1);
   });
 
-  test('failed checks never wait more than the maximum', () async {
-    expect(
-      accountCheckRetryDelay * (1 << 6),
-      greaterThanOrEqualTo(accountCheckRetryMax),
-    );
-  });
-
   group('at launch', () {
     late _Repository repository;
     late ProviderContainer container;
