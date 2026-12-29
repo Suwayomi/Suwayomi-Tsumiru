@@ -6,6 +6,9 @@
 
 part of '../custom_extensions.dart';
 
+Object _unwrapOperationException(Object error) =>
+    error is OperationMessageException ? error.exception : error;
+
 extension AsyncValueExtensions<T> on AsyncValue<T> {
   bool get isNotLoading => !isLoading;
 
@@ -48,15 +51,20 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
     if (addScaffoldWrapper) {
       wrapper = (body) => Scaffold(appBar: AppBar(), body: body);
     }
-    return when(
+    // Riverpod keeps a connection error in AsyncLoading while it retries; show it now and let the retries run.
+    final retryingError = isLoading && retrying && !hasValue ? error : null;
+    final source =
+        retryingError != null &&
+            isConnectionError(_unwrapOperationException(retryingError))
+        ? AsyncError<T>(retryingError, stackTrace ?? StackTrace.empty)
+        : this;
+    return source.when(
       data: data,
       skipError: true,
       skipLoadingOnReload: skipLoadingOnReload,
       error: (error, trace) {
         // Connection exceptions have empty messages; show the dedicated connection view.
-        final unwrapped = error is OperationMessageException
-            ? error.exception
-            : error;
+        final unwrapped = _unwrapOperationException(error);
         final webBasicGated =
             isBasicGatedNotFound(unwrapped) &&
             ProviderScope.containerOf(

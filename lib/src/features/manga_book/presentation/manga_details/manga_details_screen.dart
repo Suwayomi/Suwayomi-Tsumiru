@@ -618,6 +618,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
             child: scaffold,
           );
         },
+        skipLoadingOnReload: true,
       ),
     );
     return DesktopPageLayoutScope(

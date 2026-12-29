@@ -582,7 +582,16 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     config: OpenAwareSocketClientConfig(
       // An attempt that hangs and then fails never opened its socket, so
       // it backs off instead of counting as a connection that lasted.
-      onOpened: reconnects.opened,
+      onOpened: () {
+        reconnects.opened();
+        Future(() {
+          if (ref.mounted && isCurrentSession()) {
+            ref
+                .read(serverUnreachableProvider.notifier)
+                .set(false, reason: 'socket-opened');
+          }
+        });
+      },
       // Pauses and resumes the socket without rebuilding this client.
       toggleConnection: socketPause.toggles,
       // Built for every connection attempt, whatever the auth mode; a null

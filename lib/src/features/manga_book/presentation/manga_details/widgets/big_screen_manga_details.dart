@@ -438,7 +438,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                   ],
                 );
               }
-            }, refresh: () => onRefresh(false)),
+            }, refresh: () => onRefresh(false), skipLoadingOnReload: true),
           ),
         ],
       ),

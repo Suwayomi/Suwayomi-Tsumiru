@@ -190,6 +190,7 @@ class SmallScreenMangaDetails extends ConsumerWidget {
               wrapper: (child) => SliverToBoxAdapter(
                 child: SizedBox(height: context.height * .5, child: child),
               ),
+              skipLoadingOnReload: true,
             ),
             SliverToBoxAdapter(
               child: SizedBox(
