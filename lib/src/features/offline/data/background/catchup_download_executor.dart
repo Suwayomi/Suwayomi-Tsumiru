@@ -203,6 +203,17 @@ Future<bool> runCatchupDownloads({
       port: (endpoint ?? config.endpoint).port,
       addPort: (endpoint ?? config.endpoint).addPort,
     );
+    if (ledger.pendingServerFetch.isNotEmpty) {
+      await catchupStore.reload();
+      if (catchupStore.catalogServerId != spec.serverId ||
+          !catchupStore.matchesIdentity(config)) {
+        return true;
+      }
+      ledger = ledger.copyWith(
+        idleServerFetchRuns: ledger.idleServerFetchRuns + 1,
+      );
+      await catchupStore.writeLedger(spec.serverId, ledger);
+    }
     if (!await verifyBackgroundServerIdentity(
       target: target,
       record: record,
@@ -335,10 +346,18 @@ Future<bool> runCatchupDownloads({
     );
     ledger = queued.ledger;
     downloaded = queued.completed;
+    Future<void> clearIdleRuns() async {
+      await catchupStore.reload();
+      if (catchupStore.catalogServerId != spec!.serverId) return;
+      ledger = ledger.copyWith(idleServerFetchRuns: 0);
+      await catchupStore.writeLedger(spec.serverId, ledger);
+    }
+
     if (queued.interrupted ||
         cancelled ||
         !catchupStore.enabled ||
         !catchupStore.downloadEnabled) {
+      if (downloaded > 0) await clearIdleRuns();
       return true;
     }
 
@@ -376,7 +395,10 @@ Future<bool> runCatchupDownloads({
         broker,
         mangaId,
       );
-      if (chapters == null) return false; // transient — retry next wake
+      if (chapters == null) {
+        if (downloaded > 0) await clearIdleRuns();
+        return false; // transient — retry next wake
+      }
 
       // Pins are device-only; merge the spec pins with the server-derived desired set.
       final serverIds = {for (final r in chapters.rows) r.id};
@@ -715,7 +737,7 @@ Future<bool> runCatchupDownloads({
       final idle =
           downloaded == 0 && ledger.pendingServerFetch.isNotEmpty && !newWork;
       ledger = ledger.copyWith(
-        idleServerFetchRuns: idle ? ledger.idleServerFetchRuns + 1 : 0,
+        idleServerFetchRuns: idle ? ledger.idleServerFetchRuns : 0,
       );
       await catchupStore.writeLedger(spec.serverId, ledger);
     }
