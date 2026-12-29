@@ -54,6 +54,9 @@ void main() {
   /// Holds back the answers to the verification.
   Completer<void>? gate;
 
+  /// Holds back the answers about the account.
+  Completer<void>? accountGate;
+
   setUp(() {
     now = DateTime(2026);
     accountAccessClock = () => now;
@@ -75,7 +78,7 @@ void main() {
     catalogue = 'catalog';
     failing = false;
     launches = 0;
-    gate = null;
+    gate = accountGate = null;
     FlutterSecureStorage.setMockInitialValues({
       if (signedIn) ...{
         'auth.ui.accessToken': 'access',
@@ -103,6 +106,7 @@ void main() {
             .value;
         requests.add(operation);
         if (operation == 'OfflineServerIdentity') await gate?.future;
+        if (operation == 'CurrentAccount') await accountGate?.future;
         if (failing) {
           yield const Response(
             response: {},
@@ -406,31 +410,50 @@ void main() {
   });
 
   group('when the app comes back after a socket pause', () {
-    // Shorter than the wait for a connection.
+    // Shorter than the wait for an answer.
     Future<bool> atOnce(Future<bool> ready) =>
         ready.timeout(const Duration(milliseconds: 50));
 
-    test('the catch-up waits for the socket and its verification', () async {
+    test(
+      'once the server answers, it is verified, then the catch-up runs',
+      () async {
+        await setup();
+        final startup = await launch();
+        now = now.add(accountAccessReuse);
+        requests.clear();
+        accountGate = Completer();
+        bool? ready;
+        unawaited(startup.verifiedSinceReturn().then((value) => ready = value));
+        await settle();
+        expect(ready, isNull);
+        expect(requests, ['CurrentAccount']);
+
+        gate = Completer();
+        accountGate!.complete();
+        await settle();
+        expect(ready, isTrue);
+        expect(
+          container.read(verifiedServerInstanceIdProvider).isLoading,
+          isTrue,
+        );
+        gate!.complete();
+        await settle();
+        expect(verifications(), 1);
+      },
+    );
+
+    test('the socket reconnecting is an answer too', () async {
       await setup();
       final startup = await launch();
       final socket = openSocket();
       now = now.add(accountAccessReuse);
       requests.clear();
-      bool? ready;
-      unawaited(startup.verifiedSinceReturn().then((value) => ready = value));
+      accountGate = Completer();
+      final ready = startup.verifiedSinceReturn();
       await settle();
-      expect(ready, isNull);
-      expect(requests, isEmpty);
-
-      gate = Completer();
       socket.add(SocketConnectionState.connected);
-      await settle();
-      expect(ready, isTrue);
-      expect(
-        container.read(verifiedServerInstanceIdProvider).isLoading,
-        isTrue,
-      );
-      gate!.complete();
+      expect(await atOnce(ready), isTrue);
+      accountGate!.complete();
       await settle();
       expect(verifications(), 1);
 
@@ -441,14 +464,19 @@ void main() {
       expect(requests, isEmpty);
     });
 
-    test('without a socket the server is verified directly', () async {
+    test('without any answer the server is verified anyway', () async {
       await setup();
       final startup = await launch();
       now = now.add(accountAccessReuse);
-      requests.clear();
+      accountGate = Completer();
       expect(await startup.verifiedSinceReturn(), isTrue);
+      expect(
+        container.read(verifiedServerInstanceIdProvider).isLoading,
+        isTrue,
+      );
+      accountGate!.complete();
       await settle();
-      expect(verifications(), 1);
+      expect(authorized(), isTrue);
     });
 
     test('an unreachable server leaves the catch-up to its return', () async {

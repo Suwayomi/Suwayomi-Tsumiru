@@ -51,8 +51,8 @@ class AccountSessionStartup {
 
   final ProviderContainer container;
 
-  /// How long the socket may take to reconnect when the app comes back before
-  /// the server is verified without it.
+  /// How long the server may take to answer when the app comes back before it
+  /// is verified anyway.
   final Duration returnConnectionWait;
   final bool Function() _sessionCurrent;
   final _subscriptions = <ProviderSubscription<dynamic>>[];
@@ -270,22 +270,33 @@ class AccountSessionStartup {
   }
 
   /// Whether the catch-up owed after a socket pause may run. The server can
-  /// have changed during the pause, so the socket reconnects first, and with it
-  /// the verification starts, which the catch-up then waits for.
+  /// have changed during the pause: once it answers, it is verified again, and
+  /// the catch-up waits for that. Verified before, a network still coming back
+  /// would make the verification fail. The account check tells first that the
+  /// server answers: a connection the background held back can keep the socket
+  /// waiting for a minute.
   @visibleForTesting
   Future<bool> verifiedSinceReturn() async {
     if (container.read(authTypeKeyProvider) != AuthType.uiLogin ||
         container.read(subscriptionSocketPauseProvider).connected) {
       return true;
     }
-    final connected = Completer<void>();
+    final answered = Completer<void>();
+    void answer() {
+      if (!answered.isCompleted) answered.complete();
+    }
+
     final subscription = container.listen<int>(socketConnectionsProvider, (
       _,
       _,
     ) {
-      if (!connected.isCompleted) connected.complete();
+      answer();
     });
-    await connected.future.timeout(returnConnectionWait, onTimeout: () {});
+    container
+        .read(refreshAccountAccessProvider)()
+        .then((_) => answer())
+        .ignore();
+    await answered.future.timeout(returnConnectionWait, onTimeout: () {});
     subscription.close();
     // Once an unreachable server answers, the pass it starts catches up.
     if (!_current || container.read(serverUnreachableProvider)) return false;
