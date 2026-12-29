@@ -210,7 +210,7 @@ class _SettingsWindowPageListState
         ...destinations.map(row),
       ],
     );
-    return ColoredBox(
+    return Material(
       color: cs.surfaceContainer,
       child: Column(
         children: [
@@ -238,6 +238,18 @@ class _SettingsWindowPageListState
             child: _query.trim().isNotEmpty
                 ? ListView(
                     children: [
+                      if (results.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: Center(
+                            child: Text(
+                              l.noResultsFound,
+                              style: context.textTheme.bodyMedium?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                       for (final entry in results)
                         SettingsSearchResultRow(
                           entry: entry,

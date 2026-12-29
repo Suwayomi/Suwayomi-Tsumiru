@@ -10,6 +10,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../constants/enum.dart';
+import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/platform/platform_runtime.dart';
@@ -34,6 +36,7 @@ class LocalServerSection extends HookConsumerWidget {
     final controller = ref.watch(localServerControllerProvider);
     final enabled = ref.watch(localServerEnabledProvider);
     final state = ref.watch(localServerStateProvider);
+    final authType = ref.watch(authTypeKeyProvider);
     final checkingUpdate = useState(false);
     final toast = ref.read(toastProvider);
     final customDir = controller.customDataDir;
@@ -206,7 +209,11 @@ class LocalServerSection extends HookConsumerWidget {
                   controlAffinity: ListTileControlAffinity.trailing,
                   secondary: const Icon(FluentIcons.wifi_1_24_regular),
                   title: Text(context.l10n.localServerLanAccess),
-                  subtitle: Text(context.l10n.localServerLanAccessSubtitle),
+                  subtitle: Text(
+                    authType == AuthType.none
+                        ? context.l10n.localServerLanAccessSubtitle
+                        : context.l10n.localServerLanAccessSignInSubtitle,
+                  ),
                   value: controller.allowLan,
                   onChanged: state.isBusy
                       ? null

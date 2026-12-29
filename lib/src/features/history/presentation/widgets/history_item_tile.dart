@@ -365,7 +365,7 @@ class _ProgressLine extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: Text(
-            context.l10n.pageOfTotal(item.user.lastPageRead, item.pageCount),
+            context.l10n.pageOfTotal(item.user.lastPageRead + 1, item.pageCount),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.theme.textTheme.labelSmall?.copyWith(
@@ -419,7 +419,7 @@ class _PhoneMetaLine extends StatelessWidget {
           Text(
             completed
                 ? context.l10n.historyChapterCompleted
-                : '${item.user.lastPageRead}/${item.pageCount}',
+                : '${item.user.lastPageRead + 1}/${item.pageCount}',
             style: context.theme.textTheme.labelSmall?.copyWith(
               color: completed
                   ? context.theme.colorScheme.secondary
