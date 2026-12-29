@@ -28,10 +28,23 @@ import '../../constants/enum.dart';
 /// A failure or a list served from the offline catalog is not an answer: the
 /// app is offline then, and the held work would fail too. The next answer
 /// settles it, from that screen or from another one the user opened.
+///
+/// Some launches show no such screen, for instance when a notification opens a
+/// chapter. So the server's first answer to any request also starts
+/// [fallbackDelay], and the held work starts at its end at the latest. The
+/// delay does not run while the server is out of reach.
 class FirstScreenLoad {
+  FirstScreenLoad({this.fallbackDelay = const Duration(seconds: 10)});
+
+  /// Longer than a slow first screen takes, so the held work does not join it:
+  /// the library took up to 7 s on a cold server.
+  final Duration fallbackDelay;
+
   final _settled = Completer<void>();
   final _shown = <StartScreen>{};
   final _answered = <StartScreen>{};
+  Timer? _fallback;
+  var _disposed = false;
 
   bool get isSettled => _settled.isCompleted;
 
@@ -47,8 +60,24 @@ class FirstScreenLoad {
     _settleIfAnswered();
   }
 
+  /// The server answered a request, whichever sent it.
+  void serverAnswered() {
+    if (isSettled || _disposed) return;
+    _fallback ??= Timer(fallbackDelay, _settle);
+  }
+
   void _settleIfAnswered() {
-    if (!isSettled && _shown.any(_answered.contains)) _settled.complete();
+    if (_shown.any(_answered.contains)) _settle();
+  }
+
+  void _settle() {
+    _fallback?.cancel();
+    if (!isSettled) _settled.complete();
+  }
+
+  void dispose() {
+    _disposed = true;
+    _fallback?.cancel();
   }
 
   /// Returns at once when already settled. Only for work that no screen on
@@ -56,6 +85,8 @@ class FirstScreenLoad {
   Future<void> wait() => _settled.future;
 }
 
-final firstScreenLoadProvider = Provider<FirstScreenLoad>(
-  (ref) => FirstScreenLoad(),
-);
+final firstScreenLoadProvider = Provider<FirstScreenLoad>((ref) {
+  final firstScreen = FirstScreenLoad();
+  ref.onDispose(firstScreen.dispose);
+  return firstScreen;
+});

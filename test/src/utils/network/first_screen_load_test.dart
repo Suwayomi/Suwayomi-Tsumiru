@@ -113,7 +113,7 @@ class _Sources extends SourceRepository {
 
 class _History extends HistoryRepository {
   _History() : super(_client());
-  final response = Completer<List<HistoryItemDto>>();
+  var response = Completer<List<HistoryItemDto>>();
   @override
   Future<List<HistoryItemDto>> getReadingHistory({
     int maxChapters = 2000,
@@ -173,6 +173,56 @@ void main() {
       firstScreen.shown(StartScreen.browse);
 
       expect(firstScreen.isSettled, isTrue);
+    });
+  });
+
+  group('the fallback delay', () {
+    late FirstScreenLoad firstScreen;
+    setUp(() => firstScreen = FirstScreenLoad());
+    tearDown(() => firstScreen.dispose());
+
+    testWidgets('starts the held work when no main screen is shown', (
+      tester,
+    ) async {
+      firstScreen.serverAnswered();
+      await tester.pump(const Duration(milliseconds: 9900));
+      expect(firstScreen.isSettled, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(firstScreen.isSettled, isTrue);
+    });
+
+    testWidgets('does not run before the server answers', (tester) async {
+      firstScreen.shown(StartScreen.history);
+      await tester.pump(const Duration(minutes: 5));
+      expect(firstScreen.isSettled, isFalse);
+    });
+
+    testWidgets('counts from the first answer, not the latest', (tester) async {
+      firstScreen.serverAnswered();
+      await tester.pump(const Duration(seconds: 6));
+      firstScreen.serverAnswered();
+      await tester.pump(const Duration(seconds: 5));
+      expect(firstScreen.isSettled, isTrue);
+    });
+
+    testWidgets('leaves no timer once the screen answered', (tester) async {
+      firstScreen
+        ..serverAnswered()
+        ..shown(StartScreen.library)
+        ..answered(StartScreen.library)
+        ..serverAnswered();
+      expect(firstScreen.isSettled, isTrue);
+      // The binding fails the test on a pending timer.
+    });
+
+    testWidgets('stops with its session', (tester) async {
+      firstScreen
+        ..serverAnswered()
+        ..dispose()
+        ..serverAnswered();
+      await tester.pump(const Duration(minutes: 1));
+      expect(firstScreen.isSettled, isFalse);
     });
   });
 
@@ -257,6 +307,23 @@ void main() {
       history.response.complete(const []);
       await container.read(readingHistoryProvider.future);
 
+      expect(gate().isSettled, isTrue);
+    });
+
+    test('the history reports the list its Retry got', () async {
+      gate().shown(StartScreen.history);
+      container.listen(readingHistoryProvider, (_, _) {}, onError: (_, _) {});
+      final pending = container.read(readingHistoryProvider.future);
+      history.response.completeError(StateError('server down'));
+      await pending.then<void>((_) {}, onError: (Object _) {});
+      expect(gate().isSettled, isFalse);
+
+      final notifier = container.read(readingHistoryProvider.notifier);
+      await notifier.refresh();
+      expect(gate().isSettled, isFalse, reason: 'it failed again');
+
+      history.response = Completer()..complete(const []);
+      await notifier.refresh();
       expect(gate().isSettled, isTrue);
     });
 

@@ -33,6 +33,7 @@ class ReadingHistory extends _$ReadingHistory {
   }
 
   Future<void> refresh() async {
+    final firstScreen = ref.read(firstScreenLoadProvider);
     // Retain current items while the pull-to-refresh indicator shows progress.
     final inLibrary = ref.read(historyFilterInLibraryProvider);
     final result = await AsyncValue.guard(
@@ -40,8 +41,10 @@ class ReadingHistory extends _$ReadingHistory {
           .read(historyRepositoryProvider)
           .getReadingHistory(inLibrary: inLibrary),
     );
-    if (!ref.mounted) return;
     final items = result.asData?.value;
+    // The error view's Retry comes here, not through [build].
+    if (items != null) firstScreen.answered(StartScreen.history);
+    if (!ref.mounted) return;
     if (items != null) state = AsyncData(items);
   }
 }
