@@ -250,20 +250,24 @@ class AccountSessionStartup {
   }
 
   /// Verifies the server and the account again when the last verification is
-  /// at least [age] old. Another server cannot take the address without
-  /// cutting the socket, so a new connection asks for a recent one.
+  /// at least [age] old, or got no answer. Another server cannot take the
+  /// address without cutting the socket, so a new connection asks for a recent
+  /// one.
   void _verifyIfOlderThan(Duration age) {
     if (!_current || container.read(authTypeKeyProvider) != AuthType.uiLogin) {
       return;
     }
-    // One that failed runs again by itself.
     final verified = container.read(verifiedServerInstanceIdProvider);
+    if (verified.isLoading) return;
     final last = _verifiedAt;
-    if (verified.isLoading ||
-        verified.hasError ||
-        (last != null &&
-            // As in [isRecentAccountCheck], for a clock set back.
-            accountAccessClock().difference(last).abs() < age)) {
+    final error = verified.error;
+    // One that failed runs again by itself, up to minutes later. The server
+    // answers now: one that got no answer need not wait.
+    if (error != null
+        ? !isUnansweredCheck(error)
+        : last != null &&
+              // As in [isRecentAccountCheck], for a clock set back.
+              accountAccessClock().difference(last).abs() < age) {
       return;
     }
     container.invalidate(verifiedServerInstanceIdProvider);

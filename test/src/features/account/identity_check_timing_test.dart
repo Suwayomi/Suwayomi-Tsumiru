@@ -7,6 +7,7 @@
 // When the app verifies that the server and the account are still the same.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -48,6 +49,9 @@ void main() {
   late List<String> requests;
   late String catalogue;
   late bool failing;
+
+  /// No request reaches the server.
+  late bool cut;
   late int launches;
   late DateTime now;
 
@@ -76,7 +80,7 @@ void main() {
   }) async {
     requests = [];
     catalogue = 'catalog';
-    failing = false;
+    failing = cut = false;
     launches = 0;
     gate = accountGate = null;
     FlutterSecureStorage.setMockInitialValues({
@@ -105,6 +109,11 @@ void main() {
             .name!
             .value;
         requests.add(operation);
+        if (cut) {
+          throw const ServerException(
+            originalException: SocketException('Network is unreachable'),
+          );
+        }
         if (operation == 'OfflineServerIdentity') await gate?.future;
         if (operation == 'CurrentAccount') await accountGate?.future;
         if (failing) {
@@ -252,6 +261,41 @@ void main() {
     connect();
     await settle();
     expect(requests, isEmpty);
+  });
+
+  test('a verification that got no answer runs again once one comes', () async {
+    await setup();
+    final startup = await launch();
+    final socket = openSocket();
+    Future<void> failInBackground() async {
+      cut = true;
+      container.invalidate(verifiedServerInstanceIdProvider);
+      await settle();
+      expect(container.read(verifiedServerInstanceIdProvider).hasError, isTrue);
+      expect(authorized(), isTrue);
+      cut = false;
+      requests.clear();
+    }
+
+    await failInBackground();
+    socket.add(SocketConnectionState.connected);
+    await settle();
+    expect(verifications(), 1);
+    expect(container.read(verifiedServerInstanceIdProvider).hasError, isFalse);
+
+    // The account check answers before the socket is back.
+    socket.add(SocketConnectionState.notConnected);
+    await failInBackground();
+    expect(await startup.verifiedSinceReturn(), isTrue);
+    await settle();
+    expect(verifications(), 1);
+    expect(container.read(verifiedServerInstanceIdProvider).hasError, isFalse);
+
+    await failInBackground();
+    await renewToken('renewed');
+    await settle();
+    expect(verifications(), 1);
+    expect(container.read(verifiedServerInstanceIdProvider).hasError, isFalse);
   });
 
   test('without accounts a new connection verifies nothing', () async {

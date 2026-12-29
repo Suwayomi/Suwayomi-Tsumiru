@@ -125,7 +125,8 @@ final _identityCheckBackoffProvider = Provider<CheckRetryBackoff>(
 );
 
 /// The id of the server and account in use, verified by asking the server.
-/// Offline work is authorized only while the last verification succeeded.
+/// Offline work is authorized until a verification proves another server or
+/// account, or the server refuses it; one that got no answer proves nothing.
 /// Verified when the account or the address changes, at the startup passes and
 /// after a reconnection of the socket; while the socket stays connected, a new
 /// access token verifies again only past [identityCheckMaxAge].
@@ -218,8 +219,10 @@ Future<String> _verifyServerInstanceId(Ref ref) async {
     });
     if (!committed) throw StateError('Authentication session changed');
     return id;
-  } catch (_) {
-    if (valid()) {
+  } catch (error) {
+    // Android cuts the network of an app in the background: revoking then
+    // would stop the background downloads until the app is opened again.
+    if (!isUnansweredCheck(error) && valid()) {
       await store.commitForSession(sessionEpoch, () async {
         if (valid()) await controls.setIdentityAuthorized(false);
       });
@@ -255,14 +258,18 @@ Future<String> serverInstanceId(Ref ref) async {
   return ref.watch(verifiedServerInstanceIdProvider.future);
 }
 
+/// Whether a check failed because no server answered it.
+bool isUnansweredCheck(Object error) => isConnectionError(
+  error is OperationMessageException ? error.exception : error,
+);
+
 String? cachedServerIdForFailure({
   required Object error,
   required String currentAddress,
   required String? cachedAddress,
   required String? cachedId,
 }) {
-  final cause = error is OperationMessageException ? error.exception : error;
-  if (!isConnectionError(cause) ||
+  if (!isUnansweredCheck(error) ||
       cachedAddress != currentAddress ||
       cachedId == null ||
       cachedId.isEmpty) {
