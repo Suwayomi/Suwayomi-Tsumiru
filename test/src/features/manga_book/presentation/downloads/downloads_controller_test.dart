@@ -59,11 +59,12 @@ Map<String, dynamic> _dequeued(Map<String, dynamic> item) => {
 DownloadUpdatesDto _feedMessage({
   bool omitted = false,
   List<Map<String, dynamic>> updates = const [],
+  List<Map<String, dynamic>>? initial,
 }) => DownloadUpdatesDto.fromJson({
   'state': 'STARTED',
   'omittedUpdates': omitted,
   'updates': updates,
-  'initial': null,
+  'initial': initial,
   '__typename': 'DownloadUpdates',
 });
 
@@ -148,6 +149,65 @@ void main() {
 
     await controller.moveSeries(1, toTop: false);
     expect(container.read(downloadsChapterIdsProvider), [10, 12, 14, 11, 13]);
+  });
+
+  group('the queue sent on a new subscription', () {
+    final both = [
+      _queueItem(chapterId: 10, position: 0),
+      _queueItem(chapterId: 11, position: 1),
+    ];
+
+    Future<(ProviderContainer, StreamController<DownloadUpdatesDto?>)> start(
+      _FakeRepo repo,
+    ) async {
+      final feed = StreamController<DownloadUpdatesDto?>();
+      addTearDown(feed.close);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith((ref) => feed.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      expect(container.read(downloadsChapterIdsProvider), [10, 11]);
+      return (container, feed);
+    }
+
+    for (final (name, initial, expected) in [
+      ('drops a chapter that finished meanwhile', [both[1]], [11]),
+      ('empties a queue that finished meanwhile', <Never>[], <int>[]),
+    ]) {
+      test(name, () async {
+        final (container, feed) = await start(
+          _FakeRepo.scripted([() async => _status('STARTED', both)]),
+        );
+        feed.add(_feedMessage(initial: initial));
+        await pumpEventQueue();
+        expect(container.read(downloadsChapterIdsProvider), expected);
+      });
+    }
+
+    test('is not undone by a re-read started before it', () async {
+      final slow = Completer<DownloadStatusDto?>();
+      final repo = _FakeRepo.scripted([
+        () async => _status('STARTED', both),
+        () => slow.future,
+        () async => _status('STOPPED', const []),
+      ]);
+      final (container, feed) = await start(repo);
+      feed.add(_feedMessage(omitted: true));
+      await pumpEventQueue();
+      expect(repo.fetches, 2);
+
+      feed.add(_feedMessage(initial: const []));
+      await pumpEventQueue();
+      slow.complete(_status('STARTED', both));
+      await pumpEventQueue();
+      expect(container.read(downloadsChapterIdsProvider), isEmpty);
+      expect(repo.fetches, 3, reason: 'it reads again instead');
+    });
   });
 
   group('omitted updates', () {

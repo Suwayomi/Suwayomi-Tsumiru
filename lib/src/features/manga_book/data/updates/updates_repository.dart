@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/network/retry_on_socket_change.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/manga_model.dart';
@@ -333,11 +334,13 @@ UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
 Future<UpdateProgressDto?> updateProgressSummary(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgress();
+    retryOnSocketChange(
+        ref, ref.watch(updatesRepositoryProvider).updateProgress);
 
 @riverpod
 Future<String?> libraryLastUpdated(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).lastUpdateTimestamp();
+    retryOnSocketChange(
+        ref, ref.watch(updatesRepositoryProvider).lastUpdateTimestamp);
 
 /// Share one progress subscription across features to avoid duplicate server subscriptions.
 @riverpod
@@ -362,7 +365,8 @@ Future<List<MangaDto>> failedUpdates(Ref ref) {
       ref.invalidateSelf();
     }
   });
-  return ref.watch(updatesRepositoryProvider).failedUpdates();
+  return retryOnSocketChange(
+      ref, ref.watch(updatesRepositoryProvider).failedUpdates);
 }
 
 @riverpod
@@ -372,5 +376,7 @@ Future<int> failedUpdateCount(Ref ref) async {
       ref.invalidateSelf();
     }
   });
-  return await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+  final count = await retryOnSocketChange(
+      ref, ref.watch(updatesRepositoryProvider).failedUpdateCount);
+  return count ?? 0;
 }
