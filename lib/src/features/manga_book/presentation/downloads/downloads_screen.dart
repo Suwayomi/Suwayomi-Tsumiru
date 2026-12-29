@@ -158,6 +158,10 @@ class DownloadsScreen extends HookConsumerWidget {
     final showRetry = !onDeviceTab && visibleErrored.isNotEmpty;
     final showClear = !onDeviceTab && visibleIds.isNotBlank;
     final showToggle = desktop && !onDeviceTab && visibleIds.isNotEmpty;
+    final showDeviceRetry =
+        onDeviceTab &&
+        (ref.watch(offlineSeriesProvider).value?.any((s) => s.failed > 0) ??
+            false);
     final toggleLabel = downloaderRunState == DownloaderState.STARTED
         ? context.l10n.pause
         : context.l10n.resume;
@@ -191,6 +195,14 @@ class DownloadsScreen extends HookConsumerWidget {
             });
             result.showToastOnError(toast);
           },
+          icon: FluentIcons.replay_24_regular,
+        ),
+      if (showDeviceRetry)
+        queueAction(
+          label: context.l10n.retryAll,
+          compact: compact,
+          tooltip: canDownload ? null : context.l10n.accountPermissionDenied,
+          onPressed: !canDownload ? null : () => retryDeviceChapters(ref),
           icon: FluentIcons.replay_24_regular,
         ),
       if (showClear)
@@ -317,7 +329,7 @@ class DownloadsScreen extends HookConsumerWidget {
                 final compact = _downloadsToolbarIsCompact(
                   context,
                   constraints,
-                  showRetry: showRetry,
+                  showRetry: showRetry || showDeviceRetry,
                   showClear: showClear,
                   showToggle: showToggle,
                   retryLabel: context.l10n.retryAll,

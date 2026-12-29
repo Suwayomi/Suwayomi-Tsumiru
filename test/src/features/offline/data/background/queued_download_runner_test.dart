@@ -49,6 +49,7 @@ void main() {
   late bool stopped;
   late bool capReached;
   late bool serverDownloaded;
+  late Set<int> waitingIds;
   late Future<bool> Function(int) enqueue;
   late Future<QueuedAttempt> Function(QueuedChapterSpec) attempt;
 
@@ -82,6 +83,7 @@ void main() {
           ).copyWith(serverIsDownloaded: serverDownloaded),
       ],
       enqueueServer: enqueue,
+      waitingServerIds: () async => waitingIds,
       download: (row, chapter) async {
         expect(row.id, chapter.chapterId);
         downloads.add(chapter.chapterId);
@@ -108,6 +110,7 @@ void main() {
     stopped = false;
     capReached = false;
     serverDownloaded = true;
+    waitingIds = {};
     enqueue = (_) async => throw StateError('Already downloaded');
     attempt = stage;
   });
@@ -129,6 +132,25 @@ void main() {
       attempt = stage;
       await run();
       expect(downloads, [1]);
+    },
+  );
+
+  test(
+    'a waiting chapter is requested without spending retries or logging an error',
+    () async {
+      serverDownloaded = false;
+      waitingIds = {1};
+      ledger = const CatchupLedger(queuedServerRetries: {'1:0': 5});
+      var requests = 0;
+      enqueue = (_) async {
+        requests++;
+        return true;
+      };
+      final result = await run();
+      expect(requests, 1);
+      expect(result.interrupted, isFalse);
+      expect(ledger.queuedServerRetries, {'1:0': 5});
+      expect((await log.parse()).whereType<ChapterEntry>(), isEmpty);
     },
   );
 

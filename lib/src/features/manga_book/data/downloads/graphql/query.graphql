@@ -55,3 +55,14 @@ query GetDownloadStatus {
     ...DownloadStatusDto
   }
 }
+
+query GetDownloadQueueState {
+  downloadStatus {
+    queue {
+      state
+      chapter {
+        id
+      }
+    }
+  }
+}

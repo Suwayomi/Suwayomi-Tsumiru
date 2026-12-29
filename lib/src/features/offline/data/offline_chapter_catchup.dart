@@ -306,6 +306,7 @@ Future<bool> _runWorkerObligations(OfflineRead read) async {
           serverFetchRetries: retries,
           queuedServerRetries: queuedServerRetries,
           queuedDownloadRetries: queuedDownloadRetries,
+          idleServerFetchRuns: 0,
         ),
       );
     } finally {
@@ -680,6 +681,21 @@ Future<bool> _reconcileTracked(
                 throw StateError('Authentication session changed');
               }
               awaitingServerDownloads.add(mangaId);
+            } catch (_) {
+              enqueueFailed = true;
+              rethrow;
+            }
+          },
+          waitingChapterIds: () async {
+            if (!current()) throw StateError('Authentication session changed');
+            try {
+              final waiting = await container
+                  .read(downloadsRepositoryProvider)
+                  .getWaitingChapterIds();
+              if (!current()) {
+                throw StateError('Authentication session changed');
+              }
+              return waiting;
             } catch (_) {
               enqueueFailed = true;
               rethrow;

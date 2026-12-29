@@ -143,6 +143,84 @@ void main() {
     expect(downloaded, isEmpty);
   });
 
+  test(
+    'a chapter the server still queues is never charged, and a failed one gives up after 5',
+    () async {
+      await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+      await db.setKeepRule(1, OfflineKeepRule.all, 3);
+      await seedChapter(1, 1, serverDl: false);
+      await seedChapter(2, 2, serverDl: false);
+      for (var attempt = 0; attempt < 5; attempt++) {
+        await db.incrementServerFetchAttempts(1);
+      }
+      final requested = <int>[];
+      for (var pass = 0; pass < 7; pass++) {
+        await OfflineReconciler(
+          db: db,
+          nets: SafetyNetConfig.off,
+          onDownload: (_) async {},
+          onEvict: (_) async {},
+          now: DateTime(2026),
+          onServerDownload: (ids) async => requested.addAll(ids),
+          waitingChapterIds: () async => {1},
+        ).reconcileManga(1);
+      }
+      final queuedChapter = (await db.chapterById(1))!;
+      expect(queuedChapter.deviceState, OfflineDeviceState.none);
+      expect(queuedChapter.serverFetchAttempts, 5);
+      expect(requested.where((id) => id == 1), hasLength(7));
+      expect(requested.where((id) => id == 2), hasLength(5));
+      expect(
+        (await db.chapterById(2))!.deviceState,
+        OfflineDeviceState.error,
+      );
+    },
+  );
+
+  test(
+    'a chapter given up on is queued again once the server has it under nUnread',
+    () async {
+      await db.upsertMangaMetadata(id: 1, title: 'M', updatedAt: DateTime(2026));
+      await db.setKeepRule(1, OfflineKeepRule.nUnread, 3);
+      await seedChapter(1, 1, dev: OfflineDeviceState.error);
+      await seedChapter(2, 2, dev: OfflineDeviceState.error);
+      for (var attempt = 0; attempt < 5; attempt++) {
+        await db.incrementServerFetchAttempts(1);
+      }
+      await db.incrementServerFetchAttempts(2);
+      Future<ReconcilePlan> pass(Future<void> Function(int id) onDownload) =>
+          OfflineReconciler(
+            db: db,
+            nets: SafetyNetConfig.off,
+            onDownload: onDownload,
+            onEvict: (_) async {},
+            now: DateTime(2026, 3, 1),
+          ).reconcileManga(1);
+
+      final preview = await OfflineReconciler(
+        db: db,
+        nets: SafetyNetConfig.off,
+        onDownload: (_) async {},
+        onEvict: (_) async {},
+        now: DateTime(2026, 3, 1),
+      ).preview(1);
+      expect(preview.effective, isTrue);
+      final refused = await pass((_) async {});
+      expect(refused.toDownload, {1});
+      final refusedChapter = (await db.chapterById(1))!;
+      expect(refusedChapter.deviceState, OfflineDeviceState.error);
+      expect(refusedChapter.serverFetchAttempts, 5);
+
+      final queued = <int>[];
+      await pass((id) async {
+        queued.add(id);
+        await db.setChapterDeviceState(id, OfflineDeviceState.queued);
+      });
+      expect(queued, [1]);
+      expect((await db.chapterById(1))!.serverFetchAttempts, 0);
+    },
+  );
+
   // ── RC6: orphaned chapters are evicted ──────────────────────────────────────
 
   // ── RC5: convergence under storage cap ──────────────────────────────────────

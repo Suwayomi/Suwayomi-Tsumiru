@@ -211,6 +211,7 @@ Future<bool> runCatchupDownloads({
     )) {
       return true;
     }
+    final pendingAtStart = ledger.pendingServerFetch.keys.toSet();
     var downloaded = 0;
     var runBytes = 0;
     var storedBytes = 0;
@@ -273,6 +274,16 @@ Future<bool> runCatchupDownloads({
       }
     }
 
+    // One queue read per run, taken before the first enqueue so ERROR items are still visible.
+    Future<Set<int>?>? waitingRead;
+    Future<Set<int>?> waitingServerIds() => waitingRead ??=
+        fetchWaitingServerChapterIds(target: target, record: record, broker: broker);
+    Future<bool> requestServerChapter(int chapterId) async {
+      final ok = await _enqueueServerDownload(target, record, broker, chapterId);
+      if (ok) (await waitingServerIds())?.add(chapterId);
+      return ok;
+    }
+
     final queued = await runQueuedDownloads(
       spec: spec,
       ledger: ledger,
@@ -280,8 +291,8 @@ Future<bool> runCatchupDownloads({
       log: log,
       fetchChapters: (mangaId) async =>
           (await _fetchMangaChapters(target, record, broker, mangaId))?.rows,
-      enqueueServer: (chapterId) =>
-          _enqueueServerDownload(target, record, broker, chapterId),
+      enqueueServer: requestServerChapter,
+      waitingServerIds: waitingServerIds,
       download: (row, chapter) => trackedDownload(
         row: row,
         mangaId: chapter.mangaId,
@@ -401,13 +412,23 @@ Future<bool> runCatchupDownloads({
           generations.remove(row.id);
         }
         final key = '${row.id}:$generation';
-        final serverSpent = math.max(
-          retries[row.id] ?? 0,
-          math.max(
-            ledger.queuedServerRetries[key] ?? 0,
-            mangaSpec.serverFetchAttempts[row.id] ?? 0,
-          ),
-        );
+        if (row.serverIsDownloaded) {
+          retries.remove(row.id);
+          if (ledger.queuedServerRetries.containsKey(key)) {
+            ledger = ledger.copyWith(
+              queuedServerRetries: {...ledger.queuedServerRetries}..remove(key),
+            );
+          }
+        }
+        final serverSpent = row.serverIsDownloaded
+            ? 0
+            : math.max(
+                retries[row.id] ?? 0,
+                math.max(
+                  ledger.queuedServerRetries[key] ?? 0,
+                  mangaSpec.serverFetchAttempts[row.id] ?? 0,
+                ),
+              );
         final deviceSpent = math.max(
           dlRetries[row.id] ?? 0,
           ledger.queuedDownloadRetries[key] ?? 0,
@@ -425,9 +446,15 @@ Future<bool> runCatchupDownloads({
       for (final r in chapters.rows) {
         final serverFetchSpent = retries[r.id] ?? 0;
         final downloadSpent = dlRetries[r.id] ?? 0;
-        if ((r.serverIsDownloaded ||
-                serverFetchSpent < catchupMaxChapterAttempts) &&
-            downloadSpent < catchupMaxChapterAttempts) {
+        var serverExhausted =
+            !r.serverIsDownloaded &&
+            serverFetchSpent >= catchupMaxChapterAttempts;
+        if (serverExhausted) {
+          final waiting = await waitingServerIds();
+          if (waiting == null) return false;
+          serverExhausted = !waiting.contains(r.id);
+        }
+        if (!serverExhausted && downloadSpent < catchupMaxChapterAttempts) {
           continue;
         }
         exhausted.add(r.id);
@@ -526,7 +553,10 @@ Future<bool> runCatchupDownloads({
         try {
           if (!row.serverIsDownloaded) {
             final spent = retries[chapterId] ?? 0;
-            if (spent >= catchupMaxChapterAttempts) {
+            final waiting = await waitingServerIds();
+            if (waiting == null) return false;
+            final isWaiting = waiting.contains(chapterId);
+            if (!isWaiting && spent >= catchupMaxChapterAttempts) {
               recordDiagnostic(
                 '[${DateTime.now().toIso8601String()}] offline-catchup: '
                 'skip-chapter mangaId=$mangaId chapterId=$chapterId '
@@ -536,12 +566,7 @@ Future<bool> runCatchupDownloads({
               serverFetch.remove(chapterId);
               continue;
             }
-            final ok = await _enqueueServerDownload(
-              target,
-              record,
-              broker,
-              chapterId,
-            );
+            final ok = await requestServerChapter(chapterId);
             recordDiagnostic(
               '[${DateTime.now().toIso8601String()}] offline-catchup: '
               'asking-server-to-fetch mangaId=$mangaId chapterId=$chapterId '
@@ -550,7 +575,7 @@ Future<bool> runCatchupDownloads({
             );
             if (ok) {
               serverFetch[chapterId] = mangaId;
-              retries[chapterId] = spent + 1;
+              if (!isWaiting) retries[chapterId] = spent + 1;
               if (!await persistProgress()) return true;
             }
             continue;
@@ -680,6 +705,18 @@ Future<bool> runCatchupDownloads({
         backfilledMangaIds: {...ledger.backfilledMangaIds, mangaId},
       );
       if (!await persistProgress()) return true;
+    }
+    await catchupStore.reload();
+    if (catchupStore.catalogServerId == spec.serverId) {
+      final newWork = ledger.pendingServerFetch.keys.any(
+        (id) => !pendingAtStart.contains(id),
+      );
+      final idle =
+          downloaded == 0 && ledger.pendingServerFetch.isNotEmpty && !newWork;
+      ledger = ledger.copyWith(
+        idleServerFetchRuns: idle ? ledger.idleServerFetchRuns + 1 : 0,
+      );
+      await catchupStore.writeLedger(spec.serverId, ledger);
     }
     recordDiagnostic(
       '[${DateTime.now().toIso8601String()}] offline-catchup: '
