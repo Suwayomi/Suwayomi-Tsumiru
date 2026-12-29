@@ -172,7 +172,10 @@ void main() {
     }
 
     /// Opens the page, leaves it, and returns the check still waiting.
-    Future<void> leave({required bool deviceCopy}) async {
+    Future<void> leave({
+      required bool deviceCopy,
+      bool chaptersChanged = false,
+    }) async {
       final provider = mangaWithIdProvider(mangaId: 1);
       final page = container.listen(provider, (_, _) {});
       if (deviceCopy) {
@@ -182,10 +185,13 @@ void main() {
         container,
         mangaId: 1,
         categoryId: 1,
+        chaptersChanged: chaptersChanged,
       );
       page.close();
       await pumpEventQueue();
-      expect(libraryFetches, 1, reason: 'nothing is known yet');
+      if (!chaptersChanged) {
+        expect(libraryFetches, 1, reason: 'nothing is known yet');
+      }
       return check;
     }
 
@@ -236,6 +242,26 @@ void main() {
       libraryGate.complete();
       await pumpEventQueue();
       expect(libraryFetches, 2);
+    });
+
+    test('a changed chapter refetches the library without waiting', () async {
+      await open(deviceCopy: false);
+      // The series request never answers.
+      await leave(deviceCopy: false, chaptersChanged: true);
+      await pumpEventQueue();
+      expect(libraryFetches, 2);
+    });
+
+    test('a changed chapter replaces a refetch already running', () async {
+      await open(deviceCopy: true);
+      libraryGate = Completer();
+      container.invalidate(libraryMangaListProvider);
+      await pumpEventQueue();
+      expect(libraryFetches, 2);
+      await leave(deviceCopy: true, chaptersChanged: true);
+      libraryGate.complete();
+      await pumpEventQueue();
+      expect(libraryFetches, 3);
     });
   });
 }
