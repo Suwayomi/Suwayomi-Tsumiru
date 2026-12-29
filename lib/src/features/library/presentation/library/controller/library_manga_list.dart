@@ -160,8 +160,9 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
 ///
 /// The library list leaves the field out because it is its costliest on H2.
 /// Only watched while that filter is set, this complementary request follows
-/// each library refetch. Null offline or on failure: the filter then counts no
-/// series as having duplicates, as with a catalog-served list.
+/// each library refetch. Null offline: the filter then counts no series as
+/// having duplicates, as with a catalog-served list. A failure is an error, as
+/// that answer would show an empty library.
 @riverpod
 Future<Set<int>?> libraryDuplicateChapterIds(Ref ref) async {
   final sessionCurrent = watchAuthSession(ref);
@@ -175,9 +176,10 @@ Future<Set<int>?> libraryDuplicateChapterIds(Ref ref) async {
   final watch = Stopwatch()..start();
   try {
     final ids = await categoryRepository.getLibraryDuplicateChapterIds();
+    if (ids == null) throw StateError('Incomplete duplicate chapters answer');
     recordDiagnostic(
       '[${DateTime.now().toIso8601String()}] library-duplicates: '
-      'ids=${ids?.length} ms=${watch.elapsedMilliseconds}\n',
+      'ids=${ids.length} ms=${watch.elapsedMilliseconds}\n',
     );
     return ids;
   } catch (e) {
@@ -187,7 +189,7 @@ Future<Set<int>?> libraryDuplicateChapterIds(Ref ref) async {
         'ms=${watch.elapsedMilliseconds} error=${e.runtimeType}: $e\n',
       ),
     );
-    return null;
+    rethrow;
   }
 }
 
