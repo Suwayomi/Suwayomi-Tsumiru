@@ -267,6 +267,30 @@ void main() {
       },
     );
 
+    test('migrate on unmatched entry needs consent to remove the source', () async {
+      final repo = FakeMigrationRepository();
+      final unmatched = entry(1, to: 100)
+        ..toChaptersLoaded = true
+        ..toChapterCount = 2
+        ..toUnmatchedState = 1
+        ..targetInspected = true;
+      final runner = makeRunner(
+        repo: repo,
+        journal: journal,
+        entries: [unmatched],
+      );
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.copyCalls, isEmpty);
+      expect(repo.removeCalls, isEmpty);
+      expect(runner.entries.single.phase, BulkEntryPhase.failed);
+      runner.acceptUnmatched(1, 100, 1);
+      runner.approve(1);
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.copyCalls, [1]);
+      expect(repo.removeCalls, [1]);
+      expect(runner.entries.single.phase, BulkEntryPhase.done);
+    });
+
   });
 
   group('self-target refusal', () {

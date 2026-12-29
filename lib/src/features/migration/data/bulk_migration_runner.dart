@@ -265,7 +265,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Blocked targets never migrate (progress would be lost); copy may proceed.
+  /// Targets with a non-unmatched block never migrate; copy may proceed.
   Future<void> commit({required bool deleteSource}) async {
     for (final e in _entries) {
       if (e.toMangaId != null &&
@@ -284,9 +284,11 @@ class BulkMigrationRunner extends ChangeNotifier {
     try {
       if (deleteSource) {
         for (final e in candidates) {
-          if (e.phase != BulkEntryPhase.ready ||
-              e.toMangaId == null ||
-              e.targetInspected) {
+          if (e.phase != BulkEntryPhase.ready || e.toMangaId == null) {
+            continue;
+          }
+          if (e.targetInspected) {
+            if (e.needsUnmatchedConsent) _refuse(e);
             continue;
           }
           final toId = e.toMangaId;
@@ -294,7 +296,8 @@ class BulkMigrationRunner extends ChangeNotifier {
           if (!e.targetInspected ||
               e.toMangaId != toId ||
               e.phase != BulkEntryPhase.ready ||
-              e.blocksMigrate) {
+              e.blocksMigrate ||
+              e.needsUnmatchedConsent) {
             _refuse(e);
           }
         }
@@ -305,7 +308,8 @@ class BulkMigrationRunner extends ChangeNotifier {
                 e.phase == BulkEntryPhase.ready &&
                 e.toMangaId != null &&
                 !e.isSelfTarget &&
-                (!deleteSource || !e.blocksMigrate),
+                (!deleteSource ||
+                    (!e.blocksMigrate && !e.needsUnmatchedConsent)),
           )
           .map((e) {
             final snapshot = _capture(e, deleteSource);
@@ -363,7 +367,8 @@ class BulkMigrationRunner extends ChangeNotifier {
         if (!e.targetInspected ||
             e.toMangaId != toId ||
             e.phase != BulkEntryPhase.ready ||
-            e.blocksMigrate) {
+            e.blocksMigrate ||
+            e.needsUnmatchedConsent) {
           _refuse(e);
           return;
         }
@@ -393,6 +398,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       options: options.copyWith(
         deleteSource: deleteSource,
         overwriteExistingTracking: e.overwriteTracking,
+        acceptedUnmatched: e.acceptedUnmatched,
       ),
       toMangaId: e.toMangaId!,
       inspectionGeneration: e.inspectionGeneration,
@@ -406,7 +412,12 @@ class BulkMigrationRunner extends ChangeNotifier {
       return false;
     }
     if (e.isSelfTarget) return false;
-    if (s.deleteSource && (!e.targetInspected || e.blocksMigrate)) return false;
+    if (s.deleteSource &&
+        (!e.targetInspected ||
+            e.blocksMigrate ||
+            e.needsUnmatchedConsent)) {
+      return false;
+    }
     return true;
   }
 
@@ -568,6 +579,11 @@ class BulkMigrationRunner extends ChangeNotifier {
     if (e != null && e.toMangaId != null) _set(e, BulkEntryPhase.ready);
   }
 
+  void acceptUnmatched(int fromMangaId, int? targetId, int count) {
+    final e = _byId(fromMangaId);
+    if (e != null && e.toMangaId == targetId) e.acceptedUnmatched = count;
+  }
+
   void skip(int fromMangaId) {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
@@ -586,6 +602,25 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> prepareRow(int fromMangaId) async {
+    if (_inFlight.contains(fromMangaId)) return;
+    final e = _byId(fromMangaId);
+    if (e == null || e.toMangaId == null) return;
+    if (e.phase == BulkEntryPhase.failed ||
+        e.phase == BulkEntryPhase.dirtyBlocked) {
+      retryEntry(fromMangaId);
+    }
+    if (e.targetInspected) return;
+    _inFlight.add(fromMangaId);
+    notifyListeners();
+    try {
+      await inspectTarget(fromMangaId);
+    } finally {
+      _inFlight.remove(fromMangaId);
+      notifyListeners();
+    }
+  }
+
   Future<void> retryOne(int fromMangaId) async {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
@@ -593,6 +628,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     retryEntry(fromMangaId);
     if (e.toMangaId == null) {
       await semaphore.withPermit(() => _searchOne(e), _token);
+      await inspectTarget(fromMangaId);
     } else {
       await commitOne(fromMangaId, deleteSource: e.lastDeleteSource ?? false);
     }
@@ -652,6 +688,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     e.targetInLibrary = false;
     e.collidingTrackerIds = const {};
     e.overwriteTracking = false;
+    e.acceptedUnmatched = 0;
   }
 
   /// Requeues retryable entries for search/commit and resets cancellation.

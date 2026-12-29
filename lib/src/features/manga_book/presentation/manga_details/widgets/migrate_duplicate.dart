@@ -20,6 +20,7 @@ import '../../../../migration/domain/migration_models.dart';
 import '../../../../migration/presentation/migration_block_reason_text.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../domain/manga/manga_model.dart';
+import '../controller/manga_details_controller.dart';
 
 /// Uses the migration runner and pinned target to preserve safety gates; returns true on completion.
 Future<bool> migrateDuplicateIntoCandidate(
@@ -68,6 +69,43 @@ Future<bool> migrateDuplicateIntoCandidate(
     allowSameSource: true,
   );
 
+  final entry = runner.entries.single;
+  var attempt = await _commitWithProgress(context, runner, from);
+  if (!attempt.done && runner.isCancelled) return false;
+  if (!attempt.done && context.mounted && entry.needsUnmatchedConsent) {
+    final count = entry.toUnmatchedState;
+    final consent = await confirmAction(
+      context,
+      title: context.l10n.migrationActionMigrate,
+      message: context.l10n.migrationUnmatchedWarning(count),
+      action: context.l10n.migrationActionMigrate,
+    );
+    if (!context.mounted || !consent) return false;
+    runner.acceptUnmatched(from.id, to.id, count);
+    runner.approve(from.id);
+    attempt = await _commitWithProgress(context, runner, from);
+    if (!attempt.done && runner.isCancelled) return false;
+  }
+  final failure = attempt.blockReason;
+  if (!attempt.done && failure != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(failure)),
+      snackBarAnimationStyle: context.snackBarMotionStyle,
+    );
+  }
+  if (attempt.done && context.mounted) {
+    ref.invalidate(libraryMangaListProvider);
+    ref.invalidate(mangaChapterListProvider(mangaId: to.id));
+  }
+  return attempt.done;
+}
+
+Future<({bool done, String? blockReason})> _commitWithProgress(
+  BuildContext context,
+  BulkMigrationRunner runner,
+  MangaDto from,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
   unawaited(
     showDialog<void>(
       context: context,
@@ -91,19 +129,9 @@ Future<bool> migrateDuplicateIntoCandidate(
       blockReason = _entryMessage(context, runner, from.id);
     }
   } finally {
-    if (context.mounted) {
-      Navigator.of(context).pop(); // dismiss the progress dialog
-      // Migration changes library membership, so invalidate the list on success.
-      if (done) ref.invalidate(libraryMangaListProvider);
-    }
+    navigator.pop(); // dismiss the progress dialog
   }
-  if (!done && blockReason != null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(blockReason)),
-      snackBarAnimationStyle: context.snackBarMotionStyle,
-    );
-  }
-  return done;
+  return (done: done, blockReason: blockReason);
 }
 
 bool _isDone(BulkMigrationRunner runner, int fromMangaId) {

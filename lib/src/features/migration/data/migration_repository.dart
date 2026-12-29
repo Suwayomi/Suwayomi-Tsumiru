@@ -297,7 +297,6 @@ class MigrationRepositoryImpl implements MigrationRepository {
               source: sourceChapters.map(toState).toList(),
               target: targetChapters.map(toState).toList(),
             );
-            // Unmatched chapter state must block source deletion.
             final int unmatchedState = matchResult.unmatchedState;
 
             final chapterUpdates = matchResult.patches
@@ -345,10 +344,15 @@ class MigrationRepositoryImpl implements MigrationRepository {
             }
 
             if (unmatchedState > 0) {
+              final blocksRemoval =
+                  options.deleteSource &&
+                  unmatchedState > options.acceptedUnmatched;
               warnings.add(
-                '$unmatchedState chapter(s) with read/bookmark/progress had no match on the target (likely different chapter numbering); kept the source so that data is not lost.',
+                '$unmatchedState chapter(s) with read/bookmark/progress had no match on the target (likely different chapter numbering)${blocksRemoval ? '; kept the source so that data is not lost.' : '.'}',
               );
-              hardFailure = true;
+              if (blocksRemoval) {
+                hardFailure = true;
+              }
             }
           } else {
             warnings.add(

@@ -171,6 +171,23 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
     Future<void> confirmAndCommit({required bool deleteSource}) async {
       final picked = selected.value;
       if (r == null || picked == null) return;
+      committing.value = true;
+      try {
+        await r.prepareRow(sourceManga.id);
+      } finally {
+        if (context.mounted) committing.value = false;
+      }
+      if (r.isCancelled || !context.mounted) return;
+      final consentEntry = r.entries.first;
+      final consentTargetId = consentEntry.toMangaId;
+      final warnedCount =
+          deleteSource &&
+              consentEntry.blockKind == MigrationBlockKind.unmatchedState
+          ? consentEntry.toUnmatchedState
+          : 0;
+      final description = deleteSource
+          ? l10n.migrationActionMigrateDescription
+          : l10n.migrationActionCopyDescription;
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -180,9 +197,9 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
                 : l10n.copySeriesCount(1),
           ),
           content: Text(
-            deleteSource
-                ? l10n.migrationActionMigrateDescription
-                : l10n.migrationActionCopyDescription,
+            warnedCount > 0
+                ? '$description\n\n${l10n.migrationUnmatchedWarning(warnedCount)}'
+                : description,
           ),
           actions: [
             TextButton(
@@ -209,10 +226,8 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
       committing.value = true;
       onBusyChanged?.call(true);
       try {
-        if (current.isRetryable) {
-          r.retryEntry(sourceManga.id);
-          await r.inspectTarget(sourceManga.id);
-          if (r.isCancelled || !context.mounted) return;
+        if (warnedCount > 0) {
+          r.acceptUnmatched(sourceManga.id, consentTargetId, warnedCount);
         }
         await r.commitOne(sourceManga.id, deleteSource: deleteSource);
       } finally {
@@ -377,8 +392,8 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
                           chapterCount: entry.toChapterCount,
                           chaptersLoaded: entry.toChaptersLoaded,
                           bannerMessage:
-                              blocked ??
                               failure ??
+                              blocked ??
                               (!inspecting && entry.toChaptersLoaded
                                   ? l10n.migrationReadyToMigrate
                                   : null),

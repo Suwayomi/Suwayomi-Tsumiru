@@ -222,7 +222,10 @@ class MigrationBulkRunBody extends HookConsumerWidget {
                       icon: Icon(
                         single ? FluentIcons.checkmark_24_regular : FluentIcons.checkmark_starburst_24_regular,
                       ),
-                      onPressed: complete && _migratableCount(r) > 0
+                      onPressed:
+                          complete &&
+                              _allInspected(r) &&
+                              _migratableCount(r) > 0
                           ? () => _confirm(context, r, deleteSource: true)
                           : null,
                     ),
@@ -494,6 +497,24 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           e.fromMangaId,
     };
     if (committing.isEmpty) return;
+    final warned = [
+      for (final e in r.entries)
+        if (deleteSource &&
+            committing.contains(e.fromMangaId) &&
+            e.blockKind == MigrationBlockKind.unmatchedState)
+          (
+            fromMangaId: e.fromMangaId,
+            targetId: e.toMangaId,
+            count: e.toUnmatchedState,
+          ),
+    ];
+    var unmatchedWarning = 0;
+    for (final w in warned) {
+      unmatchedWarning += w.count;
+    }
+    final description = deleteSource
+        ? l10n.migrationActionMigrateDescription
+        : l10n.migrationActionCopyDescription;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -503,9 +524,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               : l10n.copySeriesCount(committing.length),
         ),
         content: Text(
-          deleteSource
-              ? l10n.migrationActionMigrateDescription
-              : l10n.migrationActionCopyDescription,
+          unmatchedWarning > 0
+              ? '$description\n\n${l10n.migrationUnmatchedWarning(unmatchedWarning)}'
+              : description,
         ),
         actions: [
           TextButton(
@@ -525,6 +546,11 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       animationStyle: context.motionStyle,
     );
     if (ok != true || !context.mounted) return;
+    if (deleteSource && unmatchedWarning > 0) {
+      for (final w in warned) {
+        r.acceptUnmatched(w.fromMangaId, w.targetId, w.count);
+      }
+    }
 
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
@@ -593,9 +619,24 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     int fromMangaId, {
     required bool deleteSource,
   }) async {
+    if (r.isBusy(fromMangaId)) return;
+    await r.prepareRow(fromMangaId);
+    if (!context.mounted) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
+    final rowEntry = r.entries
+        .where((e) => e.fromMangaId == fromMangaId)
+        .firstOrNull;
+    final rowTargetId = rowEntry?.toMangaId;
+    final rowWarning =
+        deleteSource &&
+            rowEntry?.blockKind == MigrationBlockKind.unmatchedState
+        ? rowEntry!.toUnmatchedState
+        : 0;
+    final rowDescription = deleteSource
+        ? l10n.migrationActionMigrateDescription
+        : l10n.migrationActionCopyDescription;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -605,9 +646,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               : l10n.copySeriesCount(1),
         ),
         content: Text(
-          deleteSource
-              ? l10n.migrationActionMigrateDescription
-              : l10n.migrationActionCopyDescription,
+          rowWarning > 0
+              ? '$rowDescription\n\n${l10n.migrationUnmatchedWarning(rowWarning)}'
+              : rowDescription,
         ),
         actions: [
           TextButton(
@@ -627,6 +668,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       animationStyle: context.motionStyle,
     );
     if (confirmed != true || !context.mounted) return;
+    if (deleteSource && rowWarning > 0) {
+      r.acceptUnmatched(fromMangaId, rowTargetId, rowWarning);
+    }
     await r.commitOne(fromMangaId, deleteSource: deleteSource);
     if (r.isCancelled) return;
     int? migratedToId;
@@ -670,7 +714,23 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
-    await r.retryOne(fromMangaId);
+    final rowEntry = r.entries
+        .where((e) => e.fromMangaId == fromMangaId)
+        .firstOrNull;
+    try {
+      if (rowEntry?.lastDeleteSource == true &&
+          rowEntry?.blockKind == MigrationBlockKind.unmatchedState) {
+        await _commitRow(context, r, fromMangaId, deleteSource: true);
+        return;
+      }
+      await r.retryOne(fromMangaId);
+    } finally {
+      if (context.mounted && !r.isCancelled) {
+        for (final e in List.of(r.entries)) {
+          if (r.isCopyable(e)) await r.inspectTarget(e.fromMangaId);
+        }
+      }
+    }
     if (!context.mounted || r.isCancelled) return;
     if (_stillFailed(r, fromMangaId)) {
       messenger.showSnackBar(
@@ -707,6 +767,9 @@ int _finished(BulkMigrationRunner r) => r.entries
 bool _complete(BulkMigrationRunner r) => r.entries.every(
   (e) => e.phase != BulkEntryPhase.queued && e.phase != BulkEntryPhase.searching,
 );
+
+bool _allInspected(BulkMigrationRunner r) =>
+    r.entries.where(r.isCopyable).every((e) => e.targetInspected);
 
 int _copyableCount(BulkMigrationRunner r) =>
     r.entries.where(r.isCopyable).length;
@@ -789,7 +852,8 @@ class _CommitFooter extends StatelessWidget {
         final migrateCount = _migratableCount(runner);
         final canCopy =
             _complete(runner) && _copyableCount(runner) > 0;
-        final canCommit = _complete(runner) && migrateCount > 0;
+        final canCommit =
+            _complete(runner) && _allInspected(runner) && migrateCount > 0;
         final migrate = compact
             ? TextButton(
                 onPressed: canCommit ? () => onCommit(true) : null,
@@ -880,8 +944,8 @@ class _Row extends StatelessWidget {
       void openPreview() {
         if (targetId == null) return;
         final statusMessage =
-            blocked ??
             (_isFailed(entry) ? failure : null) ??
+            blocked ??
             (showReady ? l10n.migrationReadyToMigrate : null);
         onPreviewManga(
           MigrationPreviewTarget(

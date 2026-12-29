@@ -129,6 +129,30 @@ class _MismatchedChapters extends MangaBookRepository {
 }
 
 class _MatchingMigration extends Fake implements MigrationRepository {
+  final removed = <int>[];
+
+  @override
+  Future<MigrationCopyResult> copyMangaData(
+    int fromMangaId,
+    int toMangaId,
+    MigrationOption options, [
+    BuildContext? context,
+  ]) async => const MigrationCopyResult(
+    success: true,
+    sourceInLibrary: true,
+    migratedChapters: 1,
+    copiedSourceRecordIds: [700],
+  );
+
+  @override
+  Future<({bool success, List<String> warnings})> removeSourceManga(
+    int fromMangaId, {
+    List<int> copiedSourceRecordIds = const [],
+  }) async {
+    removed.add(fromMangaId);
+    return (success: true, warnings: const <String>[]);
+  }
+
   @override
   Future<List<MangaDto>?> searchMangaInSource(
     String sourceId,
@@ -321,15 +345,16 @@ void main() {
     expect(find.text(l10n.migrationListNoMatch), findsOneWidget);
   });
 
-  testWidgets('a target with no matching read chapters blocks Migrate', (
+  testWidgets('a target with missing read chapters offers Migrate with a warning', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1400, 1000);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+    final migration = _MatchingMigration();
     final container = await _runContainer(
-      migration: _MatchingMigration(),
+      migration: migration,
       chapters: _MismatchedChapters.new,
     );
     addTearDown(container.dispose);
@@ -337,15 +362,18 @@ void main() {
     await tester.pumpWidget(
       _app(
         container,
-        MigrationBulkRunBody(
-          data: const MigrationBulkRunData(
-            mangaIds: [1],
-            targetSourceIds: ['target'],
-            options: MigrationOption(),
+        Scaffold(
+          body: MigrationBulkRunBody(
+            data: const MigrationBulkRunData(
+              mangaIds: [1],
+              targetSourceIds: ['target'],
+              options: MigrationOption(),
+            ),
+            onBack: () {},
+            onFinished: (_) {},
+            onPreviewManga: (target) => previewedId = target.mangaId,
+            windowed: true,
           ),
-          onBack: () {},
-          onPreviewManga: (target) => previewedId = target.mangaId,
-          windowed: true,
         ),
       ),
     );
@@ -365,7 +393,15 @@ void main() {
     );
     expect(
       find.widgetWithText(TextButton, l10n.migrationMigrateNow),
-      findsNothing,
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, l10n.migrationMigrateNow),
+          )
+          .onPressed,
+      isNotNull,
     );
     expect(
       tester
@@ -375,14 +411,45 @@ void main() {
           .onPressed,
       isNotNull,
     );
+    await tester.tap(
+      find.widgetWithText(TextButton, l10n.migrationMigrateNow),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(l10n.migrationUnmatchedWarning(1)),
+      findsOneWidget,
+    );
+    final cancelLabel = MaterialLocalizations.of(
+      tester.element(find.byType(MigrationBulkRunBody)),
+    ).cancelButtonLabel;
+    await tester.tap(find.widgetWithText(TextButton, cancelLabel));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(l10n.migrationUnmatchedWarning(1)),
+      findsNothing,
+    );
+    expect(find.text(l10n.migrationFailedSnack(1)), findsNothing);
     await tester.tap(find.widgetWithText(TextButton, l10n.migrationViewDetails));
     await tester.pump();
     expect(previewedId, 2);
     expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.widgetWithText(TextButton, l10n.migrationMigrateNow),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(TextButton, l10n.migrationActionMigrate),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(migration.removed, [1]);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('single-series desktop Step 2 inspects candidate chapters and blocks unmatched migrate', (
+  testWidgets('single-series desktop Step 2 offers unmatched migrate with a warning', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -437,7 +504,7 @@ void main() {
             find.widgetWithText(FilledButton, l10n.migrationActionMigrate),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(
       tester
@@ -447,6 +514,24 @@ void main() {
           .onPressed,
       isNotNull,
     );
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.migrationActionMigrate),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(l10n.migrationUnmatchedWarning(1)),
+      findsOneWidget,
+    );
+    final cancelLabel = MaterialLocalizations.of(
+      tester.element(find.byType(MigrationSingleSearchBody)),
+    ).cancelButtonLabel;
+    await tester.tap(find.widgetWithText(TextButton, cancelLabel));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(l10n.migrationUnmatchedWarning(1)),
+      findsNothing,
+    );
+    expect(find.text(l10n.migrationFailedSnack(1)), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpWidget(const SizedBox.shrink());
