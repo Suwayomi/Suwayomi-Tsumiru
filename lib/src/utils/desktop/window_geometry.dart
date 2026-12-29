@@ -21,22 +21,28 @@ Size clampToMin(Size size, Size min) => Size(
 /// Sanity cap against corrupted prefs.
 const double _kMaxDimension = 8192;
 
-/// Clamp saved sizes to min; invalid values use fallback.
+Size fitWithin(Size size, Size bounds) => Size(
+      size.width > bounds.width ? bounds.width : size.width,
+      size.height > bounds.height ? bounds.height : size.height,
+    );
+
+/// Clamp saved sizes to min and to [max]; invalid values use fallback.
 Size resolveRestoreSize(
   WindowGeometry? saved, {
   required Size fallback,
   required Size min,
+  Size? max,
 }) {
   final s = saved?.size;
-  if (s == null ||
-      !s.isFinite ||
-      s.width <= 0 ||
-      s.height <= 0 ||
-      s.width > _kMaxDimension ||
-      s.height > _kMaxDimension) {
-    return fallback;
-  }
-  return clampToMin(s, min);
+  final size = s == null ||
+          !s.isFinite ||
+          s.width <= 0 ||
+          s.height <= 0 ||
+          s.width > _kMaxDimension ||
+          s.height > _kMaxDimension
+      ? fallback
+      : clampToMin(s, min);
+  return max == null ? size : fitWithin(size, max);
 }
 
 /// Do not persist maximized dimensions as the restore size.

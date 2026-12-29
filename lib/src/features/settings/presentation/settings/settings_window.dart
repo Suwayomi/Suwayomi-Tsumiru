@@ -11,6 +11,7 @@ import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/platform/supports_local_notifications.dart';
+import '../../../../widgets/deferred_listenable_builder.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/manage_users_screen.dart';
@@ -38,7 +39,7 @@ class SettingsWindow extends StatelessWidget {
         Navigator.of(context).pop();
         // A desktop deep link with no previous page falls back to Library.
         if (context.usesDesktopShell &&
-            router.state.uri.path == const MoreRoute().location) {
+            router.activeUri?.path == const MoreRoute().location) {
           const LibraryRoute(categoryId: 0).go(context);
         }
         return;
@@ -46,10 +47,10 @@ class SettingsWindow extends StatelessWidget {
       const LibraryRoute(categoryId: 0).go(context);
     }
 
-    return ListenableBuilder(
+    return DeferredListenableBuilder(
       listenable: router.routerDelegate,
       builder: (context, _) {
-        final path = router.state.uri.path;
+        final path = router.activeUri?.path ?? '';
         final nested =
             path.endsWith('/edit-categories') ||
             path.endsWith('/extension-store') ||
@@ -209,7 +210,7 @@ class _SettingsWindowPageListState
         ...destinations.map(row),
       ],
     );
-    return ColoredBox(
+    return Material(
       color: cs.surfaceContainer,
       child: Column(
         children: [
@@ -237,6 +238,18 @@ class _SettingsWindowPageListState
             child: _query.trim().isNotEmpty
                 ? ListView(
                     children: [
+                      if (results.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: Center(
+                            child: Text(
+                              l.noResultsFound,
+                              style: context.textTheme.bodyMedium?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                       for (final entry in results)
                         SettingsSearchResultRow(
                           entry: entry,

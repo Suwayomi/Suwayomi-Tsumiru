@@ -602,9 +602,7 @@ class ReaderScreen extends HookConsumerWidget {
                     refresh: () => ref.refresh(
                       chapterPagesProvider(chapterId: chapterId).future,
                     ),
-                    addScaffoldWrapper:
-                        chapterPagesView.hasError &&
-                        !chapterPagesView.isLoading,
+                    addScaffoldWrapper: chapterPagesView.hasError,
                   );
                 },
                 refresh: () => ref.refresh(chapterProviderWithIndex.future),

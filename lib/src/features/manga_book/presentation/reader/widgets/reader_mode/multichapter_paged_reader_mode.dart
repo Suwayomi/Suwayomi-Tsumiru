@@ -34,6 +34,7 @@ import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../utils/download_ahead.dart';
+import '../../utils/flush_progress_on_lifecycle.dart';
 import '../../utils/reader_initial_page.dart';
 import '../../utils/reader_progress_queue.dart';
 import '../reader_wrapper.dart';
@@ -409,6 +410,14 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         }).ignore();
       };
     }, const []);
+
+    useFlushProgressOnAppLifecycle(() async {
+      progressDebounce.value?.cancel();
+      final p = latestProgress.value;
+      if (p == null) return;
+      if (completedChapterIds.value.contains(p.chapterId)) return;
+      await writeVisibleProgress(p.chapterId, p.rel, p.generation);
+    });
 
     Future<void> loadNextChapter(ChapterDto next) async {
       if (loadingNext.value || hasReachedEnd.value) return;

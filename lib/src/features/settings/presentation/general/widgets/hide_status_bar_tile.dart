@@ -111,11 +111,9 @@ class AppSystemUiPolicy extends HookConsumerWidget {
     final size = MediaQuery.sizeOf(context);
     final hide = enabled && isLargePortrait(size);
     final readerOwns = ref.watch(readerOwnsSystemUiProvider);
-    // Leave the platform default at startup. After a reader, either state
-    // must be applied because the reader controlled the bars.
+    // Startup keeps the platform bars unless the status bar is hidden; after a reader, apply either.
     final applied = useRef<bool?>(false);
     final hasApplied = useRef(false);
-    final probedEdgeToEdge = useRef(false);
     ref.listen(readerOwnsSystemUiProvider, (_, owns) {
       // A reader can acquire and release ownership between two builds.
       if (!owns) applied.value = null;
@@ -126,15 +124,6 @@ class AppSystemUiPolicy extends HookConsumerWidget {
         unawaited(applyAppSystemUi(hideStatusBar: hide));
         applied.value = hide;
         hasApplied.value = true;
-        probedEdgeToEdge.value = true;
-      } else if (_isAndroid &&
-          enabled &&
-          size.shortestSide >= 600 &&
-          !probedEdgeToEdge.value) {
-        // On Android 14 and below, the taskbar can shrink a near-square
-        // foldable's initial window below its width until edge-to-edge runs.
-        probedEdgeToEdge.value = true;
-        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
       }
       return null;
     });

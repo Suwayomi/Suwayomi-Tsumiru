@@ -577,8 +577,18 @@ void listenCategoryFilter(
   void Function(List<String>?) update,
   DBKeys key,
 ) {
-  ref.listen(categoryControllerProvider, (_, next) {
-    update(validCategoryFilter(ref, next, current(), key));
+  ref.listen(categoryControllerProvider, (_, _) {
+    Future.microtask(() {
+      if (!ref.mounted) return;
+      final selected = current();
+      final valid = validCategoryFilter(
+        ref,
+        ref.read(categoryControllerProvider),
+        selected,
+        key,
+      );
+      if (!identical(valid, selected)) update(valid);
+    });
   });
 }
 

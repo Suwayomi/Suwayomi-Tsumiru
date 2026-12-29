@@ -71,6 +71,7 @@ dependencies:
     git:
       url: https://github.com/yakagami/scrollable_positioned_list
       ref: "4641e83"
+  screen_retriever: ^0.2.2
   shared_preferences: ^2.0.15
   sqlite3: ^3.0.0
   shimmer: ^4.0.0

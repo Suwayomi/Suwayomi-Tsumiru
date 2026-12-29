@@ -33,6 +33,25 @@
       }, { passive: false });
     })();
   </script>
+  <!-- Clicking a Link focuses its hidden anchor; the route change removes it and the keyboard goes dead. -->
+  <script>
+    document.addEventListener('focusin', (event) => {
+      if (event.target.matches?.('a[aria-hidden="true"]')) event.target.closest('flutter-view')?.focus({ preventScroll: true });
+    }, true);
+  </script>
+  <!-- Chrome rejects still AVIF when Flutter passes preferAnimation; remove once Flutter stable has flutter/flutter#195958. -->
+  <script>
+    (function () {
+      var Native = window.ImageDecoder;
+      if (!Native) return;
+      window.ImageDecoder = class extends Native {
+        constructor(options) {
+          const { preferAnimation, ...rest } = options;
+          super(rest);
+        }
+      };
+    })();
+  </script>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.

@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,7 +109,7 @@ class UpdateProgressBanner extends HookConsumerWidget {
         : View.of(context).viewPadding.top / View.of(context).devicePixelRatio;
 
     final scheme = context.theme.colorScheme;
-    final banner = !visible
+    final bar = !visible
         ? const SizedBox.shrink()
         : Material(
             color: scheme.secondary,
@@ -136,6 +137,21 @@ class UpdateProgressBanner extends HookConsumerWidget {
               ),
             ),
           );
+    final barIsDark =
+        ThemeData.estimateBrightnessForColor(scheme.secondary) == Brightness.dark;
+    final banner = visible && topInset > 0
+        ? AnnotatedRegion<SystemUiOverlayStyle>(
+            value: context.theme.appBarTheme.systemOverlayStyle!.copyWith(
+              statusBarIconBrightness: barIsDark
+                  ? Brightness.light
+                  : Brightness.dark,
+              statusBarBrightness: barIsDark
+                  ? Brightness.dark
+                  : Brightness.light,
+            ),
+            child: bar,
+          )
+        : bar;
     if (context.reduceMotion) return banner;
     return AnimatedSize(
       duration: const Duration(milliseconds: 200),

@@ -106,7 +106,7 @@ class DesktopSidebar extends ConsumerWidget {
     final hoverBg = cs.onSurface.withValues(alpha: 0.05);
 
     // Switch content at the animated width midpoint; keep Settings mapped to the hidden More branch.
-    final path = GoRouter.maybeOf(context)?.state.uri.path ?? '';
+    final path = GoRouter.maybeOf(context)?.activeUri?.path ?? '';
     final onPhoneHistory = path == const HistoryRoute().location;
     bool isSettingsPath(String p) =>
         p.startsWith('${const MoreRoute().location}/') &&

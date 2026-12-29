@@ -144,6 +144,13 @@ class LastSeenServerVersion extends _$LastSeenServerVersion
 }
 
 @riverpod
+class LastSeenServerAddress extends _$LastSeenServerAddress
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.lastSeenServerAddress);
+}
+
+@riverpod
 class LastSeenWebUIVersion extends _$LastSeenWebUIVersion
     with SharedPreferenceClientMixin<String> {
   @override

@@ -4948,6 +4948,7 @@
   "localServerPortReset": "Use default",
   "localServerLanAccess": "Allow local network access",
   "localServerLanAccessSubtitle": "Let phones and other devices on your network connect while Tsumiru is open. Anyone on your network can access the library without a password.",
+  "localServerLanAccessSignInSubtitle": "Let phones and other devices on your network connect while Tsumiru is open. They sign in with your server account.",
   "localServerLanAddress": "Network address",
   "localServerLanUnavailable": "No local network IP found",
   "localServerChannel": "Server channel",

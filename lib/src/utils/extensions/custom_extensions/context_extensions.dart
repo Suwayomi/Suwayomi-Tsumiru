@@ -30,16 +30,13 @@ bool usesDesktopShellFor(Size size) =>
     windowSizeClassForWidth(size.width) >= WindowSizeClass.medium &&
     size.shortestSide >= 600;
 
+extension GoRouterActiveUri on GoRouter {
+  Uri? get activeUri =>
+      routerDelegate.currentConfiguration.isEmpty ? null : state.uri;
+}
+
 extension ContextExtensions on BuildContext {
-  String get location {
-    GoRouter router = GoRouter.of(this);
-    final RouteMatch lastMatch =
-        router.routerDelegate.currentConfiguration.last;
-    final RouteMatchList matchList = lastMatch is ImperativeRouteMatch
-        ? lastMatch.matches
-        : router.routerDelegate.currentConfiguration;
-    return matchList.uri.path;
-  }
+  String get location => GoRouter.of(this).activeUri?.path ?? '';
 
   void get hideKeyboard => FocusScope.of(this).unfocus();
 

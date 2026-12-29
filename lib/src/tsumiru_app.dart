@@ -6,6 +6,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -38,6 +39,7 @@ import 'utils/motion/reduce_motion.dart';
 import 'utils/platform/supports_local_notifications.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'widgets/custom_circular_progress_indicator.dart';
+import 'widgets/deferred_listenable_builder.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
 import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/side_inset_safe_area.dart';
@@ -121,7 +123,7 @@ class TsumiruApp extends HookConsumerWidget {
         final toastWrapped = AppSystemUiPolicy(
           child: SideInsetSafeArea(child: FToastBuilder()(context, child)),
         );
-        return ScrollbarTheme(
+        final themed = ScrollbarTheme(
           data: context.windowSizeClass >= WindowSizeClass.medium
               ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
               : const ScrollbarThemeData(),
@@ -155,6 +157,10 @@ class TsumiruApp extends HookConsumerWidget {
               ),
             ),
           ),
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+          child: themed,
         );
       },
       title: kAppName,
@@ -225,7 +231,7 @@ class _WebTitleBridge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Imperative pops update the delegate only; pushes also need the route-information provider.
-    return ListenableBuilder(
+    return DeferredListenableBuilder(
       listenable: Listenable.merge([
         routes.routerDelegate,
         routes.routeInformationProvider,

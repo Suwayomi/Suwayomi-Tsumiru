@@ -45,7 +45,7 @@ class SettingsHighlightScopeState extends State<SettingsHighlightScope> {
     super.didChangeDependencies();
     _queryId = GoRouter.maybeOf(
       context,
-    )?.state.uri.queryParameters['highlight'];
+    )?.activeUri?.queryParameters['highlight'];
     _dropStaleDelivery();
   }
 
@@ -160,7 +160,7 @@ class _SettingsHighlightTargetState extends State<SettingsHighlightTarget>
     if (widget.activeId != null) return widget.activeId == widget.id;
     final highlight =
         _scope?.highlightId ??
-        GoRouter.maybeOf(context)?.state.uri.queryParameters['highlight'];
+        GoRouter.maybeOf(context)?.activeUri?.queryParameters['highlight'];
     return highlight != null && highlight == widget.id;
   }
 

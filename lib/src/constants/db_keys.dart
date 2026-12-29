@@ -172,6 +172,7 @@ enum DBKeys {
   checkForUpdatesOnLaunch(true),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),
+  lastSeenServerAddress(''),
   webUIVersion(null),
   basicAuthDeprecationLastShown('{}'),
   updateProgressAfterReading(true),
