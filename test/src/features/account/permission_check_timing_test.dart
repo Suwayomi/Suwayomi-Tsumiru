@@ -6,6 +6,7 @@
 
 // When a permission changed on the server reaches the app.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,17 +23,24 @@ import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/account_repository.dart';
 import 'package:tsumiru/src/features/account/data/account_session_startup.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
+import 'package:tsumiru/src/features/account/data/permission_refusals.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/account/domain/account_binding.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/auth/data/custom_headers_store.dart';
+import 'package:tsumiru/src/features/offline/data/offline_download_permission.dart';
+import 'package:tsumiru/src/features/offline/data/offline_page_store_io.dart';
+import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
+import 'package:tsumiru/src/features/offline/data/offline_runtime_storage.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/features/offline/data/server_reachability.dart';
 import 'package:tsumiru/src/features/settings/data/user_settings.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
+
+import '../../../helpers/offline_test_db.dart';
 
 class _RealHttpOverrides extends HttpOverrides {}
 
@@ -148,6 +156,7 @@ class _Repository extends AccountRepository {
 
   int checks = 0;
   int settingsReads = 0;
+  Completer<void>? gate;
   bool failing = false;
   List<Enum$UserPermission> granted = [];
 
@@ -161,6 +170,8 @@ class _Repository extends AccountRepository {
   Future<({AccountCapability capability, Fragment$AccountDto? user})>
   checkAccount({bool Function()? stillWanted}) async {
     checks++;
+    final granted = this.granted;
+    await gate?.future;
     if (failing) return (capability: AccountCapability.unknown, user: null);
     return (
       capability: AccountCapability.supported,
@@ -344,6 +355,105 @@ void main() {
       accountCheckRetryDelay * (1 << 6),
       greaterThanOrEqualTo(accountCheckRetryMax),
     );
+  });
+
+  group('at launch', () {
+    late _Repository repository;
+    late ProviderContainer container;
+
+    Future<void> launch() async {
+      final startup = AccountSessionStartup(container);
+      addTearDown(startup.dispose);
+      await startup.start();
+      await settle();
+    }
+
+    Future<void> openStorage() async {
+      final root = await Directory.systemTemp.createTemp('permission-timing-');
+      final paths = OfflinePaths(root.path);
+      final storage = container.read(offlineRuntimeStorageProvider.notifier);
+      await storage.replace(
+        drain: () async {},
+        open: () async => (
+          db: testOfflineDatabase(),
+          paths: paths,
+          store: IoOfflinePageStore(paths),
+        ),
+      );
+      addTearDown(
+        () => storage.replace(drain: () async {}, open: () async => null),
+      );
+    }
+
+    setUp(() async {
+      repository = _Repository()
+        ..granted = [Enum$UserPermission.DOWNLOAD_CHAPTERS];
+      container = await setup(repository: repository);
+    });
+
+    test('the check the screens asked for is not repeated', () async {
+      keepListening(container);
+      await container.read(accountAccessProvider.future);
+      await launch();
+      expect(repository.checks, 1);
+      expect(
+        access(container).allows(Enum$UserPermission.DOWNLOAD_CHAPTERS),
+        isTrue,
+      );
+
+      now = now.add(accountAccessReuse);
+      await container.read(refreshAccountAccessProvider)();
+      expect(repository.checks, 2);
+    });
+
+    test('nor is it repeated while it runs', () async {
+      repository.gate = Completer();
+      keepListening(container);
+      await until(() => repository.checks == 1);
+      final launched = launch();
+      await settle();
+      repository.gate!.complete();
+      await launched;
+      expect(repository.checks, 1);
+    });
+
+    test('a refusal while it runs makes it out of date', () async {
+      final gate = repository.gate = Completer();
+      keepListening(container);
+      await until(() => repository.checks == 1);
+      repository
+        ..gate = null
+        ..granted = [];
+      container.read(permissionRefusalsProvider.notifier).add();
+      final checked = container.read(refreshAccountAccessProvider)();
+      gate.complete();
+      expect(
+        (await checked).allows(Enum$UserPermission.DOWNLOAD_CHAPTERS),
+        isFalse,
+      );
+      expect(repository.checks, 2);
+    });
+
+    test('downloads paused for a permission get a new check', () async {
+      await openStorage();
+      keepListening(container);
+      await container.read(accountAccessProvider.future);
+      await pauseDownloadsForPermission(container.read);
+      await verifyDownloadPermission(container.read);
+      expect(repository.checks, 2);
+      expect(downloadsPausedForPermission(container.read), isFalse);
+    });
+
+    test('a storage opened since gets the answer recorded', () async {
+      repository.granted = [];
+      keepListening(container);
+      await container.read(accountAccessProvider.future);
+      await openStorage();
+      expect(downloadsPausedForPermission(container.read), isFalse);
+      await container.read(refreshAccountAccessProvider)();
+      expect(repository.checks, 2);
+      expect(downloadsPausedForPermission(container.read), isTrue);
+    });
   });
 
   test('coming back to the app checks the account', () async {

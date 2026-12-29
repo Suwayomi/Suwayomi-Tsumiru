@@ -50,15 +50,42 @@ final _accountCheckFailuresProvider = Provider<_AccountCheckFailures>(
   (ref) => _AccountCheckFailures(),
 );
 
+/// The latest run of [accountAccessProvider], whichever caller asked for it.
+class _AccountCheck {
+  _AccountCheck(this.refusals);
+
+  /// The refusals already counted when it started.
+  final int refusals;
+
+  /// The offline storage its answer was recorded in, for background downloads.
+  OfflineStorage? storage;
+
+  /// Null while it runs, and when it verified nothing.
+  DateTime? verifiedAt;
+}
+
+class _LatestAccountCheck {
+  _AccountCheck? value;
+}
+
+final _latestAccountCheckProvider = Provider<_LatestAccountCheck>(
+  (ref) => _LatestAccountCheck(),
+);
+
 /// What the server says the account may do. Checked at launch, when the
 /// account or the server changes, and through [refreshAccountAccessProvider];
 /// a new access token alone does not check again.
 final accountAccessProvider = FutureProvider<AccountAccess>(
   (ref) async {
     final failures = ref.read(_accountCheckFailuresProvider);
+    final check = _AccountCheck(ref.read(permissionRefusalsProvider));
+    ref.read(_latestAccountCheckProvider).value = check;
     try {
-      final access = await _checkAccountAccess(ref);
+      final access = await _checkAccountAccess(ref, check);
       failures.inARow = 0;
+      if (access.capability != AccountCapability.unknown) {
+        check.verifiedAt = accountAccessClock();
+      }
       return access;
     } catch (_) {
       // Signed out, the next sign-in checks the account.
@@ -76,7 +103,10 @@ final accountAccessProvider = FutureProvider<AccountAccess>(
   retry: (_, _) => null,
 );
 
-Future<AccountAccess> _checkAccountAccess(Ref ref) async {
+Future<AccountAccess> _checkAccountAccess(
+  Ref ref,
+  _AccountCheck check,
+) async {
   if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) {
     return AccountAccess(capability: AccountCapability.unsupported);
   }
@@ -115,6 +145,7 @@ Future<AccountAccess> _checkAccountAccess(Ref ref) async {
   if (capability == AccountCapability.unknown) {
     throw StateError('Could not verify account support');
   }
+  check.storage = ref.read(offlineRuntimeStorageProvider);
   if (capability != AccountCapability.supported) {
     return AccountAccess(capability: capability);
   }
@@ -140,7 +171,7 @@ Future<AccountAccess> _checkAccountAccess(Ref ref) async {
     final preferences = ref.read(sharedPreferencesProvider);
     final saved = await store.commitForSession(epoch, () async {
       if (!valid()) throw StateError('Authentication session changed');
-      final runtime = ref.read(offlineRuntimeStorageProvider);
+      final runtime = check.storage = ref.read(offlineRuntimeStorageProvider);
       if (runtime != null) {
         await permissionStore!.recordDownloadPermission(
           binding.catalogId,
@@ -265,7 +296,8 @@ bool _downloadsPausedForPermission(Ref ref) {
   ).downloadPermissionPaused(binding.catalogId);
 }
 
-/// How long a verified account answer is reused by [refreshAccountAccessProvider].
+/// How long a verified account answer, such as the one the first screens asked
+/// for, is reused by [refreshAccountAccessProvider].
 const accountAccessReuse = Duration(seconds: 30);
 
 /// Replaced in tests.
@@ -275,10 +307,6 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
   (ref) {
     final current = watchAuthSession(ref);
     Completer<AccountAccess>? pending;
-    // Reuse recent checks within this session to avoid one account query per reconciled series.
-    AccountAccess? recent;
-    DateTime? recentAt;
-    var recentRefusals = 0;
     ref.onDispose(() {
       if (pending?.isCompleted == false) {
         pending!.completeError(const AccountPermissionUnavailable());
@@ -287,19 +315,28 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
     return () {
       if (!current()) return Future.error(const AccountPermissionUnavailable());
       if (pending != null) return pending!.future;
+      // Read first: this starts a check left to run, by an account change for instance.
+      final state = ref.read(accountAccessProvider);
+      final latest = ref.read(_latestAccountCheckProvider).value;
       // A refusal by the server since then proves the answer out of date.
-      final refusals = ref.read(permissionRefusalsProvider);
       // Denied downloads resume only after a fresh check observes the grant restored.
-      final reusable = recent;
-      if (reusable != null &&
-          refusals == recentRefusals &&
-          accountAccessClock().difference(recentAt!) < accountAccessReuse &&
-          !_downloadsPausedForPermission(ref)) {
-        return Future.value(reusable);
+      final usable =
+          latest != null &&
+          latest.refusals == ref.read(permissionRefusalsProvider) &&
+          !_downloadsPausedForPermission(ref);
+      // Reuse recent checks to avoid one account query per reconciled series.
+      final verifiedAt = latest?.verifiedAt;
+      if (usable &&
+          !state.isLoading &&
+          verifiedAt != null &&
+          accountAccessClock().difference(verifiedAt) < accountAccessReuse &&
+          latest.storage == ref.read(offlineRuntimeStorageProvider)) {
+        return Future.value(state.requireValue);
       }
       final request = Completer<AccountAccess>();
       pending = request;
-      ref.invalidate(accountAccessProvider);
+      // A check already running answers this one too.
+      if (!usable || !state.isLoading) ref.invalidate(accountAccessProvider);
       ref
           .read(accountAccessProvider.future)
           .then(
@@ -308,11 +345,6 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
               if (!current()) {
                 request.completeError(const AccountPermissionUnavailable());
               } else {
-                if (access.capability != AccountCapability.unknown) {
-                  recent = access;
-                  recentAt = accountAccessClock();
-                  recentRefusals = refusals;
-                }
                 request.complete(access);
               }
             },
