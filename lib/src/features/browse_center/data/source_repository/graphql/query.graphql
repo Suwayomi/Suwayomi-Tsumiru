@@ -10,6 +10,18 @@ query SourceFilterById($id: LongString!) {
     source(id: $id) {
         filters {
             ...FilterDto
+            # GraphQL fragments cannot recurse. Fetch up to three group
+            # levels like WebUI to support nested tags grouped by letter.
+            ... on GroupFilter {
+                groupState: filters {
+                    ...FilterDto
+                    ... on GroupFilter {
+                        groupState: filters {
+                            ...FilterDto
+                        }
+                    }
+                }
+            }
         }
     }
 }
