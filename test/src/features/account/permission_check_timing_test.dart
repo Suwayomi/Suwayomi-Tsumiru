@@ -404,6 +404,11 @@ void main() {
       now = now.add(accountAccessReuse);
       await container.read(refreshAccountAccessProvider)();
       expect(repository.checks, 2);
+
+      // The device clock was set back.
+      now = now.subtract(const Duration(days: 1));
+      await container.read(refreshAccountAccessProvider)();
+      expect(repository.checks, 3);
     });
 
     test('nor is it repeated while it runs', () async {
@@ -597,6 +602,11 @@ void main() {
         now = now.add(accountAccessReuse);
         await refused();
         expect(server.count('CurrentAccount'), atLaunch + 2);
+
+        // The device clock was set back.
+        now = now.subtract(const Duration(days: 1));
+        await refused();
+        expect(server.count('CurrentAccount'), atLaunch + 3);
       });
     });
   });

@@ -303,6 +303,11 @@ const accountAccessReuse = Duration(seconds: 30);
 /// Replaced in tests.
 DateTime Function() accountAccessClock = DateTime.now;
 
+/// Whether [time] is less than [accountAccessReuse] away. A time ahead of a
+/// clock set back since then must not count as recent until it is reached.
+bool isRecentAccountCheck(DateTime time) =>
+    accountAccessClock().difference(time).abs() < accountAccessReuse;
+
 final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
   (ref) {
     final current = watchAuthSession(ref);
@@ -329,7 +334,7 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
       if (usable &&
           !state.isLoading &&
           verifiedAt != null &&
-          accountAccessClock().difference(verifiedAt) < accountAccessReuse &&
+          isRecentAccountCheck(verifiedAt) &&
           latest.storage == ref.read(offlineRuntimeStorageProvider)) {
         return Future.value(state.requireValue);
       }

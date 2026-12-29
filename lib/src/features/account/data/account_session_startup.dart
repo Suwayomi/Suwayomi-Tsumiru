@@ -143,10 +143,9 @@ class AccountSessionStartup {
     _subscriptions.add(
       container.listen<int>(permissionRefusalsProvider, (_, _) {
         // A screen the server keeps refusing must not check on every answer.
-        final now = accountAccessClock();
         final last = _refusalCheckedAt;
-        if (last != null && now.difference(last) < accountAccessReuse) return;
-        if (_checkAccess()) _refusalCheckedAt = now;
+        if (last != null && isRecentAccountCheck(last)) return;
+        if (_checkAccess()) _refusalCheckedAt = accountAccessClock();
       }),
     );
     _lifecycle = AppLifecycleListener(
