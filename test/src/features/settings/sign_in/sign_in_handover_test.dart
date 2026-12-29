@@ -24,6 +24,8 @@ import 'package:tsumiru/src/features/settings/presentation/server/widget/sign_in
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 
+import '../../account/accountless_server.dart';
+
 void main() {
   testWidgets('sign-in handover survives the settings page closing', (
     tester,
@@ -58,10 +60,8 @@ void main() {
         return http.Response(
           jsonEncode({
             'errors': [
-              {
-                'message':
-                    "Validation error (FieldUndefined@[user]) : Field 'user' in type 'Query' is undefined",
-              },
+              for (final message in accountlessServerErrors(query))
+                {'message': message},
             ],
           }),
           200,

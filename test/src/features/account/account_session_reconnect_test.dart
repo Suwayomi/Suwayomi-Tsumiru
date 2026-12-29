@@ -129,9 +129,6 @@ void main() {
           ?.userId,
       2,
     );
-    expect(requests, [
-      'CurrentAccount',
-      'OfflineServerIdentity',
-    ]);
+    expect(requests, ['CurrentAccount', 'OfflineServerIdentity']);
   });
 }

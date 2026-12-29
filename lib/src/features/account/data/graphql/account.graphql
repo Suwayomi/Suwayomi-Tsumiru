@@ -64,9 +64,14 @@ fragment AccountSettingsDto on UserSettingsType {
   syncYomiHost
 }
 
+# Lists the fields instead of using AccountDto: a server without accounts has no
+# UserType, and its error for the fragment would hide that `user` is what it lacks.
 query CurrentAccount {
   user {
-    ...AccountDto
+    id
+    username
+    permissions
+    roles
   }
 }
 

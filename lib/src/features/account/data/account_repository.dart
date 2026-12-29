@@ -90,8 +90,11 @@ class AccountRepository {
     return capability;
   }
 
+  static Fragment$AccountDto? _account(Query$CurrentAccount$user? user) =>
+      user == null ? null : Fragment$AccountDto.fromJson(user.toJson());
+
   Future<Fragment$AccountDto?> current() =>
-      client.query$CurrentAccount().getData((data) => data.user);
+      client.query$CurrentAccount().getData((data) => _account(data.user));
 
   /// Account support and the signed-in account from one `user` query, which
   /// [capability] followed by [current] would ask the server twice.
@@ -112,7 +115,7 @@ class AccountRepository {
     return (
       capability: capability,
       user: capability == AccountCapability.supported
-          ? result.parsedData?.user
+          ? _account(result.parsedData?.user)
           : null,
     );
   }
