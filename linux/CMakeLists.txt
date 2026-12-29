@@ -91,6 +91,8 @@ apply_standard_settings(${BINARY_NAME})
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+# libflutter_linux_gtk exports _Unwind_*, so libgcc_s must be NEEDED first or C++ exceptions abort.
+target_link_options(${BINARY_NAME} PRIVATE "LINKER:--push-state,--no-as-needed,-lgcc_s,--pop-state")
 
 add_library(tsumiru_avif SHARED
   "tsumiru_avif.cc"
