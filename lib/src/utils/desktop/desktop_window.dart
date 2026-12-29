@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -24,6 +25,19 @@ final kMinWindowSize = isDesktopPlatform && Platform.isLinux
     : const Size(600, 600);
 const kDefaultWindowSize = Size(1280, 900);
 
+/// Usable area of the primary display in logical pixels, or null if unknown.
+Future<Rect?> _primaryUsableArea() async {
+  try {
+    final display = await screenRetriever.getPrimaryDisplay();
+    final size = display.visibleSize;
+    final position = display.visiblePosition;
+    if (size == null || position == null || size.isEmpty) return null;
+    return position & size;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Restore and prepare the hidden desktop window; no-op on web/mobile.
 Future<void> initDesktopWindow(
   SharedPreferences prefs, {
@@ -34,11 +48,22 @@ Future<void> initDesktopWindow(
   await windowManager.ensureInitialized();
 
   final saved = loadWindowGeometry(prefs);
+  final usableArea = Platform.isWindows ? await _primaryUsableArea() : null;
   final restoreSize = resolveRestoreSize(
     saved,
     fallback: kDefaultWindowSize,
     min: kMinWindowSize,
+    max: usableArea?.size,
   );
+  final minimumSize = usableArea == null
+      ? kMinWindowSize
+      : fitWithin(kMinWindowSize, usableArea.size);
+  final placement = usableArea == null
+      ? null
+      : Offset(
+          usableArea.center.dx - restoreSize.width / 2,
+          usableArea.center.dy - restoreSize.height / 2,
+        );
 
   var composited = false;
   if (Platform.isLinux) {
@@ -57,8 +82,8 @@ Future<void> initDesktopWindow(
 
   final options = WindowOptions(
     size: restoreSize,
-    minimumSize: kMinWindowSize,
-    center: saved.size == null,
+    minimumSize: minimumSize,
+    center: saved.size == null && usableArea == null,
     // Linux's empty GTK titlebar keeps CSD enabled without a native title strip.
     titleBarStyle: composited ? TitleBarStyle.normal : TitleBarStyle.hidden,
     // macOS: keep the native traffic lights floating over our surface.
@@ -72,11 +97,12 @@ Future<void> initDesktopWindow(
       ((Platform.environment['WAYLAND_DISPLAY'] ?? '').isEmpty ||
           Platform.environment['GDK_BACKEND'] == 'x11');
   await windowManager.waitUntilReadyToShow(options, () async {
-    await windowManager.setMinimumSize(kMinWindowSize);
+    await windowManager.setMinimumSize(minimumSize);
     if (saved.maximized && !maximizeAfterFrame) {
       await windowManager.maximize();
     } else {
       await windowManager.setSize(restoreSize);
+      if (placement != null) await windowManager.setPosition(placement);
     }
     await windowManager.setPreventClose(true);
     await initDesktopFullscreen();
