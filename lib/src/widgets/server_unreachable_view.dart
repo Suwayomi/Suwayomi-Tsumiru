@@ -14,6 +14,7 @@ import '../features/offline/data/server_reachability.dart';
 import '../global_providers/global_providers.dart';
 import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/network/server_instance_lock.dart';
 import '../utils/platform/web_auth_mode.dart';
 import 'emoticons.dart';
 
@@ -67,7 +68,13 @@ class ServerUnreachableView extends ConsumerWidget {
           ),
           if (offlineEscape && hasCatalog) const ViewOfflineButton(),
           if (onRetry != null)
-            TextButton(onPressed: onRetry, child: Text(context.l10n.refresh)),
+            TextButton(
+              onPressed: () {
+                ServerInstanceLock.instance.recheckRefused();
+                onRetry!();
+              },
+              child: Text(context.l10n.refresh),
+            ),
         ],
       ),
     );

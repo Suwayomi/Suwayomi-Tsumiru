@@ -1,5 +1,8 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/offline/data/server_reachability.dart';
@@ -10,6 +13,7 @@ import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
 import 'package:tsumiru/src/utils/network/endpoint_selection.dart';
 import 'package:tsumiru/src/utils/network/server_instance_lock.dart';
 import 'package:tsumiru/src/utils/network/server_instance_pin.dart';
+import 'package:tsumiru/src/widgets/server_unreachable_view.dart';
 
 const _url = 'http://192.168.1.10:4567';
 final _l10n = lookupAppLocalizations(const Locale('en'));
@@ -19,6 +23,7 @@ Future<({ProviderContainer container, SharedPreferences preferences})> _pump(
   WidgetTester tester,
   Widget banner,
 ) async {
+  FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({
     'serverUrl': _url,
     'serverExternalUrl': _url,
@@ -74,6 +79,53 @@ void main() {
       expect(find.text(_l10n.otherServerAtAddress), findsNothing);
     },
   );
+
+  testWidgets('offline, the banner gives way to the unreachable one', (
+    tester,
+  ) async {
+    await _pump(tester, const ServerUnreachableBanner());
+    expect(find.text(_l10n.otherServerAtAddress), findsOneWidget);
+
+    // The test binding answers every request with a plain 400.
+    ServerInstanceLock.instance.networkChanged();
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.otherServerAtAddress), findsNothing);
+    expect(find.text(_l10n.serverUnreachableTitle), findsOneWidget);
+  });
+
+  for (final (name, screen) in [
+    ('banner', (VoidCallback retry) => ServerUnreachableBanner(onRetry: retry)),
+    ('screen', (VoidCallback retry) => ServerUnreachableView(onRetry: retry)),
+  ]) {
+    testWidgets('Refresh on the unreachable $name asks the address again', (
+      tester,
+    ) async {
+      final lock = ServerInstanceLock.instance;
+      var retries = 0;
+      await _pump(tester, screen(() => retries++));
+      lock.reset();
+      await tester.pumpAndSettle();
+      var checks = 0;
+      final portal = MockClient((_) async {
+        checks++;
+        return http.Response('', 302);
+      });
+      Future<void> refused() => expectLater(
+        lock.admit(Uri.parse(_url), () => portal),
+        throwsA(isA<ServerInstanceRefusedException>()),
+      );
+      await refused();
+      await refused();
+      expect(checks, 1);
+
+      await tester.tap(find.text(_l10n.refresh));
+      expect(retries, 1);
+      await refused();
+      expect(checks, 2);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('the connection settings accept it only once confirmed', (
     tester,

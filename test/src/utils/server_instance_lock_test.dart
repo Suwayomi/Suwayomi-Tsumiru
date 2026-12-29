@@ -278,6 +278,44 @@ void main() {
     await expectLater(request(), throwsA(isA<SocketException>()));
   });
 
+  test('another server is no longer reported once nothing answers', () async {
+    server.instanceId = 'server-b';
+    await expectLater(request(), refused);
+    expect(lock.otherServerAt(server.url), isTrue);
+    var changes = 0;
+    final subscription = lock.changes.listen((_) => changes++);
+    addTearDown(subscription.cancel);
+
+    await server.close();
+    lock.recheckRefused();
+    await expectLater(
+      request(),
+      throwsA(isNot(isA<ServerInstanceRefusedException>())),
+    );
+    expect(lock.otherServerAt(server.url), isFalse);
+    await pumpEventQueue();
+    expect(changes, 1);
+  });
+
+  test('a failed probe ends a refusal, not a verification', () async {
+    await request();
+    lock.record(server.url, ServerProbe.failed);
+    await request();
+    expect(server.checks, 1);
+
+    lock.record(
+      server.url,
+      const ServerProbe(confirmed: true, instanceId: 'server-b'),
+    );
+    expect(lock.otherServerAt(server.url), isTrue);
+    lock.record(server.url, ServerProbe.failed);
+    expect(lock.otherServerAt(server.url), isFalse);
+    // Nothing is sent on trust: the address is asked again first.
+    server.instanceId = 'server-b';
+    await expectLater(request(), refused);
+    expect(server.checks, 2);
+  });
+
   test('a client closed during the check does not fail the others', () async {
     final asked = Completer<void>();
     final closed = _FailingClient(asked);

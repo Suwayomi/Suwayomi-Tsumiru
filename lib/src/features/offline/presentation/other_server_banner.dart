@@ -11,7 +11,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../utils/network/server_instance_lock.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../settings/presentation/connection/prompt_sign_in.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -56,7 +55,6 @@ class OtherServerBanner extends ConsumerWidget {
       unawaited(ref.read(otherServerAtAddressProvider.notifier).checkAgain());
       return;
     }
-    ServerInstanceLock.instance.recheckRefused();
     ref.read(viewOfflineNowProvider.notifier).set(false);
     ref.read(serverUnreachableProvider.notifier).set(false);
     onRetry();

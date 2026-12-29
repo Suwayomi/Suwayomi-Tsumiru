@@ -42,6 +42,7 @@ import '../utils/mixin/shared_preferences_client_mixin.dart';
 import '../utils/network/first_endpoint_selection.dart';
 import '../utils/network/graphql_errors.dart';
 import '../utils/network/releasable_websocket_link.dart';
+import '../utils/network/server_instance_lock.dart';
 import '../utils/network/socket_reconnect_policy.dart';
 import '../utils/network/subscription_socket_pause.dart';
 import '../utils/network/timeout_http_client.dart';
@@ -676,6 +677,16 @@ class AuthTypeKey extends _$AuthTypeKey
       local ? DBKeys.localServerAuthType : DBKeys.authType,
       enumList: AuthType.values,
     );
+  }
+
+  @override
+  void update(AuthType? value) {
+    // Basic auth hides the instance id, so the recorded server would be taken
+    // for another one. The record is never the local server's.
+    if (value == AuthType.basic && !ref.read(localServerEnabledProvider)) {
+      unawaited(forgetRecordedServer(ref.read(sharedPreferencesProvider)));
+    }
+    super.update(value);
   }
 }
 

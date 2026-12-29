@@ -134,9 +134,13 @@ class ServerInstanceLock {
   final _checks = <String, _Check>{};
   final _running = <String, Future<ServerInstanceVerdict>>{};
   final _changes = StreamController<void>.broadcast();
+  final _networkChanges = StreamController<void>.broadcast();
 
   /// Fires when an address gets a different verdict.
   Stream<void> get changes => _changes.stream;
+
+  /// Fires on [networkChanged].
+  Stream<void> get networkChanges => _networkChanges.stream;
 
   /// The foreground's preferences and custom headers. A background isolate
   /// loads its own preferences and calls [adoptHeaders].
@@ -157,6 +161,7 @@ class ServerInstanceLock {
     for (final check in _checks.values) {
       check.limitTo(_checkAgeAfterNetworkChange);
     }
+    _networkChanges.add(null);
   }
 
   /// Asks again on the next request, for a user retry.
@@ -187,13 +192,15 @@ class ServerInstanceLock {
   }
 
   /// Keeps an answer the endpoint selection already got from [baseUrl], so
-  /// the next request does not ask again. A failed probe says nothing.
+  /// the next request does not ask again. A failed probe only ends the claim
+  /// that another server is there.
   void record(String baseUrl, ServerProbe probe) {
     final url = Uri.tryParse(baseUrl);
     final preferences = _preferences;
-    if (!probe.confirmed || url == null || preferences == null) return;
+    if (url == null || preferences == null) return;
     final guarded = _guarded(preferences, url);
     if (guarded == null) return;
+    if (!probe.confirmed) return _dropOtherServer(guarded.base);
     _store(
       guarded,
       judgeServerProbe(
@@ -271,6 +278,9 @@ class ServerInstanceLock {
       );
     } on TimeoutException {
       verdict = ServerInstanceVerdict.unknown;
+    } catch (_) {
+      _dropOtherServer(guarded.base);
+      rethrow;
     }
     recordDiagnostic(
       '[${DateTime.now().toIso8601String()}] server-instance: '
@@ -285,6 +295,14 @@ class ServerInstanceLock {
     final previous = _checks[guarded.base]?.verdict;
     _checks[guarded.base] = _Check(guarded.expected, verdict, at);
     if (previous != verdict) _changes.add(null);
+  }
+
+  /// The other server seen at [base] no longer answers, such as once the
+  /// device is offline. The next request asks again.
+  void _dropOtherServer(String base) {
+    if (_checks[base]?.verdict != ServerInstanceVerdict.otherServer) return;
+    _checks.remove(base);
+    _changes.add(null);
   }
 
   Future<Map<String, String>> _headers() async {
@@ -307,6 +325,14 @@ class ServerInstanceLock {
       return null;
     }
   }
+}
+
+/// Forgets the recorded server and what its addresses answered: the next one
+/// verified is recorded instead.
+Future<void> forgetRecordedServer(SharedPreferences preferences) {
+  final forgotten = forgetServerInstance(preferences);
+  ServerInstanceLock.instance.reset();
+  return forgotten;
 }
 
 /// The configured address [url] belongs to and the instance recorded for it;

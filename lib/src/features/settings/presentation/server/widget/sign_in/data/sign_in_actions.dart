@@ -8,6 +8,9 @@ import '../../../../../../../constants/enum.dart';
 import '../../../../../../../global_providers/global_providers.dart';
 import '../../../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../../../routes/router_config.dart';
+import '../../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../../utils/network/graphql_errors.dart';
+import '../../../../../../../utils/network/server_instance_lock.dart';
 import '../../../../../../../utils/platform/web_auth_mode.dart';
 import '../../../../../../about/data/web_update_browser.dart';
 import '../../../../../../account/data/account_permission.dart';
@@ -16,6 +19,7 @@ import '../../../../../../auth/data/auth_coordinator.dart';
 import '../../../../../../auth/data/auth_credentials_store.dart';
 import '../../../../../../auth/data/auth_recovery_target.dart';
 import '../../../../../../auth/data/auth_state.dart';
+import '../../../../../../local_server/data/local_server_controller.dart';
 import '../../../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../../../offline/data/offline_server_identity_repository.dart';
 import '../../credential_popup/credentials_popup.dart';
@@ -224,6 +228,17 @@ class SignInActions {
       return signInClient(raw, headers);
     }
 
+    // Basic auth hides the server's id, so a check would refuse the rest of
+    // the change. Only once the server has switched: until then the lock keeps
+    // the new password from reaching another server.
+    Future<void> forgetIfNowBasic(AuthType mode) async {
+      if (mode != AuthType.basic ||
+          container.read(localServerEnabledProvider)) {
+        return;
+      }
+      await forgetRecordedServer(container.read(sharedPreferencesProvider));
+    }
+
     void requestSignIn(AuthType mode) {
       container.read(authRecoveryTargetProvider.notifier).set(mode);
       container.read(needsReauthProvider.notifier).set(true);
@@ -240,12 +255,25 @@ class SignInActions {
             return signInValues(result);
           },
           read: () async {
-            final data = await repository.settings();
+            final Fragment$SignInSettingsDto? data;
+            try {
+              data = await repository.settings();
+            } catch (error) {
+              // The old sign-in no longer works: the change went through.
+              final cause = error is OperationMessageException
+                  ? error.exception
+                  : error;
+              if (isSignInSessionEnded(cause)) {
+                await forgetIfNowBasic(proposed.mode);
+              }
+              rethrow;
+            }
             if (data == null) throw const SignInPreflightException('unknown');
             effectiveUsername = data.authUsername;
             return signInValues(data);
           },
           authenticate: (follow, effective) async {
+            await forgetIfNowBasic(effective.mode);
             if (follow == SignInFollowUp.reloadBrowser) {
               reloadBrowser = true;
               return;

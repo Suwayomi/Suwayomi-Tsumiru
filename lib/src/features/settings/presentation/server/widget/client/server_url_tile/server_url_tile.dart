@@ -446,8 +446,7 @@ Future<void> clearCredentialsForServerChange(
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
   if (!keepLanUrl) ref.read(serverLanUrlProvider.notifier).update(null);
-  await forgetServerInstance(ref.read(sharedPreferencesProvider));
-  ServerInstanceLock.instance.reset();
+  await forgetRecordedServer(ref.read(sharedPreferencesProvider));
 }
 
 Future<void> repairHostedServerAddress(

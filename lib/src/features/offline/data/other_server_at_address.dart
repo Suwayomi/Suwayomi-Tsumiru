@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../constants/endpoints.dart';
@@ -35,6 +37,11 @@ class OtherServerAtAddress extends Notifier<bool> {
       (_) => state = lock.otherServerAt(address),
     );
     ref.onDispose(changes.cancel);
+    // Nothing else may ask the address again while the app is offline.
+    final networkChanges = lock.networkChanges.listen((_) {
+      if (lock.otherServerAt(address)) unawaited(checkAgain());
+    });
+    ref.onDispose(networkChanges.cancel);
     return lock.otherServerAt(address);
   }
 

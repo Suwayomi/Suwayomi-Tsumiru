@@ -260,7 +260,8 @@ class ServerProbe {
 }
 
 /// Set in the zone of a probe, which must reach an address before
-/// ServerInstanceLock has verified it. A probe carries no credentials.
+/// ServerInstanceLock has verified it. A probe carries no credentials, only
+/// the custom headers, which a proxy in front of the server may require.
 const _serverProbeZone = #tsumiruServerProbe;
 
 /// Whether the running code is a server probe; see [askServer].

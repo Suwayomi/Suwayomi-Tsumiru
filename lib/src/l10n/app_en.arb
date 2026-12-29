@@ -3070,7 +3070,7 @@
   "@serverUnreachableAction": {
     "description": "Button that opens the connection settings screen"
   },
-  "otherServerAtAddress": "Another Suwayomi server answers at this address. You may be on another network. Nothing was sent to it.",
+  "otherServerAtAddress": "Another Suwayomi server answers at this address. You may be on another network. Your sign-in was not sent to it.",
   "@otherServerAtAddress": {
     "description": "Banner shown when the server at the configured address is not the one the app was connected to"
   },
