@@ -57,11 +57,12 @@ void _changed() => offlineCatchUpActivity.changed();
 
 final _subscriptions = <ProviderSubscription<Object?>>[];
 
-/// Bumped on detach, so a start still held back does not attach afterwards.
-int _attachment = 0;
+/// Completed and replaced on detach, so what waits for the first screen stops.
+var _detached = Completer<void>();
 
 void detachChapterCatchUp() {
-  _attachment++;
+  _detached.complete();
+  _detached = Completer<void>();
   for (final subscription in _subscriptions) {
     subscription.close();
   }
@@ -81,7 +82,7 @@ bool _drainMissedDuringPass = false;
 @visibleForTesting
 void resetChapterCatchUpStateForTest() {
   _running = false;
-  _passWaiting = false;
+  _waitingPass = null;
   _pullWaiting = false;
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
@@ -135,16 +136,16 @@ void initChapterCatchUp(ProviderContainer container) {
     }
   });
   _subscriptions.add(updateSubscription);
-  // The launch pass and the server queue wait for the screen on display: their
-  // queries slowed its own on the server. An update ending still starts a pass
-  // at once.
+  // Watching the server queue asks for it, so that waits for the screen on
+  // display, as passes do. It is registered before the pass below, so it is in
+  // place when that pass runs.
   final current = container
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
-  final attachment = _attachment;
+  final detached = _detached;
   unawaited(
-    container.read(firstScreenLoadProvider).wait().then((_) async {
-      if (attachment != _attachment || !current()) return;
+    container.read(firstScreenLoadProvider).wait().then((_) {
+      if (detached.isCompleted || !current()) return;
       _subscriptions.add(
         container.listen<Map<int, DownloadDto>>(downloadsMapProvider, (
           previous,
@@ -159,9 +160,9 @@ void initChapterCatchUp(ProviderContainer container) {
           }
         }),
       );
-      await runKeepRuleCatchUp(container);
     }),
   );
+  unawaited(runKeepRuleCatchUp(container));
 }
 
 /// Reads the worker ledger under its lock with freshly reloaded preferences.
@@ -341,9 +342,11 @@ Future<bool> _runWorkerObligations(OfflineRead read) async {
   }
 }
 
-// A pass or pull waiting for the download service to stop; later triggers
-// join it instead of queueing behind it.
-bool _passWaiting = false;
+// A pass or pull waiting to run; later triggers join it instead of queueing
+// behind it. A pass waits for the download service to stop, and at launch for
+// the screen on display. One waiting since before a detach is not joined.
+Completer<void>? _waitingPass;
+bool get _passWaiting => identical(_waitingPass, _detached);
 bool _pullWaiting = false;
 
 /// Waits outside [OfflineRuntimeStorage.track], which a storage switch drains
@@ -362,18 +365,27 @@ Future<void Function()> _holdWhenServiceIdle(
 }
 
 /// Single-flight; update triggers wait for the next pass, while drain events replay at this pass end.
+///
+/// A pass waits until the server answered the screen on display: its queries
+/// slowed that screen's own on the server. It holds the download service from
+/// the start, so that downloads left from the last run do not go first.
 Future<void> runKeepRuleCatchUp(ProviderContainer container) async {
   if (_passWaiting) return;
-  _passWaiting = true;
+  final detached = _waitingPass = _detached;
   _changed();
-  final void Function() release;
+  void Function()? release;
   try {
+    final firstScreen = container.read(firstScreenLoadProvider);
     release = await _holdWhenServiceIdle(container, 'catch-up');
+    if (!firstScreen.isSettled) {
+      await Future.any([firstScreen.wait(), detached.future]);
+    }
   } finally {
-    _passWaiting = false;
+    if (identical(_waitingPass, detached)) _waitingPass = null;
     _changed();
   }
   try {
+    if (detached.isCompleted) return;
     await container
         .read(offlineRuntimeStorageProvider.notifier)
         .track(() => _runRunKeepRuleCatchUp(container));
