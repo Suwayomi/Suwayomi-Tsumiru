@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
@@ -17,7 +18,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
+import 'package:tsumiru/src/features/account/data/subscription_socket_idle.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
+import 'package:tsumiru/src/features/manga_book/data/updates/updates_repository.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 
@@ -128,6 +132,8 @@ void main() {
   late ProviderContainer container;
   late int refusals;
 
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   Future<void> run(
     Future<void> Function() body, {
     String? token,
@@ -145,6 +151,10 @@ void main() {
         sharedPreferencesProvider.overrideWithValue(
           await SharedPreferences.getInstance(),
         ),
+        // What tells whether the background needs the socket.
+        updateRunningSocketProvider.overrideWithValue(const AsyncData(false)),
+        downloadsMapProvider.overrideWithBuild((_, _) => {}),
+        downloaderRunStateProvider.overrideWithValue(null),
       ],
     );
     addTearDown(container.dispose);
@@ -435,6 +445,137 @@ void main() {
       await _until(() => refusals >= 2);
       await _settle();
       expect(server.tokens, [null]);
+    });
+  });
+
+  group('when the app leaves the screen', () {
+    late int catchUps;
+    late bool needed;
+
+    void go(List<AppLifecycleState> states) =>
+        states.forEach(WidgetsBinding.instance.handleAppLifecycleStateChanged);
+    void leave() => go([
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
+    void comeBack() => go([
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+
+    Future<void> runWithIdle(Future<void> Function() body) {
+      catchUps = 0;
+      needed = false;
+      go([AppLifecycleState.resumed]);
+      return run(token: _token('first'), () async {
+        final idle = SubscriptionSocketIdle(
+          container,
+          catchUpActivity: ChangeNotifier(),
+          catchUpPending: () => needed,
+          runCatchUp: () async => catchUps++,
+        )..start();
+        addTearDown(idle.dispose);
+        await body();
+      });
+    }
+
+    bool paused() => container.read(subscriptionSocketPauseProvider).paused;
+
+    test('a cut socket waits for its return, then connects at once', () async {
+      await runWithIdle(() async {
+        subscribe();
+        await _until(() => server.subscriptions.length == 2);
+        leave();
+        await server.drop(1001);
+        await _until(paused);
+        // Past the 5 seconds before a retry.
+        await Future<void>.delayed(const Duration(milliseconds: 5500));
+        expect(server.attempts, 1);
+        expect(catchUps, 0);
+
+        comeBack();
+        await _until(
+          () => server.subscriptions.length == 4,
+          limit: const Duration(seconds: 1),
+        );
+        expect(server.attempts, 2);
+        expect(catchUps, 1);
+      });
+    });
+
+    test('back before the retry, a cut socket connects at once too', () async {
+      await runWithIdle(() async {
+        subscribe();
+        await _until(() => server.subscriptions.length == 2);
+        leave();
+        await server.drop(1001);
+        await _until(paused);
+        comeBack();
+        await _until(
+          () => server.subscriptions.length == 4,
+          limit: const Duration(seconds: 1),
+        );
+        await _settle();
+        expect(server.attempts, 2);
+      });
+    });
+
+    test('an attempt that hangs is replaced on return', () async {
+      await runWithIdle(() async {
+        final hang = server.beforeOpen = Completer<void>();
+        subscribe();
+        await _until(() => server.attempts == 1);
+        leave();
+        server.beforeOpen = null;
+        comeBack();
+        await _until(
+          () => server.subscriptions.length == 2,
+          limit: const Duration(seconds: 1),
+        );
+        hang.complete();
+        await _settle();
+        expect(server.attempts, 2);
+        expect(server.subscriptions, hasLength(2));
+      });
+    });
+
+    test('a socket still connected on return is kept', () async {
+      await runWithIdle(() async {
+        subscribe();
+        await _until(() => server.subscriptions.length == 2);
+        leave();
+        await _settle();
+        comeBack();
+        await _settle();
+        expect(server.attempts, 1);
+        expect(catchUps, 0);
+      });
+    });
+
+    test('a needed socket keeps trying, and its return catches up', () async {
+      await runWithIdle(() async {
+        subscribe();
+        await _until(() => server.subscriptions.length == 2);
+        needed = true;
+        leave();
+        await server.drop(1001);
+        await _until(() => server.attempts == 2, limit: _retryLimit);
+        expect(paused(), isFalse);
+        comeBack();
+        await _until(() => catchUps == 1);
+      });
+    });
+
+    test('a cut on screen pauses nothing', () async {
+      await runWithIdle(() async {
+        subscribe();
+        await _until(() => server.subscriptions.length == 2);
+        await server.drop(1001);
+        await _settle();
+        expect(paused(), isFalse);
+      });
     });
   });
 }

@@ -18,6 +18,10 @@ import 'package:graphql/client.dart';
 class SubscriptionSocketPause {
   SubscriptionSocketPause({this.onHeld});
 
+  /// Called when a connected socket closes, unless [pause] closed it or its
+  /// client was released.
+  void Function()? onDropped;
+
   /// Called when a connection attempt starts waiting for [resume].
   final void Function()? onHeld;
 
@@ -37,6 +41,15 @@ class SubscriptionSocketPause {
 
   bool get paused => _paused;
 
+  /// Whether the socket is neither connected nor about to be: its attempt
+  /// hangs, or waits for its retry. [resume] connects at once a socket that
+  /// [pause] closed and an attempt held in [whenResumed].
+  bool get stalled =>
+      _socket != null &&
+      _state != SocketConnectionState.connected &&
+      !_closedByPause &&
+      _resumed == null;
+
   /// Completes once the socket may connect; awaited by every attempt.
   Future<void> whenResumed() {
     if (!_paused) return Future.value();
@@ -52,7 +65,12 @@ class SubscriptionSocketPause {
     _state = null;
     _closedByPause = false;
     _states = states.listen((state) {
+      final dropped =
+          _state == SocketConnectionState.connected &&
+          state == SocketConnectionState.notConnected &&
+          !_closedByPause;
       _state = state;
+      if (dropped) onDropped?.call();
       // An attempt already past [whenResumed] when the pause came.
       _closeIfConnected();
     });

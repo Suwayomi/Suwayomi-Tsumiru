@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/subscription_socket_pause.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
@@ -29,6 +30,12 @@ import '../../offline/data/offline_chapter_catchup.dart';
 /// after a pause, it resumes and runs a catch-up, which picks up what the
 /// paused socket missed and waits for running downloads instead of
 /// interrupting them.
+///
+/// Android 15 and later cut the network of an app a few seconds after it
+/// leaves the screen. A socket closed then pauses at once if nothing needs it:
+/// an attempt to reconnect would hang and still hold the socket for up to a
+/// minute after the app comes back. One that hangs anyway, or waits for its
+/// retry, is replaced when the app comes back.
 class SubscriptionSocketIdle {
   SubscriptionSocketIdle(
     this.container, {
@@ -51,6 +58,7 @@ class SubscriptionSocketIdle {
   final Future<void> Function() _runCatchUp;
   final _subscriptions = <ProviderSubscription<Object?>>[];
   AppLifecycleListener? _lifecycle;
+  SubscriptionSocketPause? _socket;
   Timer? _timer;
   bool _foreground;
   bool _paused = false;
@@ -71,10 +79,20 @@ class SubscriptionSocketIdle {
     // over a pause the previous one left, so a return to the app resumes it.
     _paused = container.read(subscriptionSocketPauseProvider).paused;
     _catchUpOwed |= _paused;
+    final socket = container.read(subscriptionSocketPauseProvider);
+    _socket = socket;
+    socket.onDropped = _onDropped;
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
+        final wasForeground = _foreground;
         _foreground = _isForeground(state);
+        // Read before resuming, which starts connecting the others.
+        final stalled = socket.stalled;
         _evaluate();
+        if (_foreground && !wasForeground && stalled) {
+          _log('replaced reason=foreground');
+          container.invalidate(graphQlSubscriptionClientProvider);
+        }
       },
     );
     _subscriptions
@@ -119,12 +137,25 @@ class SubscriptionSocketIdle {
     _timer = Timer(grace, () {
       _timer = null;
       if (_foreground || _pending || _paused) return;
-      _paused = true;
-      _catchUpOwed = true;
-      _log('paused reason=background-idle');
-      // Held across client rebuilds, such as a LAN/external switch.
-      container.read(subscriptionSocketPauseProvider).pause();
+      _pause('background-idle');
     });
+  }
+
+  void _pause(String reason) {
+    _timer?.cancel();
+    _timer = null;
+    _paused = true;
+    _catchUpOwed = true;
+    _log('paused reason=$reason');
+    // Held across client rebuilds, such as a LAN/external switch.
+    container.read(subscriptionSocketPauseProvider).pause();
+  }
+
+  void _onDropped() {
+    if (_foreground || _paused) return;
+    // Whether it pauses or not, it misses events from now on.
+    _catchUpOwed = true;
+    if (!_pending) _pause('background-drop');
   }
 
   /// Whether the server queue will still change by itself: a chapter queued
@@ -145,6 +176,7 @@ class SubscriptionSocketIdle {
       recordDiagnostic('[${DateTime.now().toIso8601String()}] ws: $event\n');
 
   void dispose() {
+    if (_socket?.onDropped == _onDropped) _socket?.onDropped = null;
     _timer?.cancel();
     _lifecycle?.dispose();
     _catchUpActivity.removeListener(_evaluate);
