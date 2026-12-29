@@ -79,6 +79,29 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="1.8.1" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Added chapter filters saved per series and shared with WebUI, with Set as default and Reset</li>
+          <li>Added automatic sign-in on Android, iOS and desktop when a Simple Login session ends, after you sign in once more to save your password</li>
+          <li>Opened the Sort options when tapping the chapter count on a series page</li>
+          <li>Sped up loading History</li>
+          <li>Fixed long strip jumping a screen when you tap to stop a moving page</li>
+          <li>Fixed long strip pages turning black when you scroll back to them on desktop and on Android devices with at least 6 GB of memory</li>
+          <li>Fixed migrations failing after the keyboard opened or the phone rotated</li>
+          <li>Fixed the Filter button disappearing on wide screens when a filter hides every chapter</li>
+          <li>Fixed the last page not saving in paged modes when you close the app right after turning a page</li>
+          <li>Fixed History showing one page behind where you stopped</li>
+          <li>Fixed Can't reach your server staying on screen after the server comes back</li>
+          <li>Fixed a grey bar behind the navigation buttons on Android</li>
+          <li>Fixed a crash at launch on Linux without a password keyring</li>
+          <li>Fixed the window opening too large for small screens on Windows</li>
+          <li>Fixed the app showing too small on Linux when reopened maximised or after the display scale changes</li>
+          <li>Fixed keyboard shortcuts not working on web after opening a series or chapter</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.8.1</url>
+    </release>
     <release version="1.8.0" date="2026-12-23">
       <description>
         <ul>
