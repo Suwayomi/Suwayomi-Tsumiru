@@ -7,8 +7,6 @@
 // A failed duplicate-chapters request must show an error with a retry, not an
 // empty library.
 
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
