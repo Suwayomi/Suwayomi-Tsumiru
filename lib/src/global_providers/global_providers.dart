@@ -20,6 +20,7 @@ import '../constants/db_keys.dart';
 import '../constants/endpoints.dart';
 import '../constants/enum.dart';
 import '../constants/timeout_constants.dart';
+import '../features/account/data/permission_refusals.dart';
 import '../features/auth/data/auth_coordinator.dart';
 import '../features/auth/data/auth_credentials_store.dart';
 import '../features/auth/data/auth_recovery_target.dart';
@@ -329,6 +330,17 @@ GraphQLClient graphQlClient(Ref ref) {
                 ref
                     .read(authModeReconcilerProvider)
                     .reconcile(authFailure: true);
+              }
+            });
+          }
+          if (response.errors?.any(
+                (e) =>
+                    isPermissionDenied(OperationException(graphqlErrors: [e])),
+              ) ==
+              true) {
+            Future(() {
+              if (ref.mounted && isCurrentSession()) {
+                ref.read(permissionRefusalsProvider.notifier).add();
               }
             });
           }

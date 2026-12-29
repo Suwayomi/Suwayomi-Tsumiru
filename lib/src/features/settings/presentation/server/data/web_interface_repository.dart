@@ -115,9 +115,11 @@ final webInterfaceRepositoryProvider = Provider<WebInterfaceRepository>(
 
 final webInterfaceSettingsProvider =
     FutureProvider.autoDispose<Fragment$WebInterfaceSettingsDto?>((ref) {
-      if (!ref
-          .watch(settledAccountAccessProvider)
-          .allows(Enum$UserPermission.MANAGE_SETTINGS)) {
+      if (!ref.watch(
+        settledAccountAccessProvider.select(
+          (access) => access.allows(Enum$UserPermission.MANAGE_SETTINGS),
+        ),
+      )) {
         return null;
       }
       return ref.watch(webInterfaceRepositoryProvider).settings();
@@ -130,7 +132,9 @@ final webInterfaceFlavorsProvider =
 
 final installedWebInterfaceProvider =
     FutureProvider.autoDispose<Query$InstalledWebInterface$aboutWebUI?>((ref) {
-      if (ref.watch(settledAccountAccessProvider).capability ==
+      if (ref.watch(
+            settledAccountAccessProvider.select((access) => access.capability),
+          ) ==
           AccountCapability.unknown) {
         return null;
       }

@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
+import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../auth/data/jwt_utils.dart';
 import '../../offline/data/background/catchup_work_spec.dart';
 import '../../offline/data/offline_runtime_storage.dart';
 import '../../offline/data/server_reachability.dart';
@@ -15,6 +17,7 @@ import '../domain/account_access.dart';
 import 'account_permission.dart';
 import 'account_repository.dart';
 import 'graphql/__generated__/account.graphql.dart';
+import 'permission_refusals.dart';
 
 final Provider<AccountRepository> accountRepositoryProvider =
     Provider<AccountRepository>((ref) {
@@ -27,21 +30,76 @@ final Provider<AccountRepository> accountRepositoryProvider =
       );
     });
 
-final accountAccessProvider = FutureProvider<AccountAccess>((ref) async {
+/// First delay before a failed account check runs again, doubled after each
+/// failure in a row up to [accountCheckRetryMax].
+const accountCheckRetryDelay = Duration(seconds: 5);
+const accountCheckRetryMax = Duration(minutes: 5);
+
+class _AccountCheckFailures {
+  int inARow = 0;
+
+  Duration nextDelay() {
+    // Past 6 doublings the delay is over the maximum.
+    final delay = accountCheckRetryDelay * (1 << min(inARow, 6));
+    inARow++;
+    return delay < accountCheckRetryMax ? delay : accountCheckRetryMax;
+  }
+}
+
+final _accountCheckFailuresProvider = Provider<_AccountCheckFailures>(
+  (ref) => _AccountCheckFailures(),
+);
+
+/// What the server says the account may do. Checked at launch, when the
+/// account or the server changes, and through [refreshAccountAccessProvider];
+/// a new access token alone does not check again.
+final accountAccessProvider = FutureProvider<AccountAccess>(
+  (ref) async {
+    final failures = ref.read(_accountCheckFailuresProvider);
+    try {
+      final access = await _checkAccountAccess(ref);
+      failures.inARow = 0;
+      return access;
+    } catch (_) {
+      // Signed out, the next sign-in checks the account.
+      if (ref.mounted &&
+          ref.read(authCredentialsStoreProvider.notifier).uiLoginTokens() !=
+              null) {
+        final retry = Timer(failures.nextDelay(), ref.invalidateSelf);
+        ref.onDispose(retry.cancel);
+      }
+      rethrow;
+    }
+  },
+  // While Riverpod retries, `future` stays pending: callers waiting for the
+  // check would wait for every attempt instead of getting the failure.
+  retry: (_, _) => null,
+);
+
+Future<AccountAccess> _checkAccountAccess(Ref ref) async {
   if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) {
     return AccountAccess(capability: AccountCapability.unsupported);
   }
   final repository = ref.watch(accountRepositoryProvider);
   final unreachable = ref.watch(serverUnreachableProvider);
-  final credentials = await ref.watch(authCredentialsStoreProvider.future);
-  if (unreachable || credentials.sessionChanging) {
+  final session = await ref.watch(
+    authCredentialsStoreProvider.selectAsync(
+      (value) => (
+        epoch: value.sessionEpoch,
+        changing: value.sessionChanging,
+        binding: value.accountBinding,
+        signedIn: value.uiAccessToken != null,
+      ),
+    ),
+  );
+  if (unreachable || session.changing) {
     return AccountAccess(capability: AccountCapability.unknown);
   }
   final store = ref.read(authCredentialsStoreProvider.notifier);
   final current = store.captureSession();
   final epoch = store.sessionEpoch;
   bool valid() => ref.mounted && current();
-  final binding = credentials.accountBinding;
+  final binding = session.binding;
   final permissionStore = binding == null
       ? null
       : CatchupStateStore(ref.read(sharedPreferencesProvider));
@@ -62,6 +120,18 @@ final accountAccessProvider = FutureProvider<AccountAccess>((ref) async {
   }
   if (user == null || user.id <= 0 || user.username.isEmpty) {
     throw StateError('Could not verify the signed-in account');
+  }
+  // The server enforces the permissions written in the access token. Without
+  // a new one it would refuse what the app starts offering.
+  final token = store.uiLoginTokens()?.accessToken;
+  if (token != null && _missesGrant(token, user)) {
+    await ref
+        .read(authCoordinatorProvider.notifier)
+        .refreshUiAccessToken(
+          gqlClient: ref.read(unauthenticatedGraphQlClientProvider),
+          trigger: 'new-permission',
+        );
+    if (!valid()) throw StateError('Authentication session changed');
   }
   if (binding?.userId != null) {
     if (binding!.userId != user.id) {
@@ -91,7 +161,21 @@ final accountAccessProvider = FutureProvider<AccountAccess>((ref) async {
     if (!saved || !valid()) throw StateError('Authentication session changed');
   }
   return AccountAccess(capability: AccountCapability.supported, user: user);
-});
+}
+
+/// Whether [user] has a permission [accessToken] was issued without.
+bool _missesGrant(String accessToken, Fragment$AccountDto user) {
+  final roles = decodeJwtStrings(accessToken, 'roles');
+  final permissions = decodeJwtStrings(accessToken, 'permissions');
+  if (roles == null || permissions == null) return false;
+  if (roles.contains(Enum$UserRole.ADMIN.name)) return false;
+  if (user.roles.contains(Enum$UserRole.ADMIN)) return true;
+  return user.permissions.any(
+    (permission) =>
+        permission != Enum$UserPermission.$unknown &&
+        !permissions.contains(permission.name),
+  );
+}
 
 final settledAccountAccessProvider = Provider<AccountAccess>((ref) {
   ref.watch(authCredentialsStoreProvider);
@@ -184,7 +268,7 @@ bool _downloadsPausedForPermission(Ref ref) {
 /// How long a verified account answer is reused by [refreshAccountAccessProvider].
 const accountAccessReuse = Duration(seconds: 30);
 
-@visibleForTesting
+/// Replaced in tests.
 DateTime Function() accountAccessClock = DateTime.now;
 
 final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
@@ -194,6 +278,7 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
     // Reuse recent checks within this session to avoid one account query per reconciled series.
     AccountAccess? recent;
     DateTime? recentAt;
+    var recentRefusals = 0;
     ref.onDispose(() {
       if (pending?.isCompleted == false) {
         pending!.completeError(const AccountPermissionUnavailable());
@@ -202,9 +287,12 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
     return () {
       if (!current()) return Future.error(const AccountPermissionUnavailable());
       if (pending != null) return pending!.future;
+      // A refusal by the server since then proves the answer out of date.
+      final refusals = ref.read(permissionRefusalsProvider);
       // Denied downloads resume only after a fresh check observes the grant restored.
       final reusable = recent;
       if (reusable != null &&
+          refusals == recentRefusals &&
           accountAccessClock().difference(recentAt!) < accountAccessReuse &&
           !_downloadsPausedForPermission(ref)) {
         return Future.value(reusable);
@@ -223,6 +311,7 @@ final refreshAccountAccessProvider = Provider<Future<AccountAccess> Function()>(
                 if (access.capability != AccountCapability.unknown) {
                   recent = access;
                   recentAt = accountAccessClock();
+                  recentRefusals = refusals;
                 }
                 request.complete(access);
               }

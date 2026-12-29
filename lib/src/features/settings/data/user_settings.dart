@@ -13,11 +13,16 @@ import '../domain/settings/settings.dart';
 final userSettingsProvider = FutureProvider<Fragment$AccountSettingsDto?>((
   ref,
 ) async {
-  final accessFuture = ref.watch(accountAccessProvider.future);
+  // A new check of the same account does not refetch its settings.
+  final accountFuture = ref.watch(
+    accountAccessProvider.selectAsync(
+      (access) => (capability: access.capability, userId: access.user?.id),
+    ),
+  );
   final repository = ref.watch(accountRepositoryProvider);
-  final access = await accessFuture;
-  if (access.capability == AccountCapability.unsupported) return null;
-  if (access.capability != AccountCapability.supported) {
+  final (:capability, userId: _) = await accountFuture;
+  if (capability == AccountCapability.unsupported) return null;
+  if (capability != AccountCapability.supported) {
     throw StateError('Account settings unavailable');
   }
   final settings = await repository.settings();

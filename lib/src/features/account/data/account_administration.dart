@@ -5,11 +5,16 @@ import 'account_permission.dart';
 import 'account_providers.dart';
 import 'graphql/__generated__/account.graphql.dart';
 
+// A new check that changes nothing must not refetch the lists.
+final _canManageUsersProvider = Provider<bool>(
+  (ref) => ref.watch(settledAccountAccessProvider).canManageUsers,
+);
+
 typedef AccountPage = ({String search, int? after});
 
 final accountUsersProvider = FutureProvider.autoDispose
     .family<Query$Accounts$users, AccountPage>((ref, page) async {
-      if (!ref.watch(settledAccountAccessProvider).canManageUsers) {
+      if (!ref.watch(_canManageUsersProvider)) {
         throw const AccountPermissionDenied(Enum$UserPermission.MANAGE_USERS);
       }
       final result = await ref
@@ -39,7 +44,7 @@ final accountManagementUsersProvider =
 
 final accountCodesProvider =
     FutureProvider.autoDispose<List<Fragment$AccountCodeDto>>((ref) async {
-      if (!ref.watch(settledAccountAccessProvider).canManageUsers) {
+      if (!ref.watch(_canManageUsersProvider)) {
         throw const AccountPermissionDenied(Enum$UserPermission.MANAGE_USERS);
       }
       final result = await ref.watch(accountRepositoryProvider).codes();
@@ -59,7 +64,7 @@ Input$UpdateUserInput accountPermissionUpdate({
 );
 
 final accountCreationPermissionsProvider = FutureProvider((ref) async {
-  if (!ref.watch(settledAccountAccessProvider).canManageUsers) {
+  if (!ref.watch(_canManageUsersProvider)) {
     return (registration: false, user: false, codes: false);
   }
   return ref.watch(accountRepositoryProvider).creationPermissionCapability();
