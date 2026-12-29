@@ -6,6 +6,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -121,7 +122,7 @@ class TsumiruApp extends HookConsumerWidget {
         final toastWrapped = AppSystemUiPolicy(
           child: SideInsetSafeArea(child: FToastBuilder()(context, child)),
         );
-        return ScrollbarTheme(
+        final themed = ScrollbarTheme(
           data: context.windowSizeClass >= WindowSizeClass.medium
               ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
               : const ScrollbarThemeData(),
@@ -155,6 +156,10 @@ class TsumiruApp extends HookConsumerWidget {
               ),
             ),
           ),
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+          child: themed,
         );
       },
       title: kAppName,

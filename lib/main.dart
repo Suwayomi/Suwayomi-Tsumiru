@@ -83,6 +83,7 @@ import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/first_endpoint_selection.dart';
 import 'src/utils/network/graphql_errors.dart';
 import 'src/utils/platform/eink_device.dart';
+import 'src/utils/platform/is_android_native.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/platform/platform_runtime.dart';
 import 'src/utils/soft_clear_image_cache.dart';
@@ -161,6 +162,9 @@ Future<void> _startApp() async {
   }
 
   SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  if (isAndroidNative) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   var hostedWeb = false;
