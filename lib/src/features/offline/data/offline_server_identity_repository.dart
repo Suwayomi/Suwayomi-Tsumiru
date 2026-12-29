@@ -116,7 +116,8 @@ Set<String> knownServerAddresses(Ref ref) {
   };
 }
 
-/// How long a verification stands when no reconnection was seen.
+/// How long a verification stands while the socket seems connected: one whose
+/// server vanished without closing it can seem so for a while.
 const identityCheckMaxAge = Duration(hours: 1);
 
 final _identityCheckBackoffProvider = Provider<CheckRetryBackoff>(
@@ -126,8 +127,8 @@ final _identityCheckBackoffProvider = Provider<CheckRetryBackoff>(
 /// The id of the server and account in use, verified by asking the server.
 /// Offline work is authorized only while the last verification succeeded.
 /// Verified when the account or the address changes, at the startup passes and
-/// after a reconnection; a new access token verifies again only past
-/// [identityCheckMaxAge].
+/// after a reconnection of the socket; while the socket stays connected, a new
+/// access token verifies again only past [identityCheckMaxAge].
 final verifiedServerInstanceIdProvider = FutureProvider<String>(
   (ref) async {
     final backoff = ref.read(_identityCheckBackoffProvider);

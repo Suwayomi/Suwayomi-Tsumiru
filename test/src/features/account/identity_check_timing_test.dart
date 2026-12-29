@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gql/ast.dart';
@@ -21,12 +22,19 @@ import 'package:tsumiru/src/features/account/domain/account_binding.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/migration/data/migration_repository.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
+import 'package:tsumiru/src/features/offline/data/offline_chapter_catchup.dart';
+import 'package:tsumiru/src/features/offline/data/offline_database.dart';
+import 'package:tsumiru/src/features/offline/data/offline_download_providers.dart';
+import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/features/offline/data/server_reachability.dart';
 import 'package:tsumiru/src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/utils/network/check_retry.dart';
+
+import '../../../helpers/fake_page_store.dart';
+import '../../../helpers/offline_test_db.dart';
 
 class _Endpoint extends ServerEndpointResolver {
   @override
@@ -43,6 +51,9 @@ void main() {
   late int launches;
   late DateTime now;
 
+  /// Holds back the answers to the verification.
+  Completer<void>? gate;
+
   setUp(() {
     now = DateTime(2026);
     accountAccessClock = () => now;
@@ -58,11 +69,13 @@ void main() {
   Future<void> setup({
     AuthType mode = AuthType.uiLogin,
     bool signedIn = true,
+    OfflineDatabase? offline,
   }) async {
     requests = [];
     catalogue = 'catalog';
     failing = false;
     launches = 0;
+    gate = null;
     FlutterSecureStorage.setMockInitialValues({
       if (signedIn) ...{
         'auth.ui.accessToken': 'access',
@@ -89,6 +102,7 @@ void main() {
             .name!
             .value;
         requests.add(operation);
+        if (operation == 'OfflineServerIdentity') await gate?.future;
         if (failing) {
           yield const Response(
             response: {},
@@ -117,7 +131,7 @@ void main() {
                 'id': 2,
                 'username': 'reader',
                 'roles': ['USER'],
-                'permissions': <String>[],
+                'permissions': ['DOWNLOAD_CHAPTERS'],
               },
           },
         );
@@ -132,7 +146,13 @@ void main() {
         serverIdentityAddressProvider.overrideWithValue('http://server'),
         unauthenticatedGraphQlClientProvider.overrideWithValue(client),
         graphQlClientProvider.overrideWithValue(client),
-        offlineActiveProvider.overrideWithValue(false),
+        offlineActiveProvider.overrideWithValue(offline != null),
+        if (offline != null) ...[
+          offlineEnabledProvider.overrideWithValue(true),
+          offlineDatabaseProvider.overrideWithValue(offline),
+          offlinePathsProvider.overrideWithValue(const OfflinePaths('/tmp/x')),
+          offlinePageStoreProvider.overrideWithValue(FakePageStore()),
+        ],
         // The launch steps look for an interrupted migration.
         migrationRepositoryProvider.overrideWith((ref) {
           launches++;
@@ -144,14 +164,32 @@ void main() {
     await container.read(authCredentialsStoreProvider.future);
   }
 
-  Future<void> launch() async {
+  Future<AccountSessionStartup> launch() async {
     // The screens ask for the account at once.
     container.listen(settledAccountAccessProvider, (_, _) {});
-    final startup = AccountSessionStartup(container);
+    final startup = AccountSessionStartup(
+      container,
+      returnConnectionWait: const Duration(milliseconds: 200),
+    );
     addTearDown(startup.dispose);
     await startup.start();
     await settle();
+    return startup;
   }
+
+  /// A socket the tests connect and cut.
+  StreamController<SocketConnectionState> openSocket() {
+    final socket = StreamController<SocketConnectionState>(sync: true);
+    addTearDown(socket.close);
+    container
+        .read(subscriptionSocketPauseProvider)
+        .track(socket, socket.stream);
+    return socket;
+  }
+
+  Future<void> renewToken(String token) => container
+      .read(authCredentialsStoreProvider.notifier)
+      .updateUiLoginAccessToken(token);
 
   test('a launch verifies the server once', () async {
     await setup();
@@ -176,11 +214,7 @@ void main() {
     await setup();
     await launch();
     requests.clear();
-    final socket = StreamController<SocketConnectionState>(sync: true);
-    addTearDown(socket.close);
-    container
-        .read(subscriptionSocketPauseProvider)
-        .track(socket, socket.stream);
+    final socket = openSocket();
     void connect() => socket
       ..add(SocketConnectionState.connecting)
       ..add(SocketConnectionState.connected);
@@ -243,13 +277,30 @@ void main() {
     // Offline work would be refused while it loads.
     expect(states, isEmpty);
 
-    // Without a socket to tell a server change, an old proof is made again.
-    now = now.add(identityCheckMaxAge);
-    await container
-        .read(authCredentialsStoreProvider.notifier)
-        .updateUiLoginAccessToken('renewed again');
+    // Connected, the socket would tell a server change; not without limit.
+    final socket = openSocket()..add(SocketConnectionState.connected);
+    now = now.add(identityCheckMaxAge - const Duration(seconds: 1));
+    await renewToken('connected');
+    await settle();
+    expect(requests, isEmpty);
+    now = now.add(const Duration(seconds: 1));
+    await renewToken('connected for an hour');
     await settle();
     expect(verifications(), 1);
+
+    // Cut, it tells nothing: each token verifies, as where a proxy blocks it.
+    socket.add(SocketConnectionState.notConnected);
+    now = now.add(accountAccessReuse);
+    await renewToken('cut');
+    await settle();
+    expect(verifications(), 2);
+
+    // Paused in the background, it reconnects when the app comes back.
+    container.read(subscriptionSocketPauseProvider).pause();
+    now = now.add(accountAccessReuse);
+    await renewToken('paused');
+    await settle();
+    expect(verifications(), 2);
   });
 
   test('an account change verifies again', () async {
@@ -352,6 +403,142 @@ void main() {
     await settle();
     expect(launches, 1);
     expect(verifications(), 1);
+  });
+
+  group('when the app comes back after a socket pause', () {
+    // Shorter than the wait for a connection.
+    Future<bool> atOnce(Future<bool> ready) =>
+        ready.timeout(const Duration(milliseconds: 50));
+
+    test('the catch-up waits for the socket and its verification', () async {
+      await setup();
+      final startup = await launch();
+      final socket = openSocket();
+      now = now.add(accountAccessReuse);
+      requests.clear();
+      bool? ready;
+      unawaited(startup.verifiedSinceReturn().then((value) => ready = value));
+      await settle();
+      expect(ready, isNull);
+      expect(requests, isEmpty);
+
+      gate = Completer();
+      socket.add(SocketConnectionState.connected);
+      await settle();
+      expect(ready, isTrue);
+      expect(
+        container.read(verifiedServerInstanceIdProvider).isLoading,
+        isTrue,
+      );
+      gate!.complete();
+      await settle();
+      expect(verifications(), 1);
+
+      // Still connected, the server cannot have changed.
+      now = now.add(accountAccessReuse);
+      requests.clear();
+      expect(await atOnce(startup.verifiedSinceReturn()), isTrue);
+      expect(requests, isEmpty);
+    });
+
+    test('without a socket the server is verified directly', () async {
+      await setup();
+      final startup = await launch();
+      now = now.add(accountAccessReuse);
+      requests.clear();
+      expect(await startup.verifiedSinceReturn(), isTrue);
+      await settle();
+      expect(verifications(), 1);
+    });
+
+    test('an unreachable server leaves the catch-up to its return', () async {
+      await setup();
+      final startup = await launch();
+      now = now.add(accountAccessReuse);
+      requests.clear();
+      container.read(serverUnreachableProvider.notifier).set(true);
+      expect(await startup.verifiedSinceReturn(), isFalse);
+      await settle();
+      expect(verifications(), 0);
+      expect(authorized(), isTrue);
+    });
+
+    test('without accounts nothing waits', () async {
+      await setup(mode: AuthType.none);
+      final startup = await launch();
+      requests.clear();
+      expect(await atOnce(startup.verifiedSinceReturn()), isTrue);
+      expect(requests, isEmpty);
+    });
+  });
+
+  group('offline work started during a verification', () {
+    late OfflineDatabase db;
+
+    setUp(() async {
+      resetChapterCatchUpStateForTest();
+      db = testOfflineDatabase();
+      addTearDown(db.close);
+      addTearDown(resetChapterCatchUpStateForTest);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+            const EventChannel('dev.fluttercommunity.plus/connectivity_status'),
+            MockStreamHandler.inline(onListen: (_, _) {}),
+          );
+      await db.upsertMangaMetadata(
+        id: 1,
+        title: 'Manga',
+        updatedAt: DateTime(2026),
+      );
+      await setup(offline: db);
+      container.listen(settledAccountAccessProvider, (_, _) {});
+      container.listen(offlineServerAccessProvider, (_, _) {});
+      await container.read(accountAccessProvider.future);
+      await container.read(verifiedServerInstanceIdProvider.future);
+      gate = Completer();
+      container.invalidate(verifiedServerInstanceIdProvider);
+      await settle();
+      requests.clear();
+    });
+
+    final work = <String, Future<void> Function()>{
+      'a catch-up': () => runKeepRuleCatchUp(container),
+      'a pull of what the server downloaded': () {
+        seedAwaitingServerDownloadsForTest({1});
+        return pullAfterServerDownloads(container);
+      },
+      'a series': () => syncAndReconcileMangaSet(container, {1}),
+    };
+    for (final MapEntry(key: name, value: start) in work.entries) {
+      test('$name waits, then runs', () async {
+        await db.setKeepRule(1, OfflineKeepRule.allUnread, 0);
+        final running = start();
+        await settle();
+        expect(requests, isEmpty);
+        gate!.complete();
+        await running;
+        expect(requests, isNotEmpty);
+      });
+
+      test('$name does not run on another server', () async {
+        await db.setKeepRule(1, OfflineKeepRule.allUnread, 0);
+        catalogue = 'other';
+        final running = start();
+        await settle();
+        gate!.complete();
+        await running;
+        expect(requests, isEmpty);
+      });
+    }
+
+    test('the launch reconcile waits, then runs', () async {
+      var done = false;
+      final running = reconcileAllAtLaunch(container).then((_) => done = true);
+      await settle();
+      expect(done, isFalse);
+      gate!.complete();
+      await running;
+    });
   });
 
   test('failed checks never wait more than the maximum', () {

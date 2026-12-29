@@ -42,12 +42,18 @@ import 'permission_refusals.dart';
 import 'subscription_socket_idle.dart';
 
 class AccountSessionStartup {
-  AccountSessionStartup(this.container)
-    : _sessionCurrent = container
-          .read(authCredentialsStoreProvider.notifier)
-          .captureSession();
+  AccountSessionStartup(
+    this.container, {
+    @visibleForTesting this.returnConnectionWait = const Duration(seconds: 10),
+  }) : _sessionCurrent = container
+           .read(authCredentialsStoreProvider.notifier)
+           .captureSession();
 
   final ProviderContainer container;
+
+  /// How long the socket may take to reconnect when the app comes back before
+  /// the server is verified without it.
+  final Duration returnConnectionWait;
   final bool Function() _sessionCurrent;
   final _subscriptions = <ProviderSubscription<dynamic>>[];
   AppLifecycleListener? _lifecycle;
@@ -182,13 +188,20 @@ class AccountSessionStartup {
         (_, _) => _verifyIfOlderThan(accountAccessReuse),
       ),
     );
-    // Where a proxy blocks the socket, no reconnection tells that the server
-    // changed. A new token also means the server answers right now.
+    // Without a connected socket, as where a proxy blocks it, no reconnection
+    // tells that the server changed: every new token verifies again. One paused
+    // in the background reconnects when the app comes back.
     _subscriptions.add(
       container.listen<String?>(
         authCredentialsStoreProvider.select((s) => s.value?.uiAccessToken),
         (_, token) {
-          if (token != null) _verifyIfOlderThan(identityCheckMaxAge);
+          if (token == null || !_current) return;
+          final socket = container.read(subscriptionSocketPauseProvider);
+          _verifyIfOlderThan(
+            socket.connected || socket.paused
+                ? identityCheckMaxAge
+                : accountAccessReuse,
+          );
         },
       ),
     );
@@ -212,7 +225,9 @@ class AccountSessionStartup {
         // Until the launch steps succeed the catch-up has not loaded its
         // saved state, and the retry that runs them catches up itself.
         runCatchUp: () async {
-          if (_current && _initialized) await runKeepRuleCatchUp(container);
+          if (_current && _initialized && await verifiedSinceReturn()) {
+            await runKeepRuleCatchUp(container);
+          }
         },
       )..start();
     }
@@ -247,11 +262,35 @@ class AccountSessionStartup {
     if (verified.isLoading ||
         verified.hasError ||
         (last != null &&
-            // A clock set back must not make the verification last longer.
+            // As in [isRecentAccountCheck], for a clock set back.
             accountAccessClock().difference(last).abs() < age)) {
       return;
     }
     container.invalidate(verifiedServerInstanceIdProvider);
+  }
+
+  /// Whether the catch-up owed after a socket pause may run. The server can
+  /// have changed during the pause, so the socket reconnects first, and with it
+  /// the verification starts, which the catch-up then waits for.
+  @visibleForTesting
+  Future<bool> verifiedSinceReturn() async {
+    if (container.read(authTypeKeyProvider) != AuthType.uiLogin ||
+        container.read(subscriptionSocketPauseProvider).connected) {
+      return true;
+    }
+    final connected = Completer<void>();
+    final subscription = container.listen<int>(socketConnectionsProvider, (
+      _,
+      _,
+    ) {
+      if (!connected.isCompleted) connected.complete();
+    });
+    await connected.future.timeout(returnConnectionWait, onTimeout: () {});
+    subscription.close();
+    // Once an unreachable server answers, the pass it starts catches up.
+    if (!_current || container.read(serverUnreachableProvider)) return false;
+    _verifyIfOlderThan(accountAccessReuse);
+    return true;
   }
 
   /// Launch steps that failed run again when the app comes back, instead of

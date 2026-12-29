@@ -40,6 +40,8 @@ class SubscriptionSocketPause {
 
   bool get paused => _paused;
 
+  bool get connected => _state == SocketConnectionState.connected;
+
   /// Completes once the socket may connect; awaited by every attempt.
   Future<void> whenResumed() {
     if (!_paused) return Future.value();

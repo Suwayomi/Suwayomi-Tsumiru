@@ -1995,7 +1995,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
   if (!current()) return;
-  if (!container.read(offlineServerAccessProvider) ||
+  if (!await offlineServerAccessSettled(container, current) ||
       !downloadPermissionAllowed(container.read)) {
     return;
   }
