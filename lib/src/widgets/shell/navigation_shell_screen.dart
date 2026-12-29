@@ -26,6 +26,7 @@ import '../../features/account/data/account_providers.dart';
 import '../../features/auth/data/auth_state.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/library/presentation/library/controller/library_controller.dart';
+import '../../features/local_server/data/local_server_controller.dart';
 import '../../features/manga_book/data/updates/updates_repository.dart';
 import '../../features/manga_book/presentation/updates/controller/updates_new_chapter_badge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
@@ -95,13 +96,19 @@ class NavigationShellScreen extends HookConsumerWidget {
     final serverHosted = ref.watch(hostedWebProvider);
     final canManage = ref.watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.MANAGE_SETTINGS);
+    final localServerEnabled = ref.watch(localServerEnabledProvider);
+    final localServerRunning = ref.watch(
+      localServerStateProvider.select((state) => state.isRunning),
+    );
+    final updateCheckReady = !localServerEnabled || localServerRunning;
     useEffect(() {
+      if (!updateCheckReady) return null;
       final checker = UpdateAlertChecker(
         context, ProviderScope.containerOf(context, listen: false),
       );
       Future.microtask(checker.start);
       return checker.dispose;
-    }, [serverHosted, canManage]);
+    }, [serverHosted, canManage, updateCheckReady]);
     useEffect(() {
       Future.microtask(() async {
         final prefs = ref.read(sharedPreferencesProvider);

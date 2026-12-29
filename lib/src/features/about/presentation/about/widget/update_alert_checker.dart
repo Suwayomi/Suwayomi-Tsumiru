@@ -13,6 +13,8 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/logger/logger.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../auth/data/auth_credentials_store.dart';
+import '../../../../offline/data/offline_server_identity_repository.dart';
 import '../../../../settings/presentation/server/data/web_interface_repository.dart';
 import '../../../data/about_repository.dart';
 import '../../../data/hosted_web_update.dart';
@@ -76,7 +78,7 @@ class UpdateAlertChecker {
     _timer?.cancel();
   }
 
-  Future<void> _open(Widget dialog) => !_valid
+  Future<void> _open(bool Function() live, Widget dialog) => !live()
       ? Future.value()
       : showDialog<void>(
           context: context,
@@ -86,6 +88,11 @@ class UpdateAlertChecker {
         );
   Future<void> _tick({bool check = true}) async {
     if (!_valid || _busy) return;
+    final session = container
+        .read(authCredentialsStoreProvider.notifier)
+        .captureSession();
+    final address = container.read(serverIdentityAddressProvider);
+    bool live() => _valid && session();
     _busy = true;
     try {
       if (check && _canManage) {
@@ -95,7 +102,7 @@ class UpdateAlertChecker {
           .read(serverUpdateAlertsRepositoryProvider)
           .settings();
       final about = await container.read(aboutRepositoryProvider).getAbout();
-      if (!context.mounted || !_active || settings == null) return;
+      if (!context.mounted || !live() || settings == null) return;
       final l10n = context.l10n;
       Future<void> showUpdated({
         required String? previous,
@@ -110,13 +117,17 @@ class UpdateAlertChecker {
         // restart with the dialog still open, must not show it again.
         store(current);
         if (previous.isNotBlank && previous != current && inform) {
-          await _open(dialog);
+          await _open(live, dialog);
         }
       }
 
       if (about != null) {
+        final lastAddress = container.read(lastSeenServerAddressProvider);
+        final sameServer = lastAddress.isBlank || lastAddress == address;
         await showUpdated(
-          previous: container.read(lastSeenServerVersionProvider),
+          previous: sameServer
+              ? container.read(lastSeenServerVersionProvider)
+              : null,
           current: about.version,
           inform: settings.informVersionUpdated,
           dialog: UpdatedVersionDialog(
@@ -125,13 +136,21 @@ class UpdateAlertChecker {
                 ? 'https://github.com/Suwayomi/Suwayomi-Server/releases/tag/${about.version}'
                 : 'https://github.com/Suwayomi/Suwayomi-Server/blob/master/CHANGELOG.md',
           ),
-          store: container.read(lastSeenServerVersionProvider.notifier).update,
+          store: (version) {
+            container
+                .read(lastSeenServerVersionProvider.notifier)
+                .update(version);
+            container
+                .read(lastSeenServerAddressProvider.notifier)
+                .update(address);
+          },
         );
       }
-      if (!_valid) return;
+      if (!live()) return;
       final hosted = container.read(hostedWebProvider);
       final repository = container.read(webInterfaceRepositoryProvider);
       final installed = hosted ? await repository.installed() : null;
+      if (!live()) return;
       final changelog = installed?.channel == Enum$WebUIChannel.STABLE
           ? AppUrls.latestReleaseUrl.url
           : AppUrls.whatsNew.url;
@@ -150,7 +169,7 @@ class UpdateAlertChecker {
           store: container.read(lastSeenWebUIVersionProvider.notifier).update,
         );
       }
-      if (!_valid || !_canManage || !check) return;
+      if (!live() || !_canManage || !check) return;
       ServerUpdate? serverUpdate;
       if (settings.informAvailableUpdate) {
         final updates = await container
@@ -160,18 +179,19 @@ class UpdateAlertChecker {
             ?.where((update) => update.channel == about?.buildType)
             .firstOrNull;
       }
-      final webSettings = _valid && _canManage && hosted
+      final webSettings = live() && _canManage && hosted
           ? await repository.settings()
           : null;
-      if (!_valid || !_canManage) return;
+      if (!live() || !_canManage) return;
       final checkWeb =
           webSettings?.webUIFlavor == Enum$WebUIFlavor.TSUMIRU &&
           webSettings?.webUIUpdateCheckInterval == 0 &&
           settings.webUIInformAvailableUpdate;
       final webUpdate = checkWeb ? await repository.check() : null;
-      if (!_valid || !_canManage) return;
+      if (!live() || !_canManage) return;
       final update = serverUpdate;
       if (context.mounted &&
+          live() &&
           settings.informAvailableUpdate &&
           about != null &&
           (update?.tag).isNotBlank &&
@@ -183,6 +203,7 @@ class UpdateAlertChecker {
         // Snooze on display for the same reason; Ignore still overrides it.
         await serverReminder.remindLater();
         await _open(
+          live,
           UpdateAlertDialog(
             info: l10n.serverVersionAvailable(
               update.tag!,
@@ -194,13 +215,14 @@ class UpdateAlertChecker {
           ),
         );
       }
-      if (_valid &&
+      if (live() &&
           _canManage &&
           checkWeb &&
           webUpdate?.updateAvailable == true &&
           webReminder.show(webUpdate!.tag)) {
         await webReminder.remindLater();
         await _open(
+          live,
           UpdateAlertDialog(
             info: l10n.tsumiruVersionAvailable(
               webUpdate.tag,
@@ -213,6 +235,7 @@ class UpdateAlertChecker {
         );
       }
     } catch (error, stack) {
+      if (!live()) return;
       logger.w('Update check failed', error: error, stackTrace: stack);
     } finally {
       _busy = false;
