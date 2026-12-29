@@ -34,8 +34,15 @@ const kInstanceVerifiedFor = Duration(minutes: 5);
 /// address is asked again.
 const kInstanceRecheckAfter = Duration(seconds: 30);
 
-/// Longest an address may take to answer the check, connection included.
+/// Longest an address may take to answer the check, connection included. Over
+/// plain HTTP, where nothing is sent without an answer, the request timeout set
+/// by the user applies instead.
 const kInstanceCheckTimeout = Duration(seconds: 10);
+
+/// How long an address over plain HTTP that did not prove itself is kept
+/// refused, once it answered or timed out: only long enough for the requests
+/// that waited, since it may be the user's own server restarting.
+const kInstanceUnprovenRecheckAfter = Duration(seconds: 1);
 
 /// What is left of a check once the network changes. Not zero: Android
 /// reports the current network at launch, just as the first check runs.
@@ -51,23 +58,29 @@ enum ServerInstanceVerdict {
   /// Something that is not Suwayomi answered over plain HTTP.
   notAServer,
 
-  /// The answer settles nothing: a gateway error, an access proxy, a timeout.
+  /// The answer over plain HTTP settles nothing: a gateway error, an access
+  /// proxy, a timeout. The recorded server answers its id without a sign-in,
+  /// so nothing is sent until it does.
+  unproven,
+
+  /// The same over HTTPS, where the certificate ties the address to its owner.
   /// Requests go ahead, as they did before the check existed.
   unknown;
 
-  bool get refused => this == otherServer || this == notAServer;
+  bool get refused => this != same && this != unknown;
 }
 
 /// A request that was not sent because its address is not the recorded server.
 /// A [http.ClientException], so the app treats the server as unreachable.
 class ServerInstanceRefusedException extends http.ClientException {
   ServerInstanceRefusedException(this.verdict, Uri uri)
-    : super(
-        verdict == ServerInstanceVerdict.otherServer
-            ? 'Another Suwayomi server answers at this address'
-            : 'This address does not answer as a Suwayomi server',
-        uri,
-      );
+    : super(switch (verdict) {
+        ServerInstanceVerdict.otherServer =>
+          'Another Suwayomi server answers at this address',
+        ServerInstanceVerdict.unproven =>
+          'This address did not answer which server it is',
+        _ => 'This address does not answer as a Suwayomi server',
+      }, uri);
 
   final ServerInstanceVerdict verdict;
 }
@@ -87,13 +100,12 @@ ServerInstanceVerdict judgeServerProbe(
   // A certificate already ties an HTTPS address to its owner, so an odd
   // answer there is the user's own proxy. In plain HTTP it may be a captive
   // portal or whatever holds the address on this network.
-  if (secure ||
-      status == null ||
-      status >= 500 ||
-      const {401, 403, 407, 429}.contains(status)) {
-    return ServerInstanceVerdict.unknown;
-  }
-  return ServerInstanceVerdict.notAServer;
+  if (secure) return ServerInstanceVerdict.unknown;
+  return status == null ||
+          status >= 500 ||
+          const {401, 403, 407, 429}.contains(status)
+      ? ServerInstanceVerdict.unproven
+      : ServerInstanceVerdict.notAServer;
 }
 
 typedef _Guarded = ({String base, String expected});
@@ -102,6 +114,7 @@ class _Check {
   _Check(this.expected, this.verdict, this.at)
     : validFor = switch (verdict) {
         ServerInstanceVerdict.same => kInstanceVerifiedFor,
+        ServerInstanceVerdict.unproven => kInstanceUnprovenRecheckAfter,
         _ => kInstanceRecheckAfter,
       };
 
@@ -131,6 +144,9 @@ class ServerInstanceLock {
   Future<Map<String, String>> Function()? _headersSource;
   Map<String, String> _adoptedHeaders = const {};
 
+  /// Counts the network changes, to tell an answer asked before one.
+  int _network = 0;
+
   final _checks = <String, _Check>{};
   final _running = <String, Future<ServerInstanceVerdict>>{};
   final _changes = StreamController<void>.broadcast();
@@ -158,6 +174,7 @@ class ServerInstanceLock {
 
   /// The addresses may lead elsewhere now: they are checked again.
   void networkChanged() {
+    _network++;
     for (final check in _checks.values) {
       check.limitTo(_checkAgeAfterNetworkChange);
     }
@@ -180,21 +197,36 @@ class ServerInstanceLock {
   }
 
   /// Whether another Suwayomi was last seen at [baseUrl].
-  bool otherServerAt(String baseUrl) {
+  bool otherServerAt(String baseUrl) =>
+      _lastVerdict(baseUrl) == ServerInstanceVerdict.otherServer;
+
+  /// Whether the recorded server was last seen at [baseUrl].
+  bool recordedServerAt(String baseUrl) =>
+      _lastVerdict(baseUrl) == ServerInstanceVerdict.same;
+
+  ServerInstanceVerdict? _lastVerdict(String baseUrl) {
     final url = Uri.tryParse(baseUrl);
     final preferences = _preferences;
-    if (url == null || preferences == null) return false;
+    if (url == null || preferences == null) return null;
     final guarded = _guarded(preferences, url);
     final check = _checks[guarded?.base];
-    return check != null &&
-        check.expected == guarded!.expected &&
-        check.verdict == ServerInstanceVerdict.otherServer;
+    return check?.expected == guarded?.expected ? check?.verdict : null;
   }
 
   /// Keeps an answer the endpoint selection already got from [baseUrl], so
   /// the next request does not ask again. A failed probe only ends the claim
   /// that another server is there.
-  void record(String baseUrl, ServerProbe probe) {
+  void record(String baseUrl, ServerProbe probe) =>
+      _record(baseUrl, probe, _network);
+
+  /// [record] for probes about to start: a network change before they answer
+  /// makes their answers expire as soon as those already kept.
+  void Function(String baseUrl, ServerProbe probe) recorder() {
+    final network = _network;
+    return (baseUrl, probe) => _record(baseUrl, probe, network);
+  }
+
+  void _record(String baseUrl, ServerProbe probe, int network) {
     final url = Uri.tryParse(baseUrl);
     final preferences = _preferences;
     if (url == null || preferences == null) return;
@@ -209,6 +241,7 @@ class ServerInstanceLock {
         secure: url.isScheme('https'),
       ),
       _now(),
+      network,
     );
   }
 
@@ -264,20 +297,26 @@ class ServerInstanceLock {
     http.Client client,
   ) async {
     final startedAt = _now();
+    final network = _network;
+    final secure = guarded.base.startsWith('https:');
     ServerInstanceVerdict verdict;
     try {
       final probe = await askServer(
         guarded.base,
         client: client,
         customHeaders: await _headers(),
-      ).timeout(kInstanceCheckTimeout);
+      ).timeout(secure ? kInstanceCheckTimeout : _plainHttpTimeout());
       verdict = judgeServerProbe(
         probe,
         expected: guarded.expected,
-        secure: guarded.base.startsWith('https:'),
+        secure: secure,
       );
     } on TimeoutException {
-      verdict = ServerInstanceVerdict.unknown;
+      verdict = judgeServerProbe(
+        ServerProbe.failed,
+        expected: guarded.expected,
+        secure: secure,
+      );
     } catch (_) {
       _dropOtherServer(guarded.base);
       rethrow;
@@ -287,13 +326,32 @@ class ServerInstanceLock {
       'verdict=${verdict.name} '
       'ms=${_now().difference(startedAt).inMilliseconds}\n',
     );
-    _store(guarded, verdict, startedAt);
+    _store(guarded, verdict, startedAt, network);
     return verdict;
   }
 
-  void _store(_Guarded guarded, ServerInstanceVerdict verdict, DateTime at) {
+  Duration _plainHttpTimeout() => Duration(
+    milliseconds:
+        _preferences?.getInt(DBKeys.serverRequestTimeout.name) ??
+        DBKeys.serverRequestTimeout.initial as int,
+  );
+
+  /// Keeps [verdict], asked at [at] on the network counted [network].
+  void _store(
+    _Guarded guarded,
+    ServerInstanceVerdict verdict,
+    DateTime at,
+    int network,
+  ) {
     final previous = _checks[guarded.base]?.verdict;
-    _checks[guarded.base] = _Check(guarded.expected, verdict, at);
+    final networkChanged = network != _network;
+    // Short validities count from the answer: a slow one would otherwise
+    // expire before the requests that waited for it could use it.
+    final fromAnswer =
+        networkChanged || verdict == ServerInstanceVerdict.unproven;
+    final check = _Check(guarded.expected, verdict, fromAnswer ? _now() : at);
+    if (networkChanged) check.limitTo(_checkAgeAfterNetworkChange);
+    _checks[guarded.base] = check;
     if (previous != verdict) _changes.add(null);
   }
 

@@ -329,7 +329,7 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
           ref.read(sharedPreferencesProvider),
           external,
         ),
-        onProbe: ServerInstanceLock.instance.record,
+        onProbe: ServerInstanceLock.instance.recorder(),
       );
       watch.stop();
       if (!current()) return inputsChanged();
@@ -446,7 +446,9 @@ Future<void> clearCredentialsForServerChange(
       .read(authCredentialsStoreProvider.notifier)
       .clearAllForServerSwitch();
   if (!keepLanUrl) ref.read(serverLanUrlProvider.notifier).update(null);
-  await forgetRecordedServer(ref.read(sharedPreferencesProvider));
+  final preferences = ref.read(sharedPreferencesProvider);
+  await forgetProvenCatalogueId(preferences);
+  await forgetRecordedServer(preferences);
 }
 
 Future<void> repairHostedServerAddress(

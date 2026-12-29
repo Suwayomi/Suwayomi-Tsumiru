@@ -49,6 +49,7 @@ void backgroundDownloadCallback() {
   // Before the handler, which creates its HTTP client at once.
   installServerInstanceLock();
   FlutterForegroundTask.setTaskHandler(DownloadTaskHandler());
+  followNetworkChanges();
 }
 
 // Bound HTTP waits so an unresponsive proxy cannot strand the worker on one await.

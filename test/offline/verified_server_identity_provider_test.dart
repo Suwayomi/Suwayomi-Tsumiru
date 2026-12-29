@@ -11,6 +11,7 @@ import 'package:tsumiru/src/features/local_server/data/local_server_controller.d
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/network/server_instance_pin.dart';
 
 class _IdentityRepository extends OfflineServerIdentityRepository {
   _IdentityRepository(super.client);
@@ -202,6 +203,55 @@ void main() {
       await fixture.container.read(verifiedServerInstanceIdProvider.future);
       await pumpEventQueue();
       expect(fixture.repository.instanceReads, localServer ? 0 : 1);
+    }
+  });
+
+  test('without UI login, the known catalogue proves the server', () async {
+    final preferences = fixture.preferences;
+    await preferences.setString('serverExternalUrl', _Fixture.address);
+    await preferences.setBool('serverPortToggle', false);
+    Future<bool> recordedAt(String active) async {
+      fixture.container.dispose();
+      fixture = _Fixture(
+        preferences,
+        active: active,
+        authType: AuthType.simpleLogin,
+      );
+      await fixture.container.read(verifiedServerInstanceIdProvider.future);
+      await pumpEventQueue();
+      return fixture.repository.instanceReads == 1;
+    }
+
+    for (final active in [_Fixture.address, _Fixture.lan]) {
+      for (final (lastSeen, recorded) in [
+        (null, true),
+        ('catalog-A', true),
+        ('catalog-B', false),
+      ]) {
+        final reason = '$active, last seen: $lastSeen';
+        await preferences.remove(kServerCatalogueKey);
+        await preferences.remove(DBKeys.offlineLastServerId.name);
+        if (lastSeen != null) {
+          await preferences.setString(
+            DBKeys.offlineLastServerId.name,
+            lastSeen,
+          );
+        }
+        await preferences.setString(
+          DBKeys.offlineLastServerAddress.name,
+          _Fixture.address,
+        );
+        expect(await recordedAt(active), recorded, reason: reason);
+        // Being the last seen one by now does not prove the other server.
+        expect(await recordedAt(active), recorded, reason: '$reason, again');
+      }
+      // The user chose this server: the first verification keeps it.
+      await forgetProvenCatalogueId(preferences);
+      expect(await recordedAt(active), isTrue);
+      expect(
+        provenCatalogueId(preferences, _Fixture.address, lastSeen: null),
+        'catalog-A',
+      );
     }
   });
 

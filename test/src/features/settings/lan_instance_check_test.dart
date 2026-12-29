@@ -193,6 +193,20 @@ void main() {
       },
     );
 
+    test('is never replaced by another server at the same address', () async {
+      const url = 'https://server.example';
+      await preferences.clear();
+      await pinServerInstanceId(preferences, url, 'server-a');
+      await pinVerifiedServerInstance(
+        repository: _Identity('server-b'),
+        preferences: preferences,
+        externalUrl: url,
+        readOpenly: () async => 'server-b',
+        isCurrent: () => true,
+      );
+      expect(pinnedServerInstanceId(preferences, url), 'server-a');
+    });
+
     test('is set once the server is verified, when it has an id', () async {
       Future<String?> pinAfter(
         String? id, {

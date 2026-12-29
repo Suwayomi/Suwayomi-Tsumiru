@@ -172,11 +172,38 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
     if (authType == AuthType.uiLogin && id != binding!.catalogId) {
       throw StateError('The server returned a different catalogue');
     }
+    // Read before this verification replaces the last seen one.
+    final proven = localServer
+        ? null
+        : provenCatalogueId(
+            preferences,
+            identityAddress,
+            lastSeen:
+                {
+                  identityAddress,
+                  ...ref.read(knownServerAddressesProvider),
+                }.contains(
+                  preferences.getString(
+                    offlineLastServerAddressKey(preferences),
+                  ),
+                )
+                ? preferences.getString(offlineLastServerIdKey(preferences))
+                : null,
+          );
+    // With UI login the account and catalogue checks above prove the server;
+    // otherwise its catalogue must be the one already proven, if any.
+    final vouched =
+        authType == AuthType.uiLogin || proven == null || proven == id;
     final committed = await store.commitForSession(sessionEpoch, () async {
       if (!valid()) {
         throw StateError('Server identity changed during verification');
       }
       if (!localServer) {
+        await keepProvenCatalogueId(
+          preferences,
+          identityAddress,
+          vouched ? id : proven,
+        );
         await preferences.setString(offlineLastServerIdKey(preferences), id);
         await preferences.setString(
           offlineLastServerAddressKey(preferences),
@@ -187,12 +214,9 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
       await controls.setLaunchHold(false);
     });
     if (!committed) throw StateError('Authentication session changed');
-    // From now on an address must answer this server's instance id. With UI login
-    // the account and catalogue checks above prove the server at any address;
-    // otherwise only the external address vouches for it. The app's own local
-    // server is not recorded: it would replace the remote server's record.
-    if (!localServer &&
-        (authType == AuthType.uiLogin || address == identityAddress)) {
+    // From now on an address must answer this server's instance id. The app's
+    // own local server is not recorded: it would replace the remote server's.
+    if (!localServer && vouched) {
       unawaited(
         pinVerifiedServerInstance(
           repository: repository,
@@ -226,7 +250,8 @@ final verifiedServerInstanceIdProvider = FutureProvider<String>((ref) async {
 /// Pins the instance id of a server just verified. [readOpenly] must read the
 /// same id without credentials, as every later check does: Basic auth hides
 /// it, and pinning it would refuse the user's own server. A server without
-/// the field, or a failure, pins nothing.
+/// the field, or a failure, pins nothing. An id already pinned for this
+/// address is never replaced: only the user can accept another server there.
 Future<void> pinVerifiedServerInstance({
   required OfflineServerIdentityRepository repository,
   required SharedPreferences preferences,
@@ -234,11 +259,12 @@ Future<void> pinVerifiedServerInstance({
   required Future<String?> Function() readOpenly,
   required bool Function() isCurrent,
 }) async {
+  bool pinned() => pinnedServerInstanceId(preferences, externalUrl) != null;
+  if (pinned()) return;
   try {
     final id = await repository.instanceId();
     if (id == null || !isCurrent()) return;
-    if (pinnedServerInstanceId(preferences, externalUrl) == id) return;
-    if (await readOpenly() == id && isCurrent()) {
+    if (await readOpenly() == id && isCurrent() && !pinned()) {
       await pinServerInstanceId(preferences, externalUrl, id);
     }
   } catch (_) {}

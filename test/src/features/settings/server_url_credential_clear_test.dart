@@ -135,6 +135,7 @@ void main() {
       c.listen(serverLanUrlProvider, (_, _) {}, fireImmediately: true);
       c.read(serverLanUrlProvider.notifier).update('http://192.168.1.20:4567');
       await pinServerInstanceId(prefs, url, 'server-a');
+      await keepProvenCatalogueId(prefs, url, 'catalog-A');
       final store = c.read(authCredentialsStoreProvider.notifier);
       await store.saveSimpleLoginCookie('JSESSIONID=abc');
       await c.read(credentialsProvider.notifier).set('Basic abc123');
@@ -145,6 +146,7 @@ void main() {
       expect(state.simpleLoginCookie, isNull);
       expect(await c.read(credentialsProvider.future), isNull);
       expect(pinnedServerInstanceId(prefs, url), isNull);
+      expect(provenCatalogueId(prefs, url, lastSeen: 'catalog-A'), isNull);
       expect(c.read(serverExternalUrlProvider), url);
       expect(c.read(serverLanUrlProvider), 'http://192.168.1.20:4567');
     },

@@ -7,11 +7,31 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/endpoint_selection.dart';
 import '../../../../utils/network/server_instance_lock.dart';
 import '../../../../utils/network/server_instance_pin.dart';
+
+StreamSubscription<List<ConnectivityResult>>? _networkChanges;
+
+/// Has this isolate's lock check the addresses again once the network
+/// changes, as the foreground's does: a download may outlast the network it
+/// started on. Lasts as long as the isolate.
+void followNetworkChanges({
+  @visibleForTesting Stream<List<ConnectivityResult>>? changes,
+}) {
+  // Connectivity plugins may be unavailable.
+  try {
+    _networkChanges ??= (changes ?? Connectivity().onConnectivityChanged)
+        .listen(
+          (_) => ServerInstanceLock.instance.networkChanged(),
+          onError: (_) {},
+          cancelOnError: false,
+        );
+  } catch (_) {}
+}
 
 /// Makes the foreground's choice for this network (see [selectServerEndpoint]):
 /// the LAN address when it confirms Suwayomi, the external one otherwise.
@@ -47,7 +67,7 @@ Future<String> pickBackgroundServerBase({
     expectedInstanceId: isReachable != null
         ? null
         : await (readPin ?? readPinnedServerInstanceId)(externalUrl),
-    onProbe: lock.record,
+    onProbe: lock.recorder(),
     probe: isReachable,
     networks: networks,
     probeLanServer: probeLanServer,

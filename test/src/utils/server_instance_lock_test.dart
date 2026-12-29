@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/utils/network/endpoint_selection.dart';
 import 'package:tsumiru/src/utils/network/graphql_errors.dart';
@@ -67,6 +69,13 @@ class _Server {
     await request.response.close();
   }
 }
+
+const _own = ServerProbe(confirmed: true, instanceId: 'server-a');
+
+http.Response _aboutServer(String id) => http.Response(
+  '{"data":{"aboutServer":{"name":"Suwayomi-Server","instanceId":"$id"}}}',
+  200,
+);
 
 void main() {
   late SharedPreferences preferences;
@@ -169,12 +178,105 @@ void main() {
     expect(lock.otherServerAt(server.url), isFalse);
   });
 
-  test('a gateway error lets requests through', () async {
+  test('over plain HTTP, nothing is sent until the server answers', () async {
     server
       ..status = 502
       ..page = 'Bad gateway';
+    final unproven = throwsA(
+      isA<ServerInstanceRefusedException>().having(
+        (e) => e.verdict,
+        'verdict',
+        ServerInstanceVerdict.unproven,
+      ),
+    );
+    await expectLater(request(), unproven);
+    await expectLater(request(), unproven);
+    expect(server.paths, isEmpty);
+    expect(server.checks, 1);
+    // Not another Suwayomi: the usual unreachable banner is shown.
+    expect(lock.otherServerAt(server.url), isFalse);
+
+    server
+      ..status = 200
+      ..page = null;
+    now = now.add(kInstanceUnprovenRecheckAfter);
     await request();
     expect(server.paths, hasLength(1));
+  });
+
+  test('a silent address is asked once for all the waiting requests', () {
+    fakeAsync((async) {
+      final silent = ServerInstanceLock(now: () => now.add(async.elapsed))
+        ..configure(preferences: preferences);
+      var checks = 0;
+      final client = MockClient((_) {
+        checks++;
+        return Completer<http.Response>().future;
+      });
+      final errors = <Object>[];
+      for (var i = 0; i < 3; i++) {
+        silent
+            .admit(Uri.parse(server.url), () => client)
+            .catchError((Object error) => errors.add(error));
+      }
+      async.elapse(const Duration(seconds: 30));
+      expect(errors, everyElement(isA<ServerInstanceRefusedException>()));
+      expect(errors, hasLength(3));
+      expect(checks, 1);
+    });
+  });
+
+  test('a slow server over plain HTTP has the request timeout to answer', () {
+    fakeAsync((async) {
+      final slow = ServerInstanceLock(now: () => now.add(async.elapsed))
+        ..configure(preferences: preferences);
+      var checks = 0;
+      final client = MockClient((_) async {
+        checks++;
+        await Future<void>.delayed(const Duration(seconds: 15));
+        return _aboutServer('server-a');
+      });
+      var admitted = 0;
+      for (var i = 0; i < 3; i++) {
+        slow.admit(Uri.parse(server.url), () => client).then((_) => admitted++);
+      }
+      // As Android does at launch; the answer still serves those waiting.
+      async.elapse(const Duration(seconds: 1));
+      slow.networkChanged();
+      async.elapse(const Duration(seconds: 14));
+      expect(admitted, 3);
+      expect(checks, 1);
+    });
+  });
+
+  test('an answer asked before a network change expires soon', () async {
+    final asked = Completer<void>();
+    final answer = Completer<http.Response>();
+    final slow = MockClient((_) {
+      asked.complete();
+      return answer.future;
+    });
+    final first = lock.admit(Uri.parse(server.url), () => slow);
+    await asked.future;
+    lock.networkChanged();
+    answer.complete(_aboutServer('server-a'));
+    await first;
+    expect(server.checks, 0);
+    now = now.add(const Duration(seconds: 3));
+    await request();
+    expect(server.checks, 1);
+
+    // The same for the endpoint selection's probes.
+    lock.recorder()(server.url, _own);
+    now = now.add(const Duration(seconds: 3));
+    await request();
+    expect(server.checks, 1);
+    final record = lock.recorder();
+    lock.networkChanged();
+    record(server.url, _own);
+    now = now.add(const Duration(seconds: 3));
+    await request();
+    expect(server.checks, 2);
   });
 
   test('a network change checks the address again', () async {
@@ -339,8 +441,12 @@ void main() {
         );
     expect(judge(302), ServerInstanceVerdict.notAServer);
     expect(judge(302, secure: true), ServerInstanceVerdict.unknown);
-    expect(judge(403), ServerInstanceVerdict.unknown);
-    expect(judge(503), ServerInstanceVerdict.unknown);
+    for (final status in [401, 403, 503, null]) {
+      expect(judge(status), ServerInstanceVerdict.unproven);
+      expect(judge(status, secure: true), ServerInstanceVerdict.unknown);
+    }
+    expect(ServerInstanceVerdict.unproven.refused, isTrue);
+    expect(ServerInstanceVerdict.unknown.refused, isFalse);
   });
 }
 
