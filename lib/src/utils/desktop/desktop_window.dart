@@ -65,9 +65,15 @@ Future<void> initDesktopWindow(
     windowButtonVisibility: Platform.isMacOS,
   );
 
+  // On X11 a maximise before the first frame races the restore resize.
+  final maximizeAfterFrame =
+      saved.maximized &&
+      Platform.isLinux &&
+      ((Platform.environment['WAYLAND_DISPLAY'] ?? '').isEmpty ||
+          Platform.environment['GDK_BACKEND'] == 'x11');
   await windowManager.waitUntilReadyToShow(options, () async {
     await windowManager.setMinimumSize(kMinWindowSize);
-    if (saved.maximized) {
+    if (saved.maximized && !maximizeAfterFrame) {
       await windowManager.maximize();
     } else {
       await windowManager.setSize(restoreSize);
@@ -78,6 +84,7 @@ Future<void> initDesktopWindow(
     // Wait for Flutter's first frame before showing the window to avoid a blank startup.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await windowManager.show();
+      if (maximizeAfterFrame) await windowManager.maximize();
       await windowManager.focus();
     });
   });
