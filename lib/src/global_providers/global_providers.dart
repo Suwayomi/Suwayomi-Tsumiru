@@ -526,6 +526,9 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
   dynamic initialPayload;
   Map<String, String>? handshakeHeaders;
   var boundAsVisitor = false;
+  // The refused subscriptions have ended: only a rebuilt client sends them
+  // again, even if this one reconnects meanwhile.
+  var refused = false;
   // The token in the pending attempt's connection_init.
   String? sentToken;
   void Function() onSocketOpened = () {};
@@ -567,7 +570,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
         final token = (await ref.read(
           authCredentialsStoreProvider.future,
         )).uiAccessToken;
-        boundAsVisitor = !socketTokenIsLive(token);
+        boundAsVisitor = refused || !socketTokenIsLive(token);
         sentToken = token;
         return token;
       },
@@ -607,8 +610,8 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
     // when the next refresh brings one.
     onSubscriptionUnauthorized = () {
       // Every subscription on the socket is refused; the first one decides.
-      if (!ref.mounted || boundAsVisitor) return;
-      boundAsVisitor = true;
+      if (!ref.mounted || refused) return;
+      refused = boundAsVisitor = true;
       final token = currentToken();
       if (token == sentToken || !socketTokenIsLive(token)) {
         _wsAuthLog('bound-as-visitor reason=subscription-unauthorized');
