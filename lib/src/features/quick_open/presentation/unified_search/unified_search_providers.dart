@@ -27,6 +27,8 @@ final unifiedSearchQueryProvider = StateProvider<String>((Ref ref) => '');
 
 String sourceQueryText(String q) => LibrarySearchQuery.sourceText(q);
 
+String plainQueryText(String q) => LibrarySearchQuery.plainText(q);
+
 void closeUnifiedSearch(WidgetRef ref) =>
     ref.read(unifiedSearchRequestProvider.notifier).state = null;
 

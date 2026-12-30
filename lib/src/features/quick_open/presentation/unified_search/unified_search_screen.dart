@@ -181,6 +181,7 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                                   query,
                                   includeLibrary: true,
                                   close: close,
+                                  source: source,
                                 );
                               },
                             ),

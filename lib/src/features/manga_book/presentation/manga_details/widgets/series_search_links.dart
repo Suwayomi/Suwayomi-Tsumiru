@@ -24,9 +24,9 @@ void openSeriesFilterSearch(
   openUnifiedSearch(
     ref,
     query: '$key:"$name"',
-    source: sourceName == null
+    source: sourceName.isBlank
         ? null
-        : (id: manga.sourceId, name: sourceName),
+        : (id: manga.sourceId, name: sourceName!),
   );
 }
 

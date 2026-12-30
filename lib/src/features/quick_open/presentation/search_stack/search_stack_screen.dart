@@ -49,7 +49,7 @@ class SearchStackScreen extends HookConsumerWidget {
               return true;
             },
             child: BlockSemantics(
-              child: phone
+              child: phone && request.query.isNotEmpty
                   ? PhoneSearchOverlay(
                       origin: PhoneSearchOrigin.plain,
                       onClose: hide,

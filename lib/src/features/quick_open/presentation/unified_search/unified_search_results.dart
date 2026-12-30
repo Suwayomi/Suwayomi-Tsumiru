@@ -91,6 +91,7 @@ bool submitUnifiedQuery(
   String query, {
   required bool includeLibrary,
   required VoidCallback close,
+  UnifiedSearchSource? source,
 }) {
   if (query.trim().isEmpty) return false;
   if (includeLibrary) {
@@ -113,9 +114,15 @@ bool submitUnifiedQuery(
     close();
     return true;
   }
-  final sourceText = sourceQueryText(query);
+  final sourceText = includeLibrary
+      ? sourceQueryText(query)
+      : plainQueryText(query);
   if (sourceText.isNotEmpty) {
-    openGlobalSearch(context, query: sourceText);
+    if (source != null) {
+      openSourceQuerySearch(context, source, sourceText);
+    } else {
+      openGlobalSearch(context, query: sourceText);
+    }
     close();
     return true;
   }
