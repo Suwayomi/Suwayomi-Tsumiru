@@ -110,7 +110,6 @@ class MangaUserTagsRow extends ConsumerWidget {
                 label: Text(tag),
                 backgroundColor: context.theme.colorScheme.secondaryContainer,
                 onPressed: () => openSeriesFilterSearch(
-                  context,
                   ref,
                   manga,
                   key: 'tag',

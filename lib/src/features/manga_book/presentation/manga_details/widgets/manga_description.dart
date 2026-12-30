@@ -295,8 +295,7 @@ class MangaDescription extends HookConsumerWidget {
               tags: manga.genre.where((e) => e.isNotBlank).toList(),
               leading: AddUserTagChip(mangaId: manga.id),
               onExpand: toggleExpanded,
-              onTagTap: (chipContext, tag) => openSeriesFilterSearch(
-                chipContext,
+              onTagTap: (_, tag) => openSeriesFilterSearch(
                 ref,
                 manga,
                 key: 'tag',
@@ -421,7 +420,6 @@ class MangaDescription extends HookConsumerWidget {
                       onTitleClicked: (query) =>
                           openGlobalSearch(context, query: query),
                       onAuthorClicked: (author) => openSeriesFilterSearch(
-                        context,
                         ref,
                         manga,
                         key: 'author',
