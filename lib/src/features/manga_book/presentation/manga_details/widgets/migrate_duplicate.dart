@@ -106,22 +106,22 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
   MangaDto from,
 ) async {
   final navigator = Navigator.of(context, rootNavigator: true);
-  BuildContext? dialogContext;
-  unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        dialogContext = ctx;
-        return _SingleMigrationProgressDialog(
-          runner: runner,
-          fromMangaId: from.id,
-          onCancel: runner.cancelByUser,
-        );
-      },
-      animationStyle: context.motionStyle,
+  final route = DialogRoute<void>(
+    context: context,
+    builder: (_) => _SingleMigrationProgressDialog(
+      runner: runner,
+      fromMangaId: from.id,
+      onCancel: runner.cancelByUser,
     ),
+    barrierColor:
+        DialogTheme.of(context).barrierColor ??
+        Theme.of(context).dialogTheme.barrierColor ??
+        Colors.black54,
+    barrierDismissible: false,
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    animationStyle: context.motionStyle,
   );
+  unawaited(navigator.push(route));
 
   // commitOne can throw CancelledException; finally must close the non-dismissible dialog.
   var done = false;
@@ -133,11 +133,7 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
       blockReason = _entryMessage(context, runner, from.id);
     }
   } finally {
-    if (dialogContext == null) {
-      navigator.pop();
-    } else if (dialogContext!.mounted) {
-      Navigator.of(dialogContext!).pop();
-    }
+    if (route.isActive) navigator.removeRoute(route);
   }
   return (done: done, blockReason: blockReason);
 }

@@ -57,6 +57,7 @@ abstract class MigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]);
 
   /// Idempotently removes the source and unbinds copied records locally, never on the remote tracker.
@@ -156,6 +157,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]) async {
     try {
       final sourceMangaResult = await client.query$GetManga(
@@ -207,8 +209,21 @@ class MigrationRepositoryImpl implements MigrationRepository {
       List<String> warnings = [];
       int migratedChapters = 0;
       int migratedCategories = 0;
+      int migratedTracking = 0;
+      final List<int> copiedSourceRecordIds = [];
       // Any hard failure blocks source deletion to preserve unmigrated state.
       bool hardFailure = false;
+      MigrationCopyResult stopped() => MigrationCopyResult(
+        success: false,
+        sourceInLibrary: sourceManga.user.inLibrary,
+        warnings: warnings,
+        migratedChapters: migratedChapters,
+        migratedCategories: migratedCategories,
+        migratedTracking: migratedTracking,
+        copiedSourceRecordIds: copiedSourceRecordIds,
+        targetTitle: targetManga.title,
+        targetSourceId: targetManga.sourceId,
+      );
 
       if (options.migrateCategories && sourceManga.user.inLibrary) {
         try {
@@ -226,6 +241,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
             if (categories.isNotEmpty) {
               List<int> categoryIds = categories.map((cat) => cat.id).toList();
 
+              if (isCancelled?.call() ?? false) return stopped();
               final updateCategoriesResult = await client
                   .mutate$UpdateMangaCategories(
                     Options$Mutation$UpdateMangaCategories(
@@ -316,6 +332,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
               // Serialize chapter updates to avoid overwhelming the server.
               for (final updateInput in chapterUpdates) {
                 try {
+                  if (isCancelled?.call() ?? false) return stopped();
                   final updateResult = await client.mutate$UpdateChapter(
                     Options$Mutation$UpdateChapter(
                       variables: Variables$Mutation$UpdateChapter(
@@ -366,9 +383,8 @@ class MigrationRepositoryImpl implements MigrationRepository {
         }
       }
 
+      if (isCancelled?.call() ?? false) return stopped();
       // Copy tracker records without an external tracker call when supported; unbind only after migration.
-      int migratedTracking = 0;
-      final List<int> copiedSourceRecordIds = [];
       if (options.migrateTracking) {
         try {
           final trackerRepo = TrackerRepository(client);
@@ -382,6 +398,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
           final targetTrackerIds = {for (final r in targetRecords) r.trackerId};
           if (sourceRecords != null) {
             for (final record in sourceRecords) {
+              if (isCancelled?.call() ?? false) return stopped();
               if (targetTrackerIds.contains(record.trackerId) &&
                   !options.overwriteExistingTracking) {
                 warnings.add(
@@ -415,6 +432,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
         }
       }
 
+      if (isCancelled?.call() ?? false) return stopped();
       // Meta overrides are best-effort; a missing override must not block removal.
       try {
         final mangaRepo = MangaBookRepository(
@@ -448,6 +466,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
       if (!hardFailure &&
           sourceManga.user.inLibrary &&
           !targetManga.user.inLibrary) {
+        if (isCancelled?.call() ?? false) return stopped();
         final updateLibraryResult = await client.mutate$UpdateManga(
           Options$Mutation$UpdateManga(
             variables: Variables$Mutation$UpdateManga(

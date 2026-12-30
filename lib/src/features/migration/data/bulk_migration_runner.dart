@@ -110,7 +110,6 @@ class BulkMigrationRunner extends ChangeNotifier {
   bool isBusy(int fromMangaId) => _inFlight.contains(fromMangaId);
 
   CancelToken _token = CancelToken();
-  CancelToken? _userCancelledToken;
   bool get isCancelled =>
       _token.isCancelled || isSessionCurrent?.call() == false;
   bool _paused = false;
@@ -122,8 +121,7 @@ class BulkMigrationRunner extends ChangeNotifier {
   }
 
   void cancelByUser() {
-    _userCancelledToken = _token;
-    _token.cancel();
+    _token.cancel(byUser: true);
     notifyListeners();
     unawaited(_discardCancelledCopies());
   }
@@ -510,7 +508,13 @@ class BulkMigrationRunner extends ChangeNotifier {
       _checkActive(token);
       _set(e, BulkEntryPhase.copying);
 
-      final copy = await repo.copyMangaData(e.fromMangaId, toId, s.options);
+      final copy = await repo.copyMangaData(
+        e.fromMangaId,
+        toId,
+        s.options,
+        null,
+        () => token.isCancelled,
+      );
       _checkActive(token);
       e.copyResult = copy;
       if (!copy.success) {
@@ -580,8 +584,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
       // Without a user cancel, the last write-ahead state stays for recovery.
-      if (identical(token, _userCancelledToken) &&
-          (isSessionCurrent?.call() ?? true)) {
+      if (token.cancelledByUser && (isSessionCurrent?.call() ?? true)) {
         await journal.removeEntry(e.fromMangaId);
         if (e.phase == BulkEntryPhase.copying) _set(e, BulkEntryPhase.ready);
       }

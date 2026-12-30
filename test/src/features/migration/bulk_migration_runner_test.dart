@@ -56,6 +56,7 @@ class FakeMigrationRepository implements MigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]) async {
     copyCalls.add(fromMangaId);
     copyOverwriteFlags[fromMangaId] = options.overwriteExistingTracking;
@@ -105,9 +106,16 @@ class _GatedCopyRepository extends FakeMigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]) async {
     await gate.future;
-    return super.copyMangaData(fromMangaId, toMangaId, options, context);
+    return super.copyMangaData(
+      fromMangaId,
+      toMangaId,
+      options,
+      context,
+      isCancelled,
+    );
   }
 }
 

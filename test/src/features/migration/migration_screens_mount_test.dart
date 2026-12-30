@@ -137,6 +137,7 @@ class _MatchingMigration extends Fake implements MigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]) async => const MigrationCopyResult(
     success: true,
     sourceInLibrary: true,
