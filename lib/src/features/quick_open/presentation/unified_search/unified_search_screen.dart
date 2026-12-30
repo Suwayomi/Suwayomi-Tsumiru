@@ -153,6 +153,7 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                             _MoveSearchHighlightIntent:
                                 _MoveSearchHighlightAction(
                                   onInvoke: (delta) {
+                                    if (!focusNode.hasFocus) focusNode.requestFocus();
                                     if (delta > 0) {
                                       selection.moveDown();
                                     } else {

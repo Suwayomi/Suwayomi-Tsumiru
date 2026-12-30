@@ -179,28 +179,26 @@ class SeriesHeader extends ConsumerWidget {
                             ),
                             const SizedBox(height: 6),
                           ],
-                          GestureDetector(
+                          InkWell(
+                            onTap: manga.author.isNotBlank
+                                ? () => openSeriesFilterSearch(
+                                    ref,
+                                    manga,
+                                    key: 'author',
+                                    value: manga.author!,
+                                  )
+                                : null,
+                            onLongPress: manga.author.isNotBlank
+                                ? () => copySeriesText(context, ref, manga.author!)
+                                : null,
                             onSecondaryTap: manga.author.isNotBlank
                                 ? () => copySeriesText(context, ref, manga.author!)
                                 : null,
-                            child: InkWell(
-                              onTap: manga.author.isNotBlank
-                                  ? () => openSeriesFilterSearch(
-                                      ref,
-                                      manga,
-                                      key: 'author',
-                                      value: manga.author!,
-                                    )
-                                  : null,
-                              onLongPress: manga.author.isNotBlank
-                                  ? () => copySeriesText(context, ref, manga.author!)
-                                  : null,
-                              child: Text(
-                                manga.author ?? context.l10n.unknownAuthor,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.textTheme.bodyMedium,
-                              ),
+                            child: Text(
+                              manga.author ?? context.l10n.unknownAuthor,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodyMedium,
                             ),
                           ),
                           const SizedBox(height: 6),

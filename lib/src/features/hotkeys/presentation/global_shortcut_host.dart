@@ -49,11 +49,10 @@ class GlobalShortcutHost extends ConsumerWidget {
     void openSearch() {
       if (ref.read(migrationWindowOpenProvider)) return;
       if (!ref.read(quickSearchToggleProvider).ifNull()) return;
+      if (ref.read(unifiedSearchRequestProvider) != null) return;
       // Skip detached or hidden-branch search fields; fall back to the overlay.
       final field = ref.read(desktopSearchFocusNodeProvider);
-      if (ref.read(unifiedSearchRequestProvider) == null &&
-          field != null &&
-          desktopSearchNodeIsCurrent(field)) {
+      if (field != null && desktopSearchNodeIsCurrent(field)) {
         field.requestFocus();
         return;
       }

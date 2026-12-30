@@ -234,10 +234,12 @@ class _TabSelectionScope extends HookConsumerWidget {
     final tabKey = tabs.map((t) => t.id).join(',');
     ref.listen(libraryTabRequestProvider, (_, request) {
       if (request == null) return;
-      controller.index = max(
-        0,
-        tabs.indexWhere((t) => t.id == request.categoryId),
-      );
+      final index = tabs.indexWhere((t) => t.id == request.categoryId);
+      if (index < 0 && request.categoryId != kAllCategoryId) {
+        selected.value = request.categoryId;
+        return;
+      }
+      controller.index = max(0, index);
     });
     final listLoading = ref.watch(
       libraryMangaListProvider.select((value) => value.isLoading),

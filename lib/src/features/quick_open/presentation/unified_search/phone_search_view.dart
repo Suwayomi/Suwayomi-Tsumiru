@@ -246,7 +246,8 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     useListenable(controller);
     final focusNode = useFocusNode();
     useEffect(() {
-      if ((openingQuery ?? '').isEmpty || !isDesktopTarget) return null;
+      if (openingQuery == null) return null;
+      if (openingQuery!.isNotEmpty && !isDesktopTarget) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) focusNode.requestFocus();
       });
@@ -321,7 +322,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           child: TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: (openingQuery ?? '').isEmpty,
+            autofocus: openingQuery == null,
             textInputAction: TextInputAction.search,
             style: context.textTheme.bodyLarge,
             decoration: InputDecoration(

@@ -182,25 +182,23 @@ class _MangaCoverDescriptiveListTileState
                           ),
                         ),
                         Gap(8),
-                        GestureDetector(
+                        InkWell(
+                          onTap: widget.onAuthorClicked != null &&
+                              widget.manga.author.isNotBlank
+                              ? () => widget.onAuthorClicked!(widget.manga.author!)
+                              : null,
+                          onLongPress: widget.onAuthorCopied != null &&
+                              widget.manga.author.isNotBlank
+                              ? () => widget.onAuthorCopied!(widget.manga.author!)
+                              : null,
                           onSecondaryTap: widget.onAuthorCopied != null &&
                               widget.manga.author.isNotBlank
                               ? () => widget.onAuthorCopied!(widget.manga.author!)
                               : null,
-                          child: InkWell(
-                            onTap: widget.onAuthorClicked != null &&
-                                widget.manga.author.isNotBlank
-                                ? () => widget.onAuthorClicked!(widget.manga.author!)
-                                : null,
-                            onLongPress: widget.onAuthorCopied != null &&
-                                widget.manga.author.isNotBlank
-                                ? () => widget.onAuthorCopied!(widget.manga.author!)
-                                : null,
-                            child: Text(
-                              widget.manga.author ?? context.l10n.unknownAuthor,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.bodyMedium,
-                            ),
+                          child: Text(
+                            widget.manga.author ?? context.l10n.unknownAuthor,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodyMedium,
                           ),
                         ),
                         Gap(8),
