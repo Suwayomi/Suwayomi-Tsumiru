@@ -307,6 +307,17 @@ void main() {
         .map((m) => m.id)
         .toList();
     expect(unknownDefaultIds, [11]);
+  });
+
+  test('an empty Default tab hides unless it is the only tab', () async {
+    SharedPreferences.setMockInitialValues({});
+    final defaultCat = _category(
+      1,
+      'Default',
+      defaultCategory: true,
+      totalCount: 1,
+    );
+    final completeCat = _category(2, 'Complete', totalCount: 1);
 
     final emptyDefault = ProviderContainer(
       overrides: [

@@ -194,7 +194,9 @@ List<CategoryDto>? categoryListQuery(Ref ref, {required String query}) {
 AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   final categoryList = ref.watch(categoryControllerProvider);
   // Offline counts measure downloads, so zero does not mean an empty category.
-  if (_offlineOrReloading(ref)) return categoryList;
+  final offline =
+      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  if (offline) return categoryList;
   final defaultLookup = ref.watch(defaultCategoryIdProvider);
   // Unknown default (session expired) would filter out the empty Default category.
   if (!defaultLookup.isLoading && defaultLookup.value == null) {
@@ -210,19 +212,20 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   );
 }
 
-bool _holdsSeries(Ref ref, CategoryDto category) =>
-    ref.watch(
-      categoryMangaListProvider(
-        category.id,
-      ).select((value) => value.value?.isNotEmpty),
-    ) ??
-    category.mangas.totalCount > 0;
-
-// Reloading keeps the old list, so keep every tab as offline does.
-bool _offlineOrReloading(Ref ref) =>
-    ref.watch(viewOfflineNowProvider) ||
-    ref.watch(serverUnreachableProvider) ||
-    ref.watch(libraryMangaListProvider.select((list) => list.isReloading));
+// After reconnecting, the retained list still holds only downloaded series.
+bool _holdsSeries(Ref ref, CategoryDto category) {
+  final holds = ref.watch(
+    categoryMangaListProvider(
+      category.id,
+    ).select((value) => value.value?.isNotEmpty),
+  );
+  final reloading = ref.watch(
+    libraryMangaListProvider.select((list) => list.isReloading),
+  );
+  if (holds == true) return true;
+  if (holds == null || reloading) return category.mangas.totalCount > 0;
+  return false;
+}
 
 /// Non-empty library tabs, hidden ones only when showHiddenCategories is enabled; an empty Default is dropped unless it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
@@ -231,7 +234,8 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
   final categoryList = ref.watch(nonZeroCategoryListProvider);
   final showHidden = ref.watch(showHiddenCategoriesProvider).ifNull(false);
   final defaultId = ref.watch(settledDefaultCategoryIdProvider);
-  final offline = _offlineOrReloading(ref);
+  final offline =
+      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
   return categoryList.copyWithData((_) {
     final visible = categoryList.value
         ?.where((element) => showHidden || !element.isHidden)
