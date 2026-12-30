@@ -40,11 +40,11 @@ class SearchStackScreen extends HookConsumerWidget {
     return Stack(
       children: [
         ?child,
-        // Mounted only while open so Back is taken before the shell and the reader.
+        // Mounted only while open so Back closes the search before the shell handles it.
         if (request != null)
           BackButtonListener(
             onBackButtonPressed: () async {
-              if (ref.read(searchTipsOpenProvider)) return false;
+              if (ModalRoute.of(context)?.isCurrent == false) return false;
               hide();
               return true;
             },

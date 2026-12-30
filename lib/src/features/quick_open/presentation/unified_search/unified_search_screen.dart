@@ -50,31 +50,22 @@ class UnifiedSearchScreen extends HookConsumerWidget {
       () => ref.read(unifiedSearchRequestProvider)?.query ?? '',
       const [],
     );
-    final controller = useMemoized(() {
-      final c = DslSearchController(text: initialQuery);
-      c.selection = TextSelection.collapsed(offset: initialQuery.length);
-      return c;
-    }, const []);
+    final controller = useMemoized(
+      () => DslSearchController(text: initialQuery),
+      const [],
+    );
     final focusNode = useFocusNode();
     final wrapperFocus = useFocusNode();
-    final pageFocus = useMemoized(() => FocusManager.instance.primaryFocus, const []);
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        if (initialQuery.isNotEmpty && !isDesktopTarget) {
+        if (initialQuery.isEmpty || isDesktopTarget) {
+          focusNode.requestFocus();
+        } else {
           wrapperFocus.requestFocus();
-          return;
         }
-        focusNode.requestFocus();
-        controller.selection = TextSelection.collapsed(
-          offset: controller.text.length,
-        );
       });
-      return () {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (pageFocus?.context != null) pageFocus!.requestFocus();
-        });
-      };
+      return null;
     }, const []);
     final selection = useMemoized(UnifiedSearchSelection.new);
     useEffect(() => selection.dispose, [selection]);
@@ -117,93 +108,99 @@ class UnifiedSearchScreen extends HookConsumerWidget {
       controller.selection = TextSelection.collapsed(offset: edit.caret);
     }
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Align(
-        alignment: Alignment.topCenter,
-        // Absorb blank-card taps so they do not dismiss the outer overlay.
-        child: GestureDetector(
-          onTap: () {},
-          behavior: HitTestBehavior.opaque,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 640,
-              maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-            ),
-            child: Material(
-              color: context.colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BrandColors.of(context).flat
-                    ? BorderSide(color: context.colorScheme.outline)
-                    : BorderSide.none,
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          // Absorb blank-card taps so they do not dismiss the outer overlay.
+          child: GestureDetector(
+            onTap: () {},
+            behavior: HitTestBehavior.opaque,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 640,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.75,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Shortcuts(
-                      shortcuts: const {
-                        SingleActivator(LogicalKeyboardKey.arrowDown):
-                            _MoveSearchHighlightIntent(1),
-                        SingleActivator(LogicalKeyboardKey.arrowUp):
-                            _MoveSearchHighlightIntent(-1),
-                      },
-                      child: Actions(
-                        actions: {
-                          _MoveSearchHighlightIntent:
-                              _MoveSearchHighlightAction(
-                                onInvoke: (delta) {
-                                  if (delta > 0) {
-                                    selection.moveDown();
-                                  } else {
-                                    selection.moveUp();
-                                  }
-                                },
-                              ),
+              child: Material(
+                color: context.colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BrandColors.of(context).flat
+                      ? BorderSide(color: context.colorScheme.outline)
+                      : BorderSide.none,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Shortcuts(
+                        shortcuts: const {
+                          SingleActivator(LogicalKeyboardKey.arrowDown):
+                              _MoveSearchHighlightIntent(1),
+                          SingleActivator(LogicalKeyboardKey.arrowUp):
+                              _MoveSearchHighlightIntent(-1),
                         },
-                        child: Focus(
-                          // Touch keeps the keyboard down by focusing this wrapper, not the field.
-                          focusNode: wrapperFocus,
-                          child: TextField(
-                            controller: controller,
-                            focusNode: focusNode,
-                            autofocus: initialQuery.isEmpty,
-                            decoration: InputDecoration(
-                              hintText: l.unifiedSearchHint,
-                              prefixIcon: const Icon(FluentIcons.search_24_regular),
-                              border: InputBorder.none,
+                        child: Actions(
+                          actions: {
+                            _MoveSearchHighlightIntent:
+                                _MoveSearchHighlightAction(
+                                  onInvoke: (delta) {
+                                    if (delta > 0) {
+                                      selection.moveDown();
+                                    } else {
+                                      selection.moveUp();
+                                    }
+                                  },
+                                ),
+                          },
+                          child: Focus(
+                            // Touch keeps the keyboard down by focusing this wrapper, not the field.
+                            focusNode: wrapperFocus,
+                            child: TextField(
+                              controller: controller,
+                              focusNode: focusNode,
+                              decoration: InputDecoration(
+                                hintText: l.unifiedSearchHint,
+                                prefixIcon: const Icon(FluentIcons.search_24_regular),
+                                border: InputBorder.none,
+                              ),
+                              onSubmitted: (_) {
+                                if (selection.activateSelected()) return;
+                                submitUnifiedQuery(
+                                  context,
+                                  ref,
+                                  query,
+                                  includeLibrary: true,
+                                  close: close,
+                                );
+                              },
                             ),
-                            onSubmitted: (_) {
-                              if (selection.activateSelected()) return;
-                              submitUnifiedQuery(
-                                context,
-                                ref,
-                                query,
-                                includeLibrary: true,
-                                close: close,
-                              );
-                            },
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Flexible(
-                    child: UnifiedSearchResults(
-                      query: query,
-                      close: close,
-                      caret: caret,
-                      onSetQuery: setQuery,
-                      onApplySuggestion: applyAndStay,
-                      selection: selection,
-                      openedQuery: initialQuery,
-                      source: source,
+                    Flexible(
+                      child: UnifiedSearchResults(
+                        query: query,
+                        close: close,
+                        caret: caret,
+                        onSetQuery: setQuery,
+                        onApplySuggestion: applyAndStay,
+                        selection: selection,
+                        openedQuery: initialQuery,
+                        source: source,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

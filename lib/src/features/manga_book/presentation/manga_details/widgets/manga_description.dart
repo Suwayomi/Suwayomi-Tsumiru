@@ -295,7 +295,7 @@ class MangaDescription extends HookConsumerWidget {
               tags: manga.genre.where((e) => e.isNotBlank).toList(),
               leading: AddUserTagChip(mangaId: manga.id),
               onExpand: toggleExpanded,
-              onTagTap: (_, tag) => openSeriesFilterSearch(
+              onTagTap: (tag) => openSeriesFilterSearch(
                 ref,
                 manga,
                 key: 'tag',
@@ -732,7 +732,7 @@ class CollapsedSeriesTags extends StatelessWidget {
   final List<String> tags;
   final Widget leading;
   final VoidCallback onExpand;
-  final void Function(BuildContext, String) onTagTap;
+  final ValueChanged<String> onTagTap;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -772,12 +772,7 @@ class CollapsedSeriesTags extends StatelessWidget {
           leading,
           for (final tag in tags.take(count)) ...[
             const SizedBox(width: 8),
-            Builder(
-              builder: (chipContext) => _SeriesGenreChip(
-                label: tag,
-                onTap: () => onTagTap(chipContext, tag),
-              ),
-            ),
+            _SeriesGenreChip(label: tag, onTap: () => onTagTap(tag)),
           ],
           if (count < tags.length) ...[
             const SizedBox(width: 8),
@@ -824,10 +819,7 @@ class _SeriesGenreChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onLongPress: () => copySeriesText(context, ref, label),
-      onSecondaryTap: () => copySeriesText(context, ref, label),
-      child: HoverTapTarget(
+    return HoverTapTarget(
       builder: (context, hovered) => Stack(
         children: [
           BrandChip(label: label),
@@ -846,11 +838,12 @@ class _SeriesGenreChip extends ConsumerWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: onTap,
+                onLongPress: () => copySeriesText(context, ref, label),
+                onSecondaryTap: () => copySeriesText(context, ref, label),
               ),
             ),
           ),
         ],
-      ),
       ),
     );
   }

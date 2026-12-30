@@ -144,33 +144,28 @@ void openLibraryTab(BuildContext context, WidgetRef ref, int categoryId) {
   LibraryRoute(categoryId: categoryId).go(context);
 }
 
-bool libraryShowsSearchTabs(WidgetRef ref) =>
-    (ref.watch(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType) ==
-    LibraryGroup.byDefault;
+bool librarySearchRowShown(WidgetRef ref) {
+  final type = ref.watch(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType;
+  return type == LibraryGroup.byDefault || type == LibraryGroup.ungrouped;
+}
 
 int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
-  final visibleCount =
-      (ref.read(visibleCategoryListProvider).value ?? const []).length;
+  final visible =
+      ref.read(visibleCategoryListProvider).value ?? const <CategoryDto>[];
   final includeAll = shouldShowAllCategoryTab(
     enabled: ref.read(showAllCategoryTabProvider).ifNull(true),
     style: ref.read(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs,
-    visibleCount: visibleCount,
+    visibleCount: visible.length,
   );
   if (includeAll) return kAllCategoryId;
-  final library = ref.read(libraryMangaListProvider).value ?? const [];
-  final useDsl = queryUsesOperator(query);
-  final hits = library.where(
-    (m) => useDsl ? m.query(query) : titleMatchesQuery(m.title, query),
-  );
-  final defaultId = ref.read(defaultCategoryIdProvider).value;
-  for (final c
-      in ref.read(libraryShownCategoryListProvider).value ??
-          const <CategoryDto>[]) {
-    final matched = hits.any((m) {
-      final ids = m.categories.nodes.map((n) => n.id);
-      return ids.contains(c.id) || (c.id == defaultId && ids.isEmpty);
-    });
-    if (matched) return c.id;
+  final defaultId = ref.read(defaultCategoryIdProvider).value ?? kAllCategoryId;
+  final library = ref.read(libraryMangaListProvider).value ?? const <MangaDto>[];
+  final matched = {
+    for (final m in library)
+      if (libraryMatchesQuery(m, query)) ...mangaCategoryIds(m, defaultId),
+  };
+  for (final c in visible) {
+    if (matched.contains(c.id)) return c.id;
   }
   return kAllCategoryId;
 }
@@ -425,7 +420,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
                   onTap: onTap,
                 ),
               ),
-            if (libraryCount > libraryHits.length && libraryShowsSearchTabs(ref))
+            if (libraryCount > libraryHits.length && librarySearchRowShown(ref))
               selectable(
                 action: () {
                   openLibraryQuery(context, ref, query);

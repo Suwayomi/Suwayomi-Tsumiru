@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/hover_tap_target.dart';
 import '../../../../widgets/search_field.dart';
@@ -244,6 +245,13 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     useEffect(() => controller.dispose, [controller]);
     useListenable(controller);
     final focusNode = useFocusNode();
+    useEffect(() {
+      if ((openingQuery ?? '').isEmpty || !isDesktopTarget) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focusNode.requestFocus();
+      });
+      return null;
+    }, const []);
     final query = controller.text;
 
     void applyPage() {
@@ -330,9 +338,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           tooltip: l.searchTips,
           icon: const Icon(FluentIcons.question_circle_24_regular),
           onPressed: () async {
-            ref.read(searchTipsOpenProvider.notifier).state = true;
             await showSearchTips(context);
-            ref.read(searchTipsOpenProvider.notifier).state = false;
             if (fieldFocused && context.mounted) {
               focusNode.requestFocus();
             }
@@ -714,7 +720,7 @@ class _PhoneSearchResults extends ConsumerWidget {
               ),
             if (openingQuery != null &&
                 libraryTotal > libraryHits.length &&
-                libraryShowsSearchTabs(ref))
+                librarySearchRowShown(ref))
               ListTile(
                 leading: const Icon(FluentIcons.library_24_regular),
                 title: Text(l.unifiedSearchShowAllLibrary(libraryTotal)),

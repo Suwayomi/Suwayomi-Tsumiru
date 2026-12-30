@@ -48,18 +48,16 @@ class GlobalShortcutHost extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void openSearch() {
       if (ref.read(migrationWindowOpenProvider)) return;
-      if (ref.read(quickSearchToggleProvider).ifNull()) {
-        // Skip detached or hidden-branch search fields; fall back to the overlay.
-        final field = ref.read(desktopSearchFocusNodeProvider);
-        if (field != null && desktopSearchNodeIsCurrent(field)) {
-          field.requestFocus();
-          return;
-        }
-        ref.read(unifiedSearchRequestProvider.notifier).state = (
-          query: '',
-          source: null,
-        );
+      if (!ref.read(quickSearchToggleProvider).ifNull()) return;
+      // Skip detached or hidden-branch search fields; fall back to the overlay.
+      final field = ref.read(desktopSearchFocusNodeProvider);
+      if (ref.read(unifiedSearchRequestProvider) == null &&
+          field != null &&
+          desktopSearchNodeIsCurrent(field)) {
+        field.requestFocus();
+        return;
       }
+      openUnifiedSearch(ref, query: '');
     }
 
     return Shortcuts(
