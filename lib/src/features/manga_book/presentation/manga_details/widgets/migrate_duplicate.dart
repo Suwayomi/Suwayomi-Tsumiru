@@ -71,10 +71,7 @@ Future<bool> migrateDuplicateIntoCandidate(
 
   final entry = runner.entries.single;
   var attempt = await _commitWithProgress(context, runner, from);
-  if (!attempt.done && runner.isCancelled) {
-    await runner.resumeAfterCancel();
-    return false;
-  }
+  if (!attempt.done && runner.isCancelled) return false;
   if (!attempt.done && context.mounted && entry.needsUnmatchedConsent) {
     final count = entry.toUnmatchedState;
     final consent = await confirmAction(
@@ -87,10 +84,7 @@ Future<bool> migrateDuplicateIntoCandidate(
     runner.acceptUnmatched(from.id, to.id, count);
     runner.approve(from.id);
     attempt = await _commitWithProgress(context, runner, from);
-    if (!attempt.done && runner.isCancelled) {
-      await runner.resumeAfterCancel();
-      return false;
-    }
+    if (!attempt.done && runner.isCancelled) return false;
   }
   final failure = attempt.blockReason;
   if (!attempt.done && failure != null && context.mounted) {
@@ -123,7 +117,7 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
         return _SingleMigrationProgressDialog(
           runner: runner,
           fromMangaId: from.id,
-          onCancel: runner.cancel,
+          onCancel: runner.cancelByUser,
         );
       },
       animationStyle: context.motionStyle,

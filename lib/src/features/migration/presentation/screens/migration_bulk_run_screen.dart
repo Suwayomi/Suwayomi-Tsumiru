@@ -574,7 +574,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           return _MigrationProgressDialog(
             runner: r,
             committing: committing,
-            onCancel: r.cancel,
+            onCancel: r.cancelByUser,
           );
         },
         animationStyle: context.motionStyle,
@@ -592,10 +592,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     }
     if (r.isCancelled) {
       // cancelled: stay on the list (Komikku parity)
-      if (context.mounted) {
-        await r.resumeAfterCancel();
-        if (context.mounted && !r.isCancelled) await _inspectCopyable(r);
-      }
+      if (context.mounted) r.resume();
+      if (context.mounted && !r.isCancelled) await _inspectCopyable(r);
       return;
     }
 

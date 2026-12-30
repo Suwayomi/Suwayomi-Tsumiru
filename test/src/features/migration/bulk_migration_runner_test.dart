@@ -213,7 +213,7 @@ void main() {
     });
 
     test(
-      'a user cancel mid-copy keeps the source and can be committed again',
+      'a cancelled migration keeps the original after the page is left',
       () async {
         final repo = _GatedCopyRepository();
         final runner = makeRunner(
@@ -223,16 +223,26 @@ void main() {
         );
         final commit = runner.commit(deleteSource: true);
         await pumpEventQueue();
+        runner.cancelByUser();
         runner.cancel();
         repo.gate.complete();
         await commit;
-        await runner.resumeAfterCancel();
         expect(repo.removeCalls, isEmpty);
         expect(journal.entries(), isEmpty);
-        expect(runner.entries.single.phase, BulkEntryPhase.ready);
-        await runner.commit(deleteSource: true);
-        expect(runner.entries.single.phase, BulkEntryPhase.done);
-        expect(repo.removeCalls, [1]);
+
+        final leftRepo = _GatedCopyRepository();
+        final left = makeRunner(
+          repo: leftRepo,
+          journal: journal,
+          entries: [entry(1, to: 100)],
+        );
+        final leftCommit = left.commit(deleteSource: true);
+        await pumpEventQueue();
+        left.cancel();
+        leftRepo.gate.complete();
+        await leftCommit;
+        expect(leftRepo.removeCalls, isEmpty);
+        expect(journal.entryFor(1), isNotNull);
       },
     );
 

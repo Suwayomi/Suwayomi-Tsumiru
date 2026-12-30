@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../domain/bulk_migration_types.dart';
@@ -56,8 +58,8 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   final bool Function()? isSessionCurrent;
 
-  void _checkActive() {
-    _token.throwIfCancelled();
+  void _checkActive([CancelToken? token]) {
+    (token ?? _token).throwIfCancelled();
     _checkSession();
   }
 
@@ -108,6 +110,7 @@ class BulkMigrationRunner extends ChangeNotifier {
   bool isBusy(int fromMangaId) => _inFlight.contains(fromMangaId);
 
   CancelToken _token = CancelToken();
+  CancelToken? _userCancelledToken;
   bool get isCancelled =>
       _token.isCancelled || isSessionCurrent?.call() == false;
   bool _paused = false;
@@ -118,19 +121,30 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> resumeAfterCancel() async {
-    if (!_token.isCancelled || isSessionCurrent?.call() == false) return;
-    for (final e in List.of(_entries)) {
-      if (_inFlight.contains(e.fromMangaId)) continue;
-      if (e.phase != BulkEntryPhase.copying &&
-          e.phase != BulkEntryPhase.ready) {
-        continue;
-      }
-      await journal.removeEntry(e.fromMangaId);
-      if (e.phase == BulkEntryPhase.copying) _set(e, BulkEntryPhase.ready);
-    }
+  void cancelByUser() {
+    _userCancelledToken = _token;
+    _token.cancel();
+    notifyListeners();
+    unawaited(_discardCancelledCopies());
+  }
+
+  void resume() {
+    if (!_token.isCancelled) return;
     _token = CancelToken();
     notifyListeners();
+  }
+
+  Future<void> _discardCancelledCopies() async {
+    for (final e in List.of(_entries)) {
+      final pending =
+          e.phase == BulkEntryPhase.copying ||
+          (_inFlight.contains(e.fromMangaId) &&
+              e.phase == BulkEntryPhase.ready);
+      if (!pending) continue;
+      try {
+        await journal.removeEntry(e.fromMangaId);
+      } catch (_) {}
+    }
   }
 
   void notify() => notifyListeners();
@@ -294,6 +308,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         _refuse(e);
       }
     }
+    final token = _token;
     final candidates = _entries.where(isCopyable).toList();
     for (final e in candidates) {
       _inFlight.add(e.fromMangaId);
@@ -339,7 +354,7 @@ class BulkMigrationRunner extends ChangeNotifier {
                 _inFlight.remove(e.fromMangaId);
                 notifyListeners();
               }
-            }, _token);
+            }, token);
           })
           .toList();
       await _settle(work);
@@ -363,6 +378,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       isCopyable(e) && !e.blocksMigrate;
 
   Future<void> commitOne(int fromMangaId, {required bool deleteSource}) async {
+    final token = _token;
     final e = _byId(fromMangaId);
     if (e == null || e.toMangaId == null) return;
     if (_inFlight.contains(fromMangaId)) return;
@@ -396,7 +412,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         return;
       }
       final snapshot = _capture(e, deleteSource);
-      await semaphore.withPermit(() => _commitOne(e, snapshot), _token);
+      await semaphore.withPermit(() => _commitOne(e, snapshot), token);
     } finally {
       _inFlight.remove(fromMangaId);
       notifyListeners();
@@ -441,21 +457,22 @@ class BulkMigrationRunner extends ChangeNotifier {
   }
 
   Future<void> _commitOne(BulkMigrationEntry e, _CommitSnapshot s) async {
+    final token = _token;
     final toId = s.toMangaId;
     if (!_snapshotValid(e, s)) {
       _refuse(e);
       return;
     }
     try {
-      _checkActive();
+      _checkActive(token);
       // Pause on reauth before processing further entries.
       _paused = isReauthNeeded();
       if (_paused) {
         notifyListeners();
-        await waitAuthReady(_token);
+        await waitAuthReady(token);
         _paused = false;
       }
-      _checkActive();
+      _checkActive(token);
       if (!_snapshotValid(e, s)) {
         _refuse(e);
         return;
@@ -463,8 +480,8 @@ class BulkMigrationRunner extends ChangeNotifier {
 
       // Flush unsynced offline reads before copying a source that will be removed.
       if (s.deleteSource) {
-        final clean = await dirtyGate(e.fromMangaId, _token);
-        _checkActive();
+        final clean = await dirtyGate(e.fromMangaId, token);
+        _checkActive(token);
         if (!clean) {
           e.failureKind = MigrationFailureKind.unsyncedReads;
           e.failureDetail = null;
@@ -485,13 +502,13 @@ class BulkMigrationRunner extends ChangeNotifier {
           options: s.options,
         ),
       );
-      _checkActive();
+      _checkActive(token);
       await journal.advance(e.fromMangaId, MigrationPairState.copying);
-      _checkActive();
+      _checkActive(token);
       _set(e, BulkEntryPhase.copying);
 
       final copy = await repo.copyMangaData(e.fromMangaId, toId, s.options);
-      _checkActive();
+      _checkActive(token);
       e.copyResult = copy;
       if (!copy.success) {
         await journal.advance(
@@ -512,7 +529,10 @@ class BulkMigrationRunner extends ChangeNotifier {
         copiedSourceRecordIds: copy.copiedSourceRecordIds,
       );
 
-      _checkActive();
+      _checkActive(token);
+      final removes = s.deleteSource && copy.sourceInLibrary;
+      // From here the source is removed; only an expired session stops this run.
+      if (removes) _set(e, BulkEntryPhase.removing);
       final localHook = migrateLocalState;
       if (localHook != null) {
         try {
@@ -520,16 +540,16 @@ class BulkMigrationRunner extends ChangeNotifier {
         } catch (_) {}
       }
 
-      _checkActive();
-      if (!s.deleteSource || !copy.sourceInLibrary) {
+      if (!removes) {
+        _checkActive(token);
         await journal.removeEntry(e.fromMangaId);
         _set(e, BulkEntryPhase.done);
         return;
       }
 
+      _checkSession();
       await journal.advance(e.fromMangaId, MigrationPairState.removing);
-      _checkActive();
-      _set(e, BulkEntryPhase.removing);
+      _checkSession();
       final removal = await repo.removeSourceManga(
         e.fromMangaId,
         copiedSourceRecordIds: copy.copiedSourceRecordIds,
@@ -557,6 +577,11 @@ class BulkMigrationRunner extends ChangeNotifier {
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
       // Keep the last write-ahead state for recovery.
+      if (identical(token, _userCancelledToken) &&
+          (isSessionCurrent?.call() ?? true)) {
+        await journal.removeEntry(e.fromMangaId);
+        if (e.phase == BulkEntryPhase.copying) _set(e, BulkEntryPhase.ready);
+      }
     } catch (err) {
       if (isSessionCurrent?.call() == false) return;
       await journal.advance(
