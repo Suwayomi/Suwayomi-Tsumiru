@@ -524,6 +524,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final description = deleteSource
         ? l10n.migrationActionMigrateDescription
         : l10n.migrationActionCopyDescription;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final themes = InheritedTheme.capture(from: context, to: navigator.context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -563,7 +565,6 @@ class MigrationBulkRunBody extends HookConsumerWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
-    final navigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<void>(
       context: context,
       builder: (_) => _MigrationProgressDialog(
@@ -574,7 +575,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
       barrierColor:
           Theme.of(context).dialogTheme.barrierColor ?? Colors.transparent,
       barrierDismissible: false,
-      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      themes: themes,
       animationStyle: context.motionStyle,
     );
     unawaited(navigator.push(route));
