@@ -80,13 +80,14 @@ class CategoryController extends _$CategoryController {
         StackTrace.current,
       );
     }
+    final container = ref.container;
     final response = await AsyncValue.guard(
       () => ref
           .read(categoryRepositoryProvider)
           .deleteCategory(categoryId: categoryId),
     );
-    if (ref.mounted) ref.invalidate(libraryMangaListProvider);
-    ref.invalidateSelf();
+    container.invalidate(libraryMangaListProvider);
+    if (ref.mounted) ref.invalidateSelf();
     return response;
   }
 
@@ -193,9 +194,7 @@ List<CategoryDto>? categoryListQuery(Ref ref, {required String query}) {
 AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   final categoryList = ref.watch(categoryControllerProvider);
   // Offline counts measure downloads, so zero does not mean an empty category.
-  final offline =
-      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
-  if (offline) return categoryList;
+  if (_offlineOrReloading(ref)) return categoryList;
   final defaultLookup = ref.watch(defaultCategoryIdProvider);
   // Unknown default (session expired) would filter out the empty Default category.
   if (!defaultLookup.isLoading && defaultLookup.value == null) {
@@ -211,14 +210,19 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   );
 }
 
-/// Null while the library list is unknown; otherwise whether the category holds any series.
-final categoryHoldsSeriesProvider = Provider.autoDispose.family<bool?, int>(
-  (ref, id) => ref.watch(categoryMangaListProvider(id)).value?.isNotEmpty,
-);
-
 bool _holdsSeries(Ref ref, CategoryDto category) =>
-    ref.watch(categoryHoldsSeriesProvider(category.id)) ??
+    ref.watch(
+      categoryMangaListProvider(
+        category.id,
+      ).select((value) => value.value?.isNotEmpty),
+    ) ??
     category.mangas.totalCount > 0;
+
+// Reloading keeps the old list, so keep every tab as offline does.
+bool _offlineOrReloading(Ref ref) =>
+    ref.watch(viewOfflineNowProvider) ||
+    ref.watch(serverUnreachableProvider) ||
+    ref.watch(libraryMangaListProvider.select((list) => list.isReloading));
 
 /// Non-empty library tabs, hidden ones only when showHiddenCategories is enabled; an empty Default is dropped unless it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
@@ -227,8 +231,7 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
   final categoryList = ref.watch(nonZeroCategoryListProvider);
   final showHidden = ref.watch(showHiddenCategoriesProvider).ifNull(false);
   final defaultId = ref.watch(settledDefaultCategoryIdProvider);
-  final offline =
-      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  final offline = _offlineOrReloading(ref);
   return categoryList.copyWithData((_) {
     final visible = categoryList.value
         ?.where((element) => showHidden || !element.isHidden)

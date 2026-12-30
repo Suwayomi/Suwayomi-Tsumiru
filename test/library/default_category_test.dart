@@ -307,6 +307,51 @@ void main() {
         .map((m) => m.id)
         .toList();
     expect(unknownDefaultIds, [11]);
+
+    final emptyDefault = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        defaultCategoryIdProvider.overrideWith((ref) async => 1),
+        categoryControllerProvider.overrideWith(
+          () => _StaticCategories([defaultCat, completeCat]),
+        ),
+        libraryMangaListProvider.overrideWith(
+          (ref) async => [_filterManga(11, unread: 1, categories: const [2])],
+        ),
+      ],
+    );
+    addTearDown(emptyDefault.dispose);
+    await emptyDefault.read(categoryControllerProvider.future);
+    await emptyDefault.read(defaultCategoryIdProvider.future);
+    await emptyDefault.read(categoryMangaListProvider(1).future);
+    await emptyDefault.read(categoryMangaListProvider(2).future);
+    expect(
+      emptyDefault.read(visibleCategoryListProvider).value!.map((c) => c.id),
+      [2],
+    );
+
+    final onlyDefault = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        defaultCategoryIdProvider.overrideWith((ref) async => 1),
+        categoryControllerProvider.overrideWith(
+          () => _StaticCategories([defaultCat]),
+        ),
+        libraryMangaListProvider.overrideWith((ref) async => const []),
+      ],
+    );
+    addTearDown(onlyDefault.dispose);
+    await onlyDefault.read(categoryControllerProvider.future);
+    await onlyDefault.read(defaultCategoryIdProvider.future);
+    await onlyDefault.read(categoryMangaListProvider(1).future);
+    expect(
+      onlyDefault.read(visibleCategoryListProvider).value!.map((c) => c.id),
+      [1],
+    );
   });
 }
 
