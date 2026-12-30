@@ -212,7 +212,7 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   );
 }
 
-// After reconnecting, the retained list still holds only downloaded series.
+// After reconnecting, both lists hold offline values until the server answers.
 bool _holdsSeries(Ref ref, CategoryDto category) {
   final holds = ref.watch(
     categoryMangaListProvider(
@@ -222,7 +222,10 @@ bool _holdsSeries(Ref ref, CategoryDto category) {
   final reloading = ref.watch(
     libraryMangaListProvider.select((list) => list.isReloading),
   );
-  if (holds == true) return true;
+  final categoriesReloading = ref.watch(
+    categoryControllerProvider.select((list) => list.isReloading),
+  );
+  if (holds == true || categoriesReloading) return true;
   if (holds == null || reloading) return category.mangas.totalCount > 0;
   return false;
 }
