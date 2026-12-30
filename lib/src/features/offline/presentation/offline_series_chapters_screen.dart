@@ -17,6 +17,7 @@ import '../../../widgets/emoticons.dart';
 import '../../../widgets/server_image.dart';
 import '../../account/data/account_providers.dart';
 import '../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
+import '../data/offline_chapter_catchup.dart';
 import '../data/offline_database.dart';
 import '../data/offline_download_providers.dart';
 import 'offline_action_confirmations.dart';
@@ -96,6 +97,9 @@ class OfflineSeriesChaptersBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chaptersAsync = ref.watch(offlineChaptersForMangaProvider(mangaId));
     final chapters = chaptersAsync.value ?? const [];
+    final canDownload = ref
+        .watch(settledAccountAccessProvider)
+        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
 
     final active =
         chapters
@@ -139,7 +143,18 @@ class OfflineSeriesChaptersBody extends ConsumerWidget {
               ],
 
               if (failed.isNotEmpty) ...[
-                _SectionHeader(context.l10n.offlineChaptersErrorSection),
+                _SectionHeader(
+                  context.l10n.offlineChaptersErrorSection,
+                  trailing: TextButton(
+                    onPressed: canDownload
+                        ? () => retryDeviceChapters(
+                            ref,
+                            chapterIds: [for (final ch in failed) ch.id],
+                          )
+                        : null,
+                    child: Text(context.l10n.retryAll),
+                  ),
+                ),
                 for (final ch in failed) _FailedChapterTile(chapter: ch),
               ],
             ],
@@ -149,22 +164,26 @@ class OfflineSeriesChaptersBody extends ConsumerWidget {
 
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
+  const _SectionHeader(this.title, {this.trailing});
 
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      title,
+      style: context.textTheme.labelMedium?.copyWith(
+        color: context.theme.colorScheme.primary,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.5,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Text(
-        title,
-        style: context.textTheme.labelMedium?.copyWith(
-          color: context.theme.colorScheme.primary,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
-        ),
-      ),
+      child: trailing == null
+          ? text
+          : Row(children: [Expanded(child: text), trailing!]),
     );
   }
 }
@@ -404,7 +423,7 @@ class _FailedChapterTile extends ConsumerWidget {
         icon: const Icon(FluentIcons.replay_24_regular, size: 18),
         label: Text(context.l10n.offlineChapterRetry),
         onPressed: canDownload
-            ? () => saveChapterToDevice(ref, chapter.id)
+            ? () => retryDeviceChapters(ref, chapterIds: [chapter.id])
             : null,
       ),
       PopupMenuButton<String>(

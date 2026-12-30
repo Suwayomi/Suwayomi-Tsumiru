@@ -812,6 +812,8 @@ Future<void> _resolveReadDeletes(
             awaitingServerDownloads.add(mangaId);
             await persistAwaitingServerDownloads(read);
           },
+          waitingChapterIds: () =>
+              read(downloadsRepositoryProvider).getWaitingChapterIds(),
           withOwnership: read(
             backgroundDownloadControllerProvider,
           ).withOwnership,
@@ -1671,6 +1673,7 @@ Future<void> reconcileMangaCore({
   required SafetyNetConfig nets,
   required int mangaId,
   Future<void> Function(List<int> chapterIds)? enqueueServerDownload,
+  Future<Set<int>> Function()? waitingChapterIds,
   Future<void> Function()? verifyPermission,
   Future<void> Function()? onPermissionDenied,
   bool Function()? isCurrent,
@@ -1710,8 +1713,10 @@ Future<void> reconcileMangaCore({
     onDownload: (id) async {
       try {
         if (!generations.containsKey(id)) return;
+        final original = originalChapters[id];
         await coordinator.queueChapter(
           id,
+          allowErrored: original != null && isRevivableServerFailure(original),
           expectedGeneration: generations[id],
           expectedKeepConfig: keepConfig,
         );
@@ -1766,6 +1771,7 @@ Future<void> reconcileMangaCore({
         await evict();
       }
     },
+    waitingChapterIds: waitingChapterIds,
     onServerDownload: enqueueServerDownload == null
         ? null
         : (ids) async {
@@ -1914,6 +1920,12 @@ Future<void> _reconcileAccountManga(
         await preferences.setStringList(awaitingKey, [
           for (final id in awaitingServerDownloads) '$id',
         ]);
+      },
+      waitingChapterIds: () async {
+        if (!current()) throw StateError('Authentication session changed');
+        final waiting = await downloads.getWaitingChapterIds();
+        if (!current()) throw StateError('Authentication session changed');
+        return waiting;
       },
       withOwnership: background.withOwnership,
       removeFromWorker: (id, gen) async {

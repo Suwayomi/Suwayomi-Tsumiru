@@ -921,6 +921,11 @@ class OfflineDatabase extends _$OfflineDatabase {
         const OfflineChaptersCompanion(serverFetchAttempts: Value(0)),
       );
 
+  Future<void> setServerFetchAttempts(int chapterId, int attempts) =>
+      (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
+        OfflineChaptersCompanion(serverFetchAttempts: Value(attempts)),
+      );
+
   /// Records transferred pages atomically; [clearSourceChapterId] also resets the source in that transaction.
   Future<void> commitTransferredChapter({
     required int toChapterId,

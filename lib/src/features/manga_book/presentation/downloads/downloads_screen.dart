@@ -23,6 +23,7 @@ import '../../../../widgets/touch_tab_pager.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_server/data/local_server_controller.dart';
+import '../../../offline/data/offline_chapter_catchup.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_settings_providers.dart';
 import '../../../offline/presentation/offline_files_view.dart';
@@ -158,6 +159,10 @@ class DownloadsScreen extends HookConsumerWidget {
     final showRetry = !onDeviceTab && visibleErrored.isNotEmpty;
     final showClear = !onDeviceTab && visibleIds.isNotBlank;
     final showToggle = desktop && !onDeviceTab && visibleIds.isNotEmpty;
+    final showDeviceRetry =
+        onDeviceTab &&
+        (ref.watch(offlineSeriesProvider).value?.any((s) => s.failed > 0) ??
+            false);
     final toggleLabel = downloaderRunState == DownloaderState.STARTED
         ? context.l10n.pause
         : context.l10n.resume;
@@ -191,6 +196,14 @@ class DownloadsScreen extends HookConsumerWidget {
             });
             result.showToastOnError(toast);
           },
+          icon: FluentIcons.replay_24_regular,
+        ),
+      if (showDeviceRetry)
+        queueAction(
+          label: context.l10n.retryAll,
+          compact: compact,
+          tooltip: canDownload ? null : context.l10n.accountPermissionDenied,
+          onPressed: !canDownload ? null : () => retryDeviceChapters(ref),
           icon: FluentIcons.replay_24_regular,
         ),
       if (showClear)
@@ -317,7 +330,7 @@ class DownloadsScreen extends HookConsumerWidget {
                 final compact = _downloadsToolbarIsCompact(
                   context,
                   constraints,
-                  showRetry: showRetry,
+                  showRetry: showRetry || showDeviceRetry,
                   showClear: showClear,
                   showToggle: showToggle,
                   retryLabel: context.l10n.retryAll,
