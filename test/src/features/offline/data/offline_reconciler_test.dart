@@ -24,6 +24,7 @@ void main() {
     int bytes = 10,
     DateTime? downloadedAt,
     bool pinned = false,
+    int pageCount = 1,
   }) async {
     await db.upsertChapterMetadata(
       id: id,
@@ -34,7 +35,7 @@ void main() {
       lastPageRead: 0,
       isBookmarked: false,
       serverIsDownloaded: serverDl,
-      pageCount: 1,
+      pageCount: pageCount,
       updatedAt: DateTime(2026),
     );
     if (dev != OfflineDeviceState.none) {
@@ -226,6 +227,39 @@ void main() {
   // ── RC5: convergence under storage cap ──────────────────────────────────────
 
   // ── RC5: convergence under storage cap ──────────────────────────────────────
+
+  test(
+    'storage cap stops a local-source first download whose page counts are unknown',
+    () async {
+      await db.upsertMangaMetadata(
+        id: 1,
+        title: 'M',
+        updatedAt: DateTime(2026),
+        sourceId: '0',
+      );
+      await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+      for (var id = 1; id <= 3; id++) {
+        await seedChapter(id, id, serverDl: false, pageCount: -1);
+      }
+      final downloaded = <int>[];
+      final server = <int>[];
+      await OfflineReconciler(
+        db: db,
+        nets: const SafetyNetConfig(
+          timeEvictEnabled: false,
+          keepDays: 0,
+          storageCapEnabled: true,
+          storageCapBytes: 2 * 40 * 256 * 1024,
+        ),
+        onDownload: (id) async => downloaded.add(id),
+        onEvict: (_) async {},
+        now: DateTime(2026, 3, 1),
+        onServerDownload: (ids) async => server.addAll(ids),
+      ).reconcileManga(1);
+      expect(server, isEmpty);
+      expect(downloaded, [1, 2]);
+    },
+  );
 
   // ── preview: plan without the download lock ────────────────────────────────
 

@@ -16,6 +16,9 @@ import 'reconcile_types.dart';
 // Cold-start estimate per page until actual chapter sizes are available.
 const _estimatedBytesPerPage = 256 * 1024;
 
+// Page count assumed for chapters whose server page count is still unknown (-1).
+const _fallbackPageCount = 40;
+
 // Persisted server-fetch retry cap; restarts must not renew the budget.
 const _maxServerFetchAttempts = 5;
 
@@ -209,13 +212,14 @@ class OfflineReconciler {
   }
 
   _Plan _planLoaded(OfflineManga manga, List<OfflineChapter> loaded) {
+    final adjusted = withLocalServerFiles(manga.sourceId, loaded);
     final revived = {
-      for (final c in loaded)
+      for (final c in adjusted)
         if (isRevivableServerFailure(c)) c.id,
     };
     // Planned as none so the rule counts them; attempts reset only once queued.
     final chapters = [
-      for (final c in loaded)
+      for (final c in adjusted)
         if (revived.contains(c.id))
           c.copyWith(deviceState: OfflineDeviceState.none)
         else
@@ -331,7 +335,8 @@ class OfflineReconciler {
         // Bound cold-start downloads by page estimates until measured chapter averages exist.
         final estimate = avgBytes > 0
             ? avgBytes
-            : c.pageCount * _estimatedBytesPerPage;
+            : (c.pageCount > 0 ? c.pageCount : _fallbackPageCount) *
+                  _estimatedBytesPerPage;
         if (estimate > 0 && projectedBytes + estimate > nets.storageCapBytes) {
           break;
         }

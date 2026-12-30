@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../account/data/account_permission.dart';
+import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../notifications/data/background/notification_background_client.dart'
     show NotificationEndpoint;
 import '../../../notifications/data/notification_state_store.dart';
@@ -833,7 +834,7 @@ Future<_MangaChapters?> _fetchMangaChapters(
   int mangaId,
 ) async {
   const query =
-      'query MangaChapters(\$id: Int!){ chapters(condition:{mangaId: \$id}, order:[{by: SOURCE_ORDER, byType: ASC}]){ nodes { id name sourceOrder chapterNumber uploadDate fetchedAt user { isRead isBookmarked isDownloaded } pageCount } } }';
+      'query MangaChapters(\$id: Int!){ chapters(condition:{mangaId: \$id}, order:[{by: SOURCE_ORDER, byType: ASC}]){ nodes { id name sourceOrder chapterNumber uploadDate fetchedAt user { isRead isBookmarked isDownloaded } manga { sourceId } pageCount } } }';
   Future<Object?> post(String? accessToken) => postBackgroundGraphql(
     target: target,
     record: record(),
@@ -872,8 +873,11 @@ Future<_MangaChapters?> _fetchMangaChapters(
             (n['user'] as Map<String, Object?>?)?['isBookmarked'] as bool? ??
             false,
         serverIsDownloaded:
-            (n['user'] as Map<String, Object?>?)?['isDownloaded'] as bool? ??
-            false,
+            ((n['user'] as Map<String, Object?>?)?['isDownloaded'] as bool? ??
+                false) ||
+            isLocalSourceId(
+              (n['manga'] as Map<String, Object?>?)?['sourceId'] as String?,
+            ),
         deviceState: OfflineDeviceState.none,
         pageCount: (n['pageCount'] as num?)?.toInt() ?? 0,
         bytes: 0,
