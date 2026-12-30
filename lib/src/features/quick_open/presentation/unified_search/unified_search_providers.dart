@@ -14,7 +14,6 @@ import '../../../library/domain/library_search_query.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
-import '../search_stack/search_stack_screen.dart';
 
 const int kUnifiedSectionLimit = 6;
 
@@ -23,25 +22,21 @@ bool queryUsesOperator(String q) => LibrarySearchQuery.hasOperator(q);
 /// Removes local metatag operators before sending plain text to a source search.
 String plainQueryText(String q) => LibrarySearchQuery.plainText(q);
 
-/// Source an overlay opened from a series page searches; null otherwise.
 typedef UnifiedSearchSource = ({String id, String name});
 
-final unifiedSearchQueryProvider = StateProvider<String>((Ref ref) => '');
+typedef UnifiedSearchRequest = ({String query, UnifiedSearchSource? source});
 
-final unifiedSearchSourceProvider = StateProvider<UnifiedSearchSource?>(
+final unifiedSearchRequestProvider = StateProvider<UnifiedSearchRequest?>(
   (Ref ref) => null,
 );
 
+final unifiedSearchQueryProvider = StateProvider<String>((Ref ref) => '');
+
 String sourceQueryText(String q) => LibrarySearchQuery.sourceText(q);
 
-/// Shared with the Updates, Downloads and More search fields, so closing clears it too.
-void closeUnifiedSearch(WidgetRef ref) {
-  ref.read(quickOpenVisibleProvider.notifier).state = false;
-  ref.read(unifiedSearchSourceProvider.notifier).state = null;
-  ref.read(unifiedSearchQueryProvider.notifier).state = '';
-}
+void closeUnifiedSearch(WidgetRef ref) =>
+    ref.read(unifiedSearchRequestProvider.notifier).state = null;
 
-/// With quick search off this falls back to global search for [plainName].
 void openUnifiedSearch(
   BuildContext context,
   WidgetRef ref, {
@@ -53,9 +48,10 @@ void openUnifiedSearch(
     openGlobalSearch(context, query: plainName);
     return;
   }
-  ref.read(unifiedSearchSourceProvider.notifier).state = source;
-  ref.read(unifiedSearchQueryProvider.notifier).state = query;
-  ref.read(quickOpenVisibleProvider.notifier).state = true;
+  ref.read(unifiedSearchRequestProvider.notifier).state = (
+    query: query,
+    source: source,
+  );
 }
 
 List<T> matchLibraryTitles<T>(

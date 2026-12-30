@@ -137,7 +137,6 @@ class LibrarySearchQuery {
     ].join(' ');
   }
 
-  /// Plain words, else the value of one positive author/artist/tag/genre/title filter.
   static String sourceText(String? raw) {
     final plain = plainText(raw);
     if (plain.isNotEmpty) return plain;

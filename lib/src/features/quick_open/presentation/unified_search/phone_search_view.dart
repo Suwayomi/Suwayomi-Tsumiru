@@ -224,16 +224,23 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     super.key,
     required this.origin,
     required this.onClose,
+    this.openingQuery,
+    this.source,
   });
 
   final PhoneSearchOrigin origin;
   final VoidCallback onClose;
+  final String? openingQuery;
+  final UnifiedSearchSource? source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final cs = context.colorScheme;
-    final controller = useMemoized(DslSearchController.new);
+    final controller = useMemoized(
+      () => DslSearchController(text: openingQuery ?? ''),
+      const [],
+    );
     useEffect(() => controller.dispose, [controller]);
     useListenable(controller);
     final focusNode = useFocusNode();
@@ -306,7 +313,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           child: TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: true,
+            autofocus: (openingQuery ?? '').isEmpty,
             textInputAction: TextInputAction.search,
             style: context.textTheme.bodyLarge,
             decoration: InputDecoration(
@@ -379,6 +386,8 @@ class PhoneSearchOverlay extends HookConsumerWidget {
                           onApplyPage: applyPage,
                           onLeave: leave,
                           onApplySuggestion: applySuggestionAndStay,
+                          openingQuery: openingQuery,
+                          source: source,
                         ),
                       ),
                     ],
@@ -456,6 +465,8 @@ class _PhoneSearchResults extends ConsumerWidget {
     required this.onApplyPage,
     required this.onLeave,
     required this.onApplySuggestion,
+    this.openingQuery,
+    this.source,
   });
 
   final String query;
@@ -464,6 +475,8 @@ class _PhoneSearchResults extends ConsumerWidget {
   final VoidCallback onApplyPage;
   final void Function(VoidCallback navigate) onLeave;
   final ValueChanged<SearchSuggestion> onApplySuggestion;
+  final String? openingQuery;
+  final UnifiedSearchSource? source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -498,7 +511,7 @@ class _PhoneSearchResults extends ConsumerWidget {
       isVisible: (e) => e.visible(ref, context),
     );
     final sourceText = sourceQueryText(query);
-    final suggestions = hasQuery
+    final suggestions = hasQuery && query != openingQuery
         ? suggestFor(
             activeTokenAt(query, caret.clamp(0, query.length)),
             ref.watch(unifiedLibraryFacetsProvider),
@@ -694,6 +707,13 @@ class _PhoneSearchResults extends ConsumerWidget {
                   ),
                 ),
               ),
+            if (openingQuery != null && libraryTotal > libraryHits.length)
+              ListTile(
+                leading: const Icon(FluentIcons.library_24_regular),
+                title: Text(l.unifiedSearchShowAllLibrary(libraryTotal)),
+                onTap: () =>
+                    onLeave(() => openLibraryQuery(context, ref, query)),
+              ),
           ],
         ],
         if (hasQuery && goToHits.isNotEmpty) ...[
@@ -724,6 +744,14 @@ class _PhoneSearchResults extends ConsumerWidget {
         ],
         if (sourceText.isNotEmpty) ...[
           const Divider(height: 1),
+          if (source != null)
+            ListTile(
+              leading: const Icon(FluentIcons.globe_search_24_regular),
+              title: Text(l.unifiedSearchSourceQuery(source.name, sourceText)),
+              onTap: () => onLeave(
+                () => openSourceQuerySearch(context, source, sourceText),
+              ),
+            ),
           ListTile(
             leading: const Icon(FluentIcons.globe_search_24_regular),
             title: Text(l.unifiedSearchAllSources(sourceText)),

@@ -117,6 +117,24 @@ bool submitUnifiedQuery(
   return false; // pure operator query, nothing typed to hand off
 }
 
+void openSourceQuerySearch(
+  BuildContext context,
+  UnifiedSearchSource source,
+  String text,
+) => pushDetailPage(
+  context,
+  SourceTypeRoute(
+    sourceId: source.id,
+    sourceType: SourceType.SEARCH,
+    query: text,
+  ).location,
+);
+
+void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
+  ref.read(libraryQueryProvider.notifier).update(query);
+  const LibraryRoute(categoryId: 0).push(context);
+}
+
 /// Leading sections use this builder to join keyboard selection before unified result rows.
 typedef SelectableRowBuilder =
     Widget Function({
@@ -186,6 +204,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
     required this.onApplySuggestion,
     required this.selection,
     this.openedQuery,
+    this.source,
   });
 
   final String query;
@@ -208,8 +227,9 @@ class UnifiedSearchResults extends HookConsumerWidget {
   /// Host-owned selection; keyboard navigation leaves focus in the text field.
   final UnifiedSearchSelection selection;
 
-  /// Filters are hidden while the query still equals the text the overlay opened with.
   final String? openedQuery;
+
+  final UnifiedSearchSource? source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -230,7 +250,6 @@ class UnifiedSearchResults extends HookConsumerWidget {
     final libraryCount = showLibrarySection
         ? ref.watch(unifiedLibraryResultCountForProvider(query))
         : 0;
-    final source = ref.watch(unifiedSearchSourceProvider);
     final goToHits = matchingGoToTargets(ref, query, l);
     final settingsHits = hasQuery
         ? matchSettingsEntries(
@@ -364,8 +383,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
             if (libraryCount > libraryHits.length)
               selectable(
                 action: () {
-                  ref.read(libraryQueryProvider.notifier).update(query);
-                  const LibraryRoute(categoryId: 0).push(context);
+                  openLibraryQuery(context, ref, query);
                   close();
                 },
                 tile: (onTap) => ListTile(
@@ -418,14 +436,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
             if (source != null)
               selectable(
                 action: () {
-                  pushDetailPage(
-                    context,
-                    SourceTypeRoute(
-                      sourceId: source.id,
-                      sourceType: SourceType.SEARCH,
-                      query: sourceText,
-                    ).location,
-                  );
+                  openSourceQuerySearch(context, source, sourceText);
                   close();
                 },
                 tile: (onTap) => ListTile(

@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../migration/presentation/screens/migration_window.dart';
-import '../../quick_open/presentation/search_stack/search_stack_screen.dart';
 import '../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
@@ -52,9 +51,10 @@ class GlobalShortcutHost extends ConsumerWidget {
           field.requestFocus();
           return;
         }
-        ref.read(unifiedSearchSourceProvider.notifier).state = null;
-        ref.read(unifiedSearchQueryProvider.notifier).state = '';
-        ref.read(quickOpenVisibleProvider.notifier).state = true;
+        ref.read(unifiedSearchRequestProvider.notifier).state = (
+          query: '',
+          source: null,
+        );
       }
     }
 
@@ -67,7 +67,7 @@ class GlobalShortcutHost extends ConsumerWidget {
         actions: {
           EscapeIntent: CallbackAction<EscapeIntent>(
             onInvoke: (_) {
-              if (ref.read(quickOpenVisibleProvider)) {
+              if (ref.read(unifiedSearchRequestProvider) != null) {
                 closeUnifiedSearch(ref);
               } else {
                 _back(context, ref);

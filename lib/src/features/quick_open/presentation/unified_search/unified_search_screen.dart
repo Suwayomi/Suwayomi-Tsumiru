@@ -46,7 +46,7 @@ class UnifiedSearchScreen extends HookConsumerWidget {
     final l = context.l10n;
 
     final initialQuery = useMemoized(
-      () => ref.read(unifiedSearchQueryProvider),
+      () => ref.read(unifiedSearchRequestProvider)?.query ?? '',
       const [],
     );
     final controller = useMemoized(
@@ -59,11 +59,9 @@ class UnifiedSearchScreen extends HookConsumerWidget {
     useEffect(() {
       var lastText = controller.text;
       void sync() {
-        // Ignore selection-only edits: provider writes during layout can throw.
         if (controller.text == lastText) return;
         lastText = controller.text;
         selection.reset();
-        ref.read(unifiedSearchQueryProvider.notifier).state = controller.text;
       }
 
       controller.addListener(sync);
@@ -74,7 +72,8 @@ class UnifiedSearchScreen extends HookConsumerWidget {
     }, const []);
     useListenable(controller); // rebuild on text OR caret move
 
-    final query = ref.watch(unifiedSearchQueryProvider);
+    final query = controller.text;
+    final source = ref.watch(unifiedSearchRequestProvider)?.source;
 
     final caretRaw = controller.selection.baseOffset;
     final caret = caretRaw < 0 ? controller.text.length : caretRaw;
@@ -179,6 +178,7 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                       onApplySuggestion: applyAndStay,
                       selection: selection,
                       openedQuery: initialQuery,
+                      source: source,
                     ),
                   ),
                 ],
