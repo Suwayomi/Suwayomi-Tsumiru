@@ -112,7 +112,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       addInFlight.value = true;
       addBusy.value = true;
       try {
-        // Keep the autoDispose library alive for the read; a null lookup still adds.
+        // A null lookup still adds.
         List<MangaDto>? library;
         try {
           library = await awaitLibraryMangaList(container);
