@@ -220,7 +220,7 @@ bool _holdsSeries(Ref ref, CategoryDto category) =>
     ) ??
     category.mangas.totalCount > 0;
 
-/// Non-empty library tabs, hidden ones only when showHiddenCategories is enabled; an empty Default is dropped unless it is the only tab.
+/// Tabs the library can show; an empty Default shows only when it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
 @riverpod
 AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {

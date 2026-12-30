@@ -192,7 +192,7 @@ degrades to title-only matching (no fresh tracker/description data to trust).
   included unless it is the only tab. This is decided from the library list, and
   the category counts are used only until that list loads. The empty library
   links to Categories, where users can add or unhide categories. The selected
-  tab is remembered while it is hidden and restored when it returns.
+  tab is remembered while the library reloads.
 - **Filter/sort/display/group changes are global** — applied to all tabs at once.
 - **Tab index** (BY_DEFAULT mode) comes from the `:categoryId` route param matched
   to the visible category list — not persisted as a tab index.

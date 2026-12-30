@@ -245,7 +245,6 @@ List<GroupedTab> _groupByLanguage(List<MangaProxy> all) {
   // Local-source entries have no real language and need their own trailing bucket.
   final Map<String, List<int>> buckets = {};
   final List<int> local = [];
-  // Entries whose source was uninstalled no longer report a language.
   final List<int> unknown = [];
 
   for (final m in all) {

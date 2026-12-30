@@ -232,6 +232,13 @@ class _TabSelectionScope extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = DefaultTabController.of(context);
     final tabKey = tabs.map((t) => t.id).join(',');
+    final listLoading = ref.watch(
+      libraryMangaListProvider.select((value) => value.isLoading),
+    );
+    final categoriesLoading = ref.watch(
+      categoryControllerProvider.select((value) => value.isLoading),
+    );
+    final settled = !listLoading && !categoriesLoading;
     useEffect(() {
       void publish() {
         if (controller.index >= tabs.length) return;
@@ -251,9 +258,14 @@ class _TabSelectionScope extends HookConsumerWidget {
       }
 
       controller.addListener(onChange);
-      publish();
+      // A tab can vanish while the library reloads, so only a settled list replaces the remembered tab.
+      if (settled) {
+        onChange();
+      } else {
+        publish();
+      }
       return () => controller.removeListener(onChange);
-    }, [controller, tabKey]);
+    }, [controller, tabKey, settled]);
     return child;
   }
 }
@@ -315,7 +327,7 @@ class LibraryScreen extends HookConsumerWidget {
 }
 
 
-/// Refreshes the library after a watched SyncYomi sync may have changed entries or categories.
+/// Refreshes the library after a SyncYomi sync, library update or app resume.
 void _refreshLibraryAfterSync(WidgetRef ref) {
   ref.invalidate(libraryMangaListProvider);
   ref.invalidate(categoryControllerProvider);
