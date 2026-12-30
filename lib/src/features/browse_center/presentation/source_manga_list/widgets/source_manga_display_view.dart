@@ -185,11 +185,13 @@ class SourceMangaDisplayView extends HookConsumerWidget {
             }
           }
           final idSet = addedIds.toSet();
-          controller.mapItems(
-            (m) => idSet.contains(m.id)
-                ? m.copyWith(user: m.user.copyWith(inLibrary: true))
-                : m,
-          );
+          if (context.mounted) {
+            controller.mapItems(
+              (m) => idSet.contains(m.id)
+                  ? m.copyWith(user: m.user.copyWith(inLibrary: true))
+                  : m,
+            );
+          }
           container.invalidate(libraryMangaListProvider);
           return addedIds.length;
         }
@@ -316,6 +318,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         } catch (_) {
           library = null;
         }
+        if (!context.mounted) return;
         if (library != null && library.any((m) => m.id == manga.id)) {
           controller.mapItems(
             (m) => m.id == manga.id

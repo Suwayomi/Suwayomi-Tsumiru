@@ -47,7 +47,9 @@ class RecommendationCard extends HookConsumerWidget {
       } catch (_) {
         match = null;
       }
-      if (!context.mounted) return;
+      if (!context.mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+        return;
+      }
       if (match != null) {
         MangaRoute(mangaId: match.id).push(context);
       } else {

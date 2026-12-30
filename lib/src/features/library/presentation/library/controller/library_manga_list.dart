@@ -159,9 +159,22 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
 Future<List<MangaDto>?> awaitLibraryMangaList(
   ProviderContainer container,
 ) async {
-  final keepAlive = container.listen(libraryMangaListProvider, (_, _) {});
+  final loaded = Completer<List<MangaDto>?>();
+  // Riverpod retries failed fetches; the first error or retry ends the wait.
+  final keepAlive = container.listen(
+    libraryMangaListProvider,
+    (_, next) {
+      if (loaded.isCompleted) return;
+      if (next.hasError) {
+        loaded.completeError(next.error!, next.stackTrace);
+      } else if (!next.isLoading) {
+        loaded.complete(next.value);
+      }
+    },
+    fireImmediately: true,
+  );
   try {
-    return await container.read(libraryMangaListProvider.future);
+    return await loaded.future;
   } finally {
     keepAlive.close();
   }
