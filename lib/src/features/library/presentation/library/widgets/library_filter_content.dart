@@ -960,7 +960,8 @@ class LibraryEntryFilter extends ConsumerWidget {
           }
         : {
             for (final manga in all)
-              manga.sourceId:
+              if (manga.sourceId.isNotEmpty)
+                manga.sourceId:
                   manga.source?.displayName ??
                   manga.source?.name ??
                   manga.sourceId,

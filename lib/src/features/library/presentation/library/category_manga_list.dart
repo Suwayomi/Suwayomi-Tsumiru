@@ -37,6 +37,7 @@ import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../data/default_category.dart';
+import '../category/controller/edit_category_controller.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
 import 'widgets/library_manga_cover_menu.dart';
@@ -315,6 +316,7 @@ class CategoryMangaList extends HookConsumerWidget {
                   )
                   .catchError((Object _) {}),
             );
+            ref.invalidate(categoryControllerProvider);
             ref.invalidate(libraryMangaListProvider);
             await ref.read(libraryMangaListProvider.future);
           },
