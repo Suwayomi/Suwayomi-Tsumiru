@@ -593,8 +593,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     if (r.isCancelled) {
       // cancelled: stay on the list (Komikku parity)
       if (context.mounted) {
-        r.resume();
-        if (!r.isCancelled) await _inspectCopyable(r);
+        await r.resumeAfterCancel();
+        if (context.mounted && !r.isCancelled) await _inspectCopyable(r);
       }
       return;
     }

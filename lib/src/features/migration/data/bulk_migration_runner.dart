@@ -58,6 +58,10 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   void _checkActive() {
     _token.throwIfCancelled();
+    _checkSession();
+  }
+
+  void _checkSession() {
     if (isSessionCurrent?.call() == false) throw const CancelledException();
   }
 
@@ -114,8 +118,17 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resume() {
-    if (!_token.isCancelled) return;
+  Future<void> resumeAfterCancel() async {
+    if (!_token.isCancelled || isSessionCurrent?.call() == false) return;
+    for (final e in List.of(_entries)) {
+      if (_inFlight.contains(e.fromMangaId)) continue;
+      if (e.phase != BulkEntryPhase.copying &&
+          e.phase != BulkEntryPhase.ready) {
+        continue;
+      }
+      await journal.removeEntry(e.fromMangaId);
+      if (e.phase == BulkEntryPhase.copying) _set(e, BulkEntryPhase.ready);
+    }
     _token = CancelToken();
     notifyListeners();
   }
@@ -521,7 +534,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         e.fromMangaId,
         copiedSourceRecordIds: copy.copiedSourceRecordIds,
       );
-      _checkActive();
+      _checkSession();
       if (!removal.success) {
         await journal.advance(
           e.fromMangaId,
@@ -536,16 +549,16 @@ class BulkMigrationRunner extends ChangeNotifier {
         return;
       }
       await journal.advance(e.fromMangaId, MigrationPairState.removed);
-      _checkActive();
+      _checkSession();
       await _deleteOldDownloads(deleteSourceDownloads, e.fromMangaId, s.options);
-      _checkActive();
+      _checkSession();
       await journal.removeEntry(e.fromMangaId);
       await _evict(e.fromMangaId);
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
       // Keep the last write-ahead state for recovery.
     } catch (err) {
-      if (isSessionCurrent?.call() == false || _token.isCancelled) return;
+      if (isSessionCurrent?.call() == false) return;
       await journal.advance(
         e.fromMangaId,
         MigrationPairState.failed,
@@ -570,7 +583,7 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   Future<void> _evict(int fromMangaId) async {
     final hook = onSourceRemoved;
-    _checkActive();
+    _checkSession();
     if (hook == null) return;
     try {
       await hook(fromMangaId);
@@ -645,7 +658,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
     if (e == null || !e.isRetryable) return;
-    resume();
+    if (_token.isCancelled) _token = CancelToken();
     _clearInspection(e);
     e.phase = e.toMangaId == null
         ? BulkEntryPhase.queued

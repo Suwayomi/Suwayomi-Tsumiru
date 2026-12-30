@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,6 +94,21 @@ class FakeMigrationRepository implements MigrationRepository {
 
   @override
   Future<void> cancelMigration() async {}
+}
+
+class _GatedCopyRepository extends FakeMigrationRepository {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<MigrationCopyResult> copyMangaData(
+    int fromMangaId,
+    int toMangaId,
+    MigrationOption options, [
+    BuildContext? context,
+  ]) async {
+    await gate.future;
+    return super.copyMangaData(fromMangaId, toMangaId, options, context);
+  }
 }
 
 BulkMigrationEntry entry(int from, {int? to, String? fromSourceId}) {
@@ -194,6 +211,30 @@ void main() {
       expect(repo.removeCalls, [1]);
       expect(journal.entries(), isEmpty);
     });
+
+    test(
+      'a user cancel mid-copy keeps the source and can be committed again',
+      () async {
+        final repo = _GatedCopyRepository();
+        final runner = makeRunner(
+          repo: repo,
+          journal: journal,
+          entries: [entry(1, to: 100)],
+        );
+        final commit = runner.commit(deleteSource: true);
+        await pumpEventQueue();
+        runner.cancel();
+        repo.gate.complete();
+        await commit;
+        await runner.resumeAfterCancel();
+        expect(repo.removeCalls, isEmpty);
+        expect(journal.entries(), isEmpty);
+        expect(runner.entries.single.phase, BulkEntryPhase.ready);
+        await runner.commit(deleteSource: true);
+        expect(runner.entries.single.phase, BulkEntryPhase.done);
+        expect(repo.removeCalls, [1]);
+      },
+    );
 
     test('copy failure keeps the source and does NOT remove', () async {
       final repo = FakeMigrationRepository(copyFailuresRemaining: {1: 1});
