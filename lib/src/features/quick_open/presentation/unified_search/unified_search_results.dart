@@ -132,7 +132,7 @@ void openSourceQuerySearch(
 
 void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
   ref.read(libraryQueryProvider.notifier).update(query);
-  const LibraryRoute(categoryId: 0).push(context);
+  const LibraryRoute(categoryId: 0).go(context);
 }
 
 /// Leading sections use this builder to join keyboard selection before unified result rows.
