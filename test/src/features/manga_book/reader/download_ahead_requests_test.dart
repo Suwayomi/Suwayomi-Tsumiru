@@ -14,7 +14,6 @@ import 'package:gql/ast.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:tsumiru/src/features/account/data/account_permission.dart';
-import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:tsumiru/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/chapter/chapter_model.dart';
@@ -28,6 +27,19 @@ import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 import 'package:tsumiru/src/utils/webui_meta/webui_settings.dart';
 
 import 'reader_test_fixtures.dart';
+
+/// Records what is requested, however the real repository is built.
+class _Downloads implements DownloadsRepository {
+  _Downloads(this.onEnqueue);
+  final void Function(List<int> ids) onEnqueue;
+
+  @override
+  Future<void> addChaptersBatchToDownloadQueue(List<int> chapterIds) async =>
+      onEnqueue(chapterIds);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late DownloadAheadRequests requests;
@@ -294,19 +306,14 @@ void main() {
           yield Response(
             response: const {},
             data: {
-              '__typename': name == 'GetChapterPage' ? 'Query' : 'Mutation',
-              if (name == 'GetChapterPage')
-                'chapters': {
-                  '__typename': 'ChapterNodeList',
-                  'nodes': [
-                    for (final id in [1, 2, 3, 4])
-                      chapter(id, downloaded: id != 4).toJson(),
-                  ],
-                }
-              else
-                'enqueueChapterDownloads': {
-                  '__typename': 'EnqueueChapterDownloadsPayload',
-                },
+              '__typename': 'Query',
+              'chapters': {
+                '__typename': 'ChapterNodeList',
+                'nodes': [
+                  for (final id in [1, 2, 3, 4])
+                    chapter(id, downloaded: id != 4).toJson(),
+                ],
+              },
             },
           );
         }),
@@ -331,13 +338,7 @@ void main() {
             MangaBookRepository(client),
           ),
           downloadsRepositoryProvider.overrideWithValue(
-            DownloadsRepository(
-              client,
-              client,
-              permissions: AccountPermissionGuard(
-                () => AccountAccess(capability: AccountCapability.unsupported),
-              ),
-            ),
+            _Downloads((ids) => sent.add(('enqueue', {'ids': ids}))),
           ),
           mangaChapterListWithFilterProvider(
             mangaId: 1,
@@ -368,16 +369,13 @@ void main() {
     ) async {
       await open(tester);
       await readAll();
-      expect(sent.map((s) => s.$1), [
-        'GetChapterPage',
-        'EnqueueChapterDownloads',
-      ]);
+      expect(sent.map((s) => s.$1), ['GetChapterPage', 'enqueue']);
       expect(sent.first.$2['filter'], {
         'id': {
           'in': [1, 2, 3, 4],
         },
       });
-      expect(sent.last.$2['input'], {
+      expect(sent.last.$2, {
         'ids': [4],
       });
     });
@@ -402,10 +400,7 @@ void main() {
       sent.clear();
       await open(tester);
       await readAll();
-      expect(sent.map((s) => s.$1), [
-        'GetChapterPage',
-        'EnqueueChapterDownloads',
-      ]);
+      expect(sent.map((s) => s.$1), ['GetChapterPage', 'enqueue']);
     });
   });
 }
