@@ -114,16 +114,10 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       try {
         // Keep the autoDispose library alive for the read; a null lookup still adds.
         List<MangaDto>? library;
-        final keepAlive = container.listen(
-          libraryMangaListProvider,
-          (_, _) {},
-        );
         try {
-          library = await container.read(libraryMangaListProvider.future);
+          library = await awaitLibraryMangaList(container);
         } catch (_) {
           library = null;
-        } finally {
-          keepAlive.close();
         }
         if (!context.mounted) return;
 
@@ -318,7 +312,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         // Series flow returns void, so confirm the add before marking the tile.
         List<MangaDto>? library;
         try {
-          library = await container.read(libraryMangaListProvider.future);
+          library = await awaitLibraryMangaList(container);
         } catch (_) {
           library = null;
         }

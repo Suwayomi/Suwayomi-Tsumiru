@@ -180,7 +180,7 @@ Future<bool> _passesDuplicateGate(
 }) async {
   List<MangaDto>? libraryOrNull;
   try {
-    libraryOrNull = await container.read(libraryMangaListProvider.future);
+    libraryOrNull = await awaitLibraryMangaList(container);
   } catch (_) {
     libraryOrNull = null;
   }

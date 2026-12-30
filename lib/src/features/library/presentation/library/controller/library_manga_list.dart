@@ -156,6 +156,17 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   return list;
 }
 
+Future<List<MangaDto>?> awaitLibraryMangaList(
+  ProviderContainer container,
+) async {
+  final keepAlive = container.listen(libraryMangaListProvider, (_, _) {});
+  try {
+    return await container.read(libraryMangaListProvider.future);
+  } finally {
+    keepAlive.close();
+  }
+}
+
 /// Mirrors fresh libraries into the offline catalog once the list has painted.
 ///
 /// Starting every series' transaction in the same burst as the first content
