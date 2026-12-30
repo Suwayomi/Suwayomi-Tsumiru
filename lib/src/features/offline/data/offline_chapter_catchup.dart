@@ -20,6 +20,7 @@ import '../../auth/data/auth_credentials_store.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
+import '../../manga_book/domain/manga/manga_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import 'background/background_download_controller_shim.dart';
@@ -693,9 +694,12 @@ Future<void> _queueRetriedServerCopies(
     final chapter = await db.chapterById(entry.key);
     if (chapter == null ||
         chapter.downloadGeneration != entry.value ||
-        chapter.deviceState != OfflineDeviceState.none ||
-        !chapter.serverIsDownloaded) {
+        chapter.deviceState != OfflineDeviceState.none) {
       continue;
+    }
+    if (!chapter.serverIsDownloaded) {
+      final manga = await db.mangaById(chapter.mangaId);
+      if (!isLocalSourceId(manga?.sourceId)) continue;
     }
     await coordinator.queueChapter(entry.key, expectedGeneration: entry.value);
   }

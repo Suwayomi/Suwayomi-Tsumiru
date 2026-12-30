@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import '../../manga_book/domain/manga/manga_model.dart';
 import 'offline_database.dart';
 import 'reconcile_types.dart';
 
@@ -211,4 +212,13 @@ enum EvictReason {
   }
 
   return (evict: evict, reasons: reasons, overCapWarning: overCapWarning);
+}
+
+/// Local source files already sit on the server, which never marks them downloaded.
+List<OfflineChapter> withLocalServerFiles(
+  String? sourceId,
+  List<OfflineChapter> chapters,
+) {
+  if (!isLocalSourceId(sourceId)) return chapters;
+  return [for (final c in chapters) c.copyWith(serverIsDownloaded: true)];
 }

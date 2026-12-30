@@ -26,6 +26,8 @@ extension LastReadChapterProgress on Fragment$MangaDto$user$lastReadChapter {
       user.isRead || user.lastPageRead > 0 || user.lastReadAt != '0';
 }
 
+bool isLocalSourceId(String? sourceId) => sourceId == '0';
+
 extension MangaExtensions on MangaDto {
   MangaMeta get metaData => MangaMeta.fromJson({
     for (final metaItem in meta) metaItem.key: metaItem.value,
@@ -46,7 +48,7 @@ extension MangaExtensions on MangaDto {
       displayCoverUrl == thumbnailUrl ? thumbnailUrlLastFetched : null;
 
   /// Suwayomi Local source ID "0" already holds server files, so server downloads do not apply.
-  bool get isLocalSource => sourceId == '0';
+  bool get isLocalSource => isLocalSourceId(sourceId);
 
   /// Matches the library search DSL; list filtering should parse the query once.
   bool query([String? query]) =>
