@@ -85,6 +85,7 @@ class CategoryController extends _$CategoryController {
           .read(categoryRepositoryProvider)
           .deleteCategory(categoryId: categoryId),
     );
+    if (ref.mounted) ref.invalidate(libraryMangaListProvider);
     ref.invalidateSelf();
     return response;
   }
@@ -204,23 +205,20 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   return categoryList.copyWithData(
     (_) => categoryList.value
         ?.where(
-          (element) => element.id == defaultId || element.mangas.totalCount > 0,
+          (element) => element.id == defaultId || _holdsSeries(ref, element),
         )
         .toList(),
   );
 }
 
-/// Null while the library list is unknown; otherwise whether any series sits in Default.
-final defaultCategoryHoldsSeriesProvider = Provider.autoDispose<bool?>((ref) {
-  final defaultId = ref.watch(settledDefaultCategoryIdProvider);
-  final mangas = ref.watch(libraryMangaListProvider).value;
-  if (mangas == null) return null;
-  return mangas.any(
-    (m) =>
-        m.categories.nodes.isEmpty ||
-        m.categories.nodes.any((c) => c.id == defaultId),
-  );
-});
+/// Null while the library list is unknown; otherwise whether the category holds any series.
+final categoryHoldsSeriesProvider = Provider.autoDispose.family<bool?, int>(
+  (ref, id) => ref.watch(categoryMangaListProvider(id)).value?.isNotEmpty,
+);
+
+bool _holdsSeries(Ref ref, CategoryDto category) =>
+    ref.watch(categoryHoldsSeriesProvider(category.id)) ??
+    category.mangas.totalCount > 0;
 
 /// Non-empty library tabs, hidden ones only when showHiddenCategories is enabled; an empty Default is dropped unless it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
@@ -231,7 +229,6 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
   final defaultId = ref.watch(settledDefaultCategoryIdProvider);
   final offline =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
-  final defaultHasSeries = ref.watch(defaultCategoryHoldsSeriesProvider);
   return categoryList.copyWithData((_) {
     final visible = categoryList.value
         ?.where((element) => showHidden || !element.isHidden)
@@ -239,9 +236,10 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
     if (offline || defaultId == null || visible == null) return visible;
     final others = visible.where((c) => c.id != defaultId).toList();
     if (others.isEmpty) return visible;
-    final defaultEmpty = defaultHasSeries == null
-        ? visible.any((c) => c.id == defaultId && c.mangas.totalCount == 0)
-        : !defaultHasSeries;
+    final defaultCategory = visible.where((c) => c.id == defaultId);
+    final defaultEmpty =
+        defaultCategory.isNotEmpty &&
+        !_holdsSeries(ref, defaultCategory.first);
     return defaultEmpty ? others : visible;
   });
 }

@@ -131,9 +131,11 @@ List<GroupedTab> _groupBySource(List<MangaProxy> all) {
     // Uninstalling an extension deletes its sources; its entries keep the id.
     final name = m.sourceLang == kLocalSourceLang
         ? 'Local source'
-        : m.sourceName.isEmpty
-        ? sid
-        : m.sourceName;
+        : m.sourceName.isNotEmpty
+        ? m.sourceName
+        : sid.isEmpty
+        ? 'Unknown source'
+        : sid;
     final entry = buckets.putIfAbsent(
       sid,
       () => (name: name, lang: m.sourceLang, mangaIds: []),

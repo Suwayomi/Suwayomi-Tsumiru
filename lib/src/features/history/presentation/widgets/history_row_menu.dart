@@ -148,6 +148,7 @@ Future<void> showHistoryActionsSheet({
                 Navigator.pop(sheetContext);
                 await afterSheet(() async {
                   await addHistorySeriesToLibrary(ref, context, item.mangaId);
+                  if (!context.mounted) return;
                   await refreshHistory(ref);
                 });
               },

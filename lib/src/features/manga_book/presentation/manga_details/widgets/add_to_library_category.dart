@@ -166,7 +166,6 @@ Future<void> addMangaToLibraryWithCategory(
     }
   }
   container.invalidate(libraryMangaListProvider);
-  container.invalidate(categoryControllerProvider);
 }
 
 /// Allow adds on duplicate-check read failure; false means opened, migrated, or cancelled.
@@ -180,10 +179,13 @@ Future<bool> _passesDuplicateGate(
   void Function(BuildContext context, MangaDto manga)? openEntry,
 }) async {
   List<MangaDto>? libraryOrNull;
+  final keepAlive = container.listen(libraryMangaListProvider, (_, _) {});
   try {
     libraryOrNull = await container.read(libraryMangaListProvider.future);
   } catch (_) {
     libraryOrNull = null;
+  } finally {
+    keepAlive.close();
   }
   if (!context.mounted) return false;
   final library = libraryOrNull;
