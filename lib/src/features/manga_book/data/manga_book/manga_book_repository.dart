@@ -454,6 +454,19 @@ class MangaBookRepository {
         ),
       )
       .getData((data) => data.chapters.nodes);
+
+  /// The chapters [ids] as the server stores them now.
+  Future<List<ChapterDto>?> getStoredChapters(List<int> ids) async => client
+      .query$GetChapterPage(
+        Options$Query$GetChapterPage(
+          variables: Variables$Query$GetChapterPage(
+            filter: Input$ChapterFilterInput(
+              id: Input$IntFilterInput($in: ids),
+            ),
+          ),
+        ),
+      )
+      .getData((data) => data.chapters.nodes);
 }
 
 // Keep the repository alive across in-flight progress writes.
