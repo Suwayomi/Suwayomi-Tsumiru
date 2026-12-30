@@ -13,8 +13,8 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
+import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
-import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../manga_book/presentation/updates/widgets/updates_row_actions.dart';
@@ -32,7 +32,9 @@ Future<void> addHistorySeriesToLibrary(
 ) async {
   final toast = ref.read(toastProvider);
   final result = await AsyncValue.guard(() async {
-    final manga = await ref.read(mangaWithIdProvider(mangaId: mangaId).future);
+    final manga = await ref
+        .read(mangaBookRepositoryProvider)
+        .getManga(mangaId: mangaId);
     if (!context.mounted) return;
     if (manga == null) {
       toast?.showError(context.l10n.errorSomethingWentWrong);
@@ -146,6 +148,7 @@ Future<void> showHistoryActionsSheet({
                 Navigator.pop(sheetContext);
                 await afterSheet(() async {
                   await addHistorySeriesToLibrary(ref, context, item.mangaId);
+                  if (!context.mounted) return;
                   await refreshHistory(ref);
                 });
               },
