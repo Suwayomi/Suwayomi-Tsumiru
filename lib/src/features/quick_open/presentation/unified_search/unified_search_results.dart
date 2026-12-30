@@ -140,18 +140,19 @@ void openSourceQuerySearch(
   ).location,
 );
 
-void openLibraryTab(BuildContext context, WidgetRef ref, int categoryId) {
+void openLibraryTab(
+  BuildContext context,
+  WidgetRef ref,
+  int categoryId, {
+  int groupType = LibraryGroup.byDefault,
+}) {
   final serial = (ref.read(libraryTabRequestProvider)?.serial ?? 0) + 1;
   ref.read(libraryTabRequestProvider.notifier).state = (
     categoryId: categoryId,
+    groupType: groupType,
     serial: serial,
   );
   LibraryRoute(categoryId: categoryId).go(context);
-}
-
-bool librarySearchRowShown(WidgetRef ref) {
-  final type = ref.watch(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType;
-  return type == LibraryGroup.byDefault || type == LibraryGroup.ungrouped;
 }
 
 int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
@@ -177,7 +178,21 @@ int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
 
 void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
   ref.read(libraryQueryProvider.notifier).update(query);
-  openLibraryTab(context, ref, _firstLibraryTabWithMatches(ref, query));
+  final type = ref.read(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType;
+  final groups = ref.read(libraryGroupedTabsProvider).value;
+  if (groups == null ||
+      type == LibraryGroup.byDefault ||
+      type == LibraryGroup.ungrouped) {
+    openLibraryTab(context, ref, _firstLibraryTabWithMatches(ref, query));
+    return;
+  }
+  final library = ref.read(libraryMangaListProvider).value ?? const <MangaDto>[];
+  final matched = {
+    for (final m in library)
+      if (libraryMatchesQuery(m, query)) m.id,
+  };
+  final hit = groups.where((g) => g.mangaIds.any(matched.contains)).firstOrNull;
+  openLibraryTab(context, ref, hit?.id ?? kAllCategoryId, groupType: type);
 }
 
 /// Leading sections use this builder to join keyboard selection before unified result rows.
@@ -428,7 +443,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
                   onTap: onTap,
                 ),
               ),
-            if (libraryCount > libraryHits.length && librarySearchRowShown(ref))
+            if (libraryCount > libraryHits.length)
               selectable(
                 action: () {
                   openLibraryQuery(context, ref, query);

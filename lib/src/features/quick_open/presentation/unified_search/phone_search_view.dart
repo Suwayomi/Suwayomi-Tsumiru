@@ -719,9 +719,7 @@ class _PhoneSearchResults extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (openingQuery != null &&
-                libraryTotal > libraryHits.length &&
-                librarySearchRowShown(ref))
+            if (openingQuery != null && libraryTotal > libraryHits.length)
               ListTile(
                 leading: const Icon(FluentIcons.library_24_regular),
                 title: Text(l.unifiedSearchShowAllLibrary(libraryTotal)),

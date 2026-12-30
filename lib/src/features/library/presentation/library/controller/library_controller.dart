@@ -471,7 +471,9 @@ class LibraryQuery extends _$LibraryQuery with StateProviderMixin<String?> {
 }
 
 final libraryTabRequestProvider =
-    StateProvider<({int categoryId, int serial})?>((Ref ref) => null);
+    StateProvider<({int categoryId, int groupType, int serial})?>(
+      (Ref ref) => null,
+    );
 
 /// Debounces expensive filter/sort/group passes by 300 ms; the field uses the raw query.
 @riverpod
