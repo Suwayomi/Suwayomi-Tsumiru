@@ -166,6 +166,7 @@ Future<void> addMangaToLibraryWithCategory(
     }
   }
   container.invalidate(libraryMangaListProvider);
+  container.invalidate(categoryControllerProvider);
 }
 
 /// Allow adds on duplicate-check read failure; false means opened, migrated, or cancelled.
