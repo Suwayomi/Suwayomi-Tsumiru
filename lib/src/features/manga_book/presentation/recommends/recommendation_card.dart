@@ -35,10 +35,11 @@ class RecommendationCard extends HookConsumerWidget {
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
     MangaDto? match;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       match = matchLibraryRecommendation(
         rec.title,
-        await ref.read(libraryMangaListProvider.future),
+        await awaitLibraryMangaList(container),
       );
     } catch (_) {
       match = null;
