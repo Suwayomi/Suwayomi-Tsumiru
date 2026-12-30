@@ -165,10 +165,11 @@ Future<List<MangaDto>?> awaitLibraryMangaList(
     libraryMangaListProvider,
     (_, next) {
       if (loaded.isCompleted) return;
-      if (next.hasError) {
-        loaded.completeError(next.error!, next.stackTrace);
-      } else if (!next.isLoading) {
+      if (next.isLoading && !next.retrying) return;
+      if (next.hasValue) {
         loaded.complete(next.value);
+      } else {
+        loaded.completeError(next.error!, next.stackTrace);
       }
     },
     fireImmediately: true,
