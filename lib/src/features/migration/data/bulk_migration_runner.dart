@@ -349,7 +349,7 @@ class BulkMigrationRunner extends ChangeNotifier {
             final snapshot = _capture(e, deleteSource);
             return semaphore.withPermit(() async {
               try {
-                await _commitOne(e, snapshot);
+                await _commitOne(e, snapshot, token);
               } finally {
                 _inFlight.remove(e.fromMangaId);
                 notifyListeners();
@@ -412,7 +412,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         return;
       }
       final snapshot = _capture(e, deleteSource);
-      await semaphore.withPermit(() => _commitOne(e, snapshot), token);
+      await semaphore.withPermit(() => _commitOne(e, snapshot, token), token);
     } finally {
       _inFlight.remove(fromMangaId);
       notifyListeners();
@@ -456,8 +456,11 @@ class BulkMigrationRunner extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _commitOne(BulkMigrationEntry e, _CommitSnapshot s) async {
-    final token = _token;
+  Future<void> _commitOne(
+    BulkMigrationEntry e,
+    _CommitSnapshot s,
+    CancelToken token,
+  ) async {
     final toId = s.toMangaId;
     if (!_snapshotValid(e, s)) {
       _refuse(e);
@@ -576,7 +579,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       await _evict(e.fromMangaId);
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
-      // Keep the last write-ahead state for recovery.
+      // Without a user cancel, the last write-ahead state stays for recovery.
       if (identical(token, _userCancelledToken) &&
           (isSessionCurrent?.call() ?? true)) {
         await journal.removeEntry(e.fromMangaId);

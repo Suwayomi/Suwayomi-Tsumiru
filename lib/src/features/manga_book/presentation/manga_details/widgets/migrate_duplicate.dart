@@ -106,7 +106,6 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
   MangaDto from,
 ) async {
   final navigator = Navigator.of(context, rootNavigator: true);
-  var dialogOpen = true;
   BuildContext? dialogContext;
   unawaited(
     showDialog<void>(
@@ -121,9 +120,7 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
         );
       },
       animationStyle: context.motionStyle,
-    ).then((_) {
-      dialogOpen = false;
-    }),
+    ),
   );
 
   // commitOne can throw CancelledException; finally must close the non-dismissible dialog.
@@ -136,12 +133,10 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
       blockReason = _entryMessage(context, runner, from.id);
     }
   } finally {
-    if (dialogOpen) {
-      if (dialogContext != null && dialogContext!.mounted) {
-        Navigator.of(dialogContext!).pop();
-      } else {
-        navigator.pop();
-      }
+    if (dialogContext == null) {
+      navigator.pop();
+    } else if (dialogContext!.mounted) {
+      Navigator.of(dialogContext!).pop();
     }
   }
   return (done: done, blockReason: blockReason);
@@ -190,12 +185,12 @@ class _SingleMigrationProgressDialog extends StatelessWidget {
       builder: (context, _) {
         final settled = _isSettled(runner, fromMangaId);
         return PopScope(
-          canPop: runner.isCancelled,
+          canPop: false,
           child: AlertDialog(
             content: LinearProgressIndicator(value: settled ? 1 : null),
             actions: [
               TextButton(
-                onPressed: onCancel,
+                onPressed: runner.isCancelled ? null : onCancel,
                 child: Text(
                   MaterialLocalizations.of(context).cancelButtonLabel,
                 ),

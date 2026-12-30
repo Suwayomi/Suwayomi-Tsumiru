@@ -563,7 +563,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     final snackBarMotionStyle = context.snackBarMotionStyle;
-    var dialogOpen = true;
+    final navigator = Navigator.of(context, rootNavigator: true);
     BuildContext? dialogContext;
     unawaited(
       showDialog<void>(
@@ -578,19 +578,18 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           );
         },
         animationStyle: context.motionStyle,
-      ).then((_) {
-        dialogOpen = false;
-      }),
+      ),
     );
-    await r.commit(deleteSource: deleteSource);
-    if (dialogOpen && context.mounted) {
-      if (dialogContext != null && dialogContext!.mounted) {
+    try {
+      await r.commit(deleteSource: deleteSource);
+    } finally {
+      if (dialogContext == null) {
+        navigator.pop();
+      } else if (dialogContext!.mounted) {
         Navigator.of(dialogContext!).pop();
-      } else {
-        Navigator.of(context, rootNavigator: true).pop();
       }
     }
-    if (r.isCancelled) {
+    if (r.isCancelled && !committing.every((id) => _committed(r, id))) {
       // cancelled: stay on the list (Komikku parity)
       if (context.mounted) r.resume();
       if (context.mounted && !r.isCancelled) await _inspectCopyable(r);
@@ -1601,14 +1600,13 @@ class _MigrationProgressDialog extends StatelessWidget {
             )
             .length;
         final value = committing.isEmpty ? null : done / committing.length;
-        final finished = runner.isCancelled || done >= committing.length;
         return PopScope(
-          canPop: finished,
+          canPop: false,
           child: AlertDialog(
             content: LinearProgressIndicator(value: value),
             actions: [
               TextButton(
-                onPressed: onCancel,
+                onPressed: runner.isCancelled ? null : onCancel,
                 child: Text(
                   MaterialLocalizations.of(context).cancelButtonLabel,
                 ),
