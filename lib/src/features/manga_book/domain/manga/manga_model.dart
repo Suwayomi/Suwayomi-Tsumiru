@@ -184,6 +184,20 @@ bool isHiddenByScanlatorFilter({
   return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
+bool isMutedChapter({
+  required Iterable<({String key, String value})> meta,
+  required int fetchedAt,
+}) {
+  for (final m in meta) {
+    if (m.key != MangaMetaKeys.muteNotifications.key) continue;
+    if (m.value.toLowerCase() == 'true') return true;
+    final cutoff = int.tryParse(m.value);
+    if (cutoff == null) return false;
+    return fetchedAt <= cutoff;
+  }
+  return false;
+}
+
 bool isVisibleInUpdates({
   required String fetchedAt,
   required String inLibraryAt,

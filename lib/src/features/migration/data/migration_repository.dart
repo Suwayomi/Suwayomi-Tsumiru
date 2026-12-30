@@ -426,7 +426,9 @@ class MigrationRepositoryImpl implements MigrationRepository {
               _alwaysMetaKeys.contains(entry.key) ||
               (options.migrateReaderSettings &&
                   _readerMetaKeys.contains(entry.key));
-          if (carry) {
+          if (carry &&
+              (entry.key != MangaMetaKeys.muteNotifications.key ||
+                  entry.value == 'true')) {
             await mangaRepo.patchMangaMeta(
               mangaId: toMangaId,
               key: entry.key,

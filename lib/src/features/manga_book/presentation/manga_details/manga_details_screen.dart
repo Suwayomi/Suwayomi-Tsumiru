@@ -294,7 +294,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
             final ok = await ref
                 .read(mangaMuteNotificationsProvider(mangaId: mangaId).notifier)
                 .setMuted(!muted);
-            if (!context.mounted) return;
+            if (!context.mounted || ok == null) return;
             if (ok) {
               ref
                   .read(toastProvider)

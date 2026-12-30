@@ -320,8 +320,13 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
 
 @riverpod
 class MangaMuteNotifications extends _$MangaMuteNotifications {
+  bool? _held;
+  bool _inProgress = false;
+
   @override
   bool build({required int mangaId}) {
+    final held = _held;
+    if (held != null) return held;
     final meta = ref
         .watch(mangaWithIdProvider(mangaId: mangaId))
         .value
@@ -329,21 +334,48 @@ class MangaMuteNotifications extends _$MangaMuteNotifications {
     return meta?.muteNotifications ?? false;
   }
 
-  Future<bool> setMuted(bool muted) async {
-    final repo = ref.read(mangaBookRepositoryProvider);
-    final result = await AsyncValue.guard(() async {
-      await repo.patchMangaMeta(
-        mangaId: mangaId,
-        key: MangaMetaKeys.muteNotifications.key,
-        value: muted ? 'true' : 'false',
-      );
-    });
-    if (result.hasError) return false;
-    if (ref.mounted) {
+  Future<bool?> setMuted(bool muted) async {
+    if (_inProgress) return null;
+    _inProgress = true;
+    final link = ref.keepAlive();
+    try {
+      final repo = ref.read(mangaBookRepositoryProvider);
+      final String value;
+      if (muted) {
+        value = 'true';
+      } else {
+        final MangaDto? latest;
+        try {
+          latest = await repo.getManga(mangaId: mangaId);
+        } catch (_) {
+          return false;
+        }
+        if (latest == null) return false;
+        value = latest.latestFetchedChapter?.fetchedAt ?? '0';
+      }
+      final result = await AsyncValue.guard(() async {
+        await repo.patchMangaMeta(
+          mangaId: mangaId,
+          key: MangaMetaKeys.muteNotifications.key,
+          value: value,
+        );
+      });
+      if (result.hasError) return false;
+      _held = muted;
+      if (ref.mounted) state = muted;
       ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
-      state = muted;
+      try {
+        await ref.read(mangaWithIdProvider(mangaId: mangaId).future);
+      } catch (_) {
+        return true;
+      }
+      _held = null;
+      if (ref.mounted) ref.invalidateSelf();
+      return true;
+    } finally {
+      link.close();
+      _inProgress = false;
     }
-    return true;
   }
 }
 
