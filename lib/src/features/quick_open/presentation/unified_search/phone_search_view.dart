@@ -340,7 +340,10 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           IconButton(
             tooltip: l.close,
             icon: const Icon(FluentIcons.dismiss_24_regular),
-            onPressed: controller.clear,
+            onPressed: () {
+              controller.clear();
+              if (openingQuery != null) focusNode.requestFocus();
+            },
           ),
       ],
     );
@@ -353,7 +356,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
       // Empty search hit-tests only the bar so taps still reach the underlying page.
       child: Stack(
         children: [
-          if (query.trim().isEmpty)
+          if (openingQuery == null && query.trim().isEmpty)
             Positioned(
               top: 0,
               left: 0,

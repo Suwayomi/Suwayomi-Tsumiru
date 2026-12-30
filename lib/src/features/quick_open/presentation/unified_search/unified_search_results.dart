@@ -17,6 +17,7 @@ import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../browse_center/domain/source/source_model.dart';
+import '../../../library/data/default_category.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
@@ -37,8 +38,7 @@ List<GoToTarget> _categoryTargets(WidgetRef ref) => [
     GoToTarget(
       label: (_) => c.name,
       icon: FluentIcons.folder_24_regular,
-      // push rebuilds LibraryScreen for the chosen category; go reuses its current tab controller.
-      navigate: (ctx) => LibraryRoute(categoryId: c.id).push(ctx),
+      navigate: (ctx) => openLibraryTab(ctx, ref, c.id),
     ),
 ];
 
@@ -130,9 +130,18 @@ void openSourceQuerySearch(
   ).location,
 );
 
+void openLibraryTab(BuildContext context, WidgetRef ref, int categoryId) {
+  final serial = (ref.read(libraryTabRequestProvider)?.serial ?? 0) + 1;
+  ref.read(libraryTabRequestProvider.notifier).state = (
+    categoryId: categoryId,
+    serial: serial,
+  );
+  LibraryRoute(categoryId: categoryId).go(context);
+}
+
 void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
   ref.read(libraryQueryProvider.notifier).update(query);
-  const LibraryRoute(categoryId: 0).go(context);
+  openLibraryTab(context, ref, kAllCategoryId);
 }
 
 /// Leading sections use this builder to join keyboard selection before unified result rows.

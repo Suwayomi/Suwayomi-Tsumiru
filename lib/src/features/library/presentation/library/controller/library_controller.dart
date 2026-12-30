@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:diacritic/diacritic.dart';
+import 'package:hooks_riverpod/legacy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -468,6 +469,9 @@ class LibraryQuery extends _$LibraryQuery with StateProviderMixin<String?> {
   @override
   String? build() => null;
 }
+
+final libraryTabRequestProvider =
+    StateProvider<({int categoryId, int serial})?>((Ref ref) => null);
 
 /// Debounces expensive filter/sort/group passes by 300 ms; the field uses the raw query.
 @riverpod
