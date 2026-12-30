@@ -55,6 +55,8 @@ class RecommendationCard extends HookConsumerWidget {
       } else {
         openGlobalSearch(context, query: rec.title, fromSuggestion: true);
       }
+      // go_router shows the pushed page on the next frame.
+      await WidgetsBinding.instance.endOfFrame;
     } finally {
       opening.value = false;
     }
