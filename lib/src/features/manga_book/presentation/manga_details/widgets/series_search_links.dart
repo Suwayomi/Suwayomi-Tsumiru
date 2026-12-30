@@ -14,7 +14,6 @@ import '../../../../quick_open/presentation/unified_search/unified_search_provid
 import '../../../domain/manga/manga_model.dart';
 
 void openSeriesFilterSearch(
-  BuildContext context,
   WidgetRef ref,
   MangaDto manga, {
   required String key,
@@ -23,13 +22,11 @@ void openSeriesFilterSearch(
   final name = value.replaceAll('"', '');
   final sourceName = manga.source?.displayName ?? manga.source?.name;
   openUnifiedSearch(
-    context,
     ref,
     query: '$key:"$name"',
     source: sourceName == null
         ? null
         : (id: manga.sourceId, name: sourceName),
-    plainName: name,
   );
 }
 

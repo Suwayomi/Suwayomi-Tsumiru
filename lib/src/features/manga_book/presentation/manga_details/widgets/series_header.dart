@@ -186,7 +186,6 @@ class SeriesHeader extends ConsumerWidget {
                             child: InkWell(
                               onTap: manga.author.isNotBlank
                                   ? () => openSeriesFilterSearch(
-                                      context,
                                       ref,
                                       manga,
                                       key: 'author',

@@ -36,6 +36,10 @@ class GlobalShortcutHost extends ConsumerWidget {
   final Widget child;
 
   void _back(BuildContext context, WidgetRef ref) {
+    if (ref.read(unifiedSearchRequestProvider) != null) {
+      closeUnifiedSearch(ref);
+      return;
+    }
     if (ref.read(migrationWindowBusyProvider)) return;
     if (GoRouter.of(context).canPop()) context.pop();
   }
@@ -67,11 +71,7 @@ class GlobalShortcutHost extends ConsumerWidget {
         actions: {
           EscapeIntent: CallbackAction<EscapeIntent>(
             onInvoke: (_) {
-              if (ref.read(unifiedSearchRequestProvider) != null) {
-                closeUnifiedSearch(ref);
-              } else {
-                _back(context, ref);
-              }
+              _back(context, ref);
               return null;
             },
           ),

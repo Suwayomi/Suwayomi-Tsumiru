@@ -115,5 +115,11 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(UnifiedSearchResults), findsNothing);
+    expect(find.text('In library'), findsOneWidget);
   });
 }

@@ -277,7 +277,6 @@ class MangaDescription extends HookConsumerWidget {
                       (e) => _SeriesGenreChip(
                         label: e,
                         onTap: () => openSeriesFilterSearch(
-                          context,
                           ref,
                           manga,
                           key: 'tag',

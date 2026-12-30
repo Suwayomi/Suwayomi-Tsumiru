@@ -6,25 +6,35 @@
 
 import 'dart:ui';
 
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/theme/brand.dart';
-import '../../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
 import '../unified_search/phone_search_view.dart';
 import '../unified_search/unified_search_providers.dart';
 import '../unified_search/unified_search_screen.dart';
 
-class SearchStackScreen extends ConsumerWidget {
+class SearchStackScreen extends HookConsumerWidget {
   const SearchStackScreen({super.key, this.child});
   final Widget? child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isQuickSearchEnabled = ref.watch(quickSearchToggleProvider).ifNull();
-    if (!isQuickSearchEnabled) return child!;
     final request = ref.watch(unifiedSearchRequestProvider);
+    useEffect(() {
+      final router = GoRouter.of(context);
+      void closeOnRouteChange() {
+        if (ref.read(unifiedSearchRequestProvider) != null) {
+          closeUnifiedSearch(ref);
+        }
+      }
+
+      router.routerDelegate.addListener(closeOnRouteChange);
+      return () => router.routerDelegate.removeListener(closeOnRouteChange);
+    }, const []);
     void hide() => closeUnifiedSearch(ref);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     return Stack(
@@ -34,6 +44,7 @@ class SearchStackScreen extends ConsumerWidget {
         if (request != null)
           BackButtonListener(
             onBackButtonPressed: () async {
+              if (ref.read(searchTipsOpenProvider)) return false;
               hide();
               return true;
             },

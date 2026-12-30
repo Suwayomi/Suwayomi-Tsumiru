@@ -17,9 +17,14 @@ import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../browse_center/domain/source/source_model.dart';
+import '../../../../constants/enum.dart';
 import '../../../library/data/default_category.dart';
+import '../../../library/domain/category/category_model.dart';
+import '../../../library/domain/library_group.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../../library/presentation/library/controller/category_library_options.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
+import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../settings/search/settings_search_registry.dart';
 import 'go_to_targets.dart';
@@ -139,9 +144,40 @@ void openLibraryTab(BuildContext context, WidgetRef ref, int categoryId) {
   LibraryRoute(categoryId: categoryId).go(context);
 }
 
+bool libraryShowsSearchTabs(WidgetRef ref) =>
+    (ref.watch(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType) ==
+    LibraryGroup.byDefault;
+
+int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
+  final visibleCount =
+      (ref.read(visibleCategoryListProvider).value ?? const []).length;
+  final includeAll = shouldShowAllCategoryTab(
+    enabled: ref.read(showAllCategoryTabProvider).ifNull(true),
+    style: ref.read(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs,
+    visibleCount: visibleCount,
+  );
+  if (includeAll) return kAllCategoryId;
+  final library = ref.read(libraryMangaListProvider).value ?? const [];
+  final useDsl = queryUsesOperator(query);
+  final hits = library.where(
+    (m) => useDsl ? m.query(query) : titleMatchesQuery(m.title, query),
+  );
+  final defaultId = ref.read(defaultCategoryIdProvider).value;
+  for (final c
+      in ref.read(libraryShownCategoryListProvider).value ??
+          const <CategoryDto>[]) {
+    final matched = hits.any((m) {
+      final ids = m.categories.nodes.map((n) => n.id);
+      return ids.contains(c.id) || (c.id == defaultId && ids.isEmpty);
+    });
+    if (matched) return c.id;
+  }
+  return kAllCategoryId;
+}
+
 void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
   ref.read(libraryQueryProvider.notifier).update(query);
-  openLibraryTab(context, ref, kAllCategoryId);
+  openLibraryTab(context, ref, _firstLibraryTabWithMatches(ref, query));
 }
 
 /// Leading sections use this builder to join keyboard selection before unified result rows.
@@ -389,7 +425,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
                   onTap: onTap,
                 ),
               ),
-            if (libraryCount > libraryHits.length)
+            if (libraryCount > libraryHits.length && libraryShowsSearchTabs(ref))
               selectable(
                 action: () {
                   openLibraryQuery(context, ref, query);

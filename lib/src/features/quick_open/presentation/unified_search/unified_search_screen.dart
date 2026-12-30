@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/search_field.dart';
 import 'unified_search_autocomplete.dart';
@@ -49,10 +50,11 @@ class UnifiedSearchScreen extends HookConsumerWidget {
       () => ref.read(unifiedSearchRequestProvider)?.query ?? '',
       const [],
     );
-    final controller = useMemoized(
-      () => DslSearchController(text: initialQuery),
-      const [],
-    );
+    final controller = useMemoized(() {
+      final c = DslSearchController(text: initialQuery);
+      c.selection = TextSelection.collapsed(offset: initialQuery.length);
+      return c;
+    }, const []);
     final focusNode = useFocusNode();
     final selection = useMemoized(UnifiedSearchSelection.new);
     useEffect(() => selection.dispose, [selection]);
@@ -143,12 +145,12 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                               ),
                         },
                         child: Focus(
-                          // Keeps Escape and arrow keys live without raising the keyboard.
-                          autofocus: initialQuery.isNotEmpty,
+                          // Touch keeps the keyboard down by focusing this wrapper, not the field.
+                          autofocus: initialQuery.isNotEmpty && !isKeyboardRuntime,
                           child: TextField(
                             controller: controller,
                             focusNode: focusNode,
-                            autofocus: initialQuery.isEmpty,
+                            autofocus: initialQuery.isEmpty || isKeyboardRuntime,
                             decoration: InputDecoration(
                               hintText: l.unifiedSearchHint,
                               prefixIcon: const Icon(FluentIcons.search_24_regular),

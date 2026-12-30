@@ -330,7 +330,9 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           tooltip: l.searchTips,
           icon: const Icon(FluentIcons.question_circle_24_regular),
           onPressed: () async {
+            ref.read(searchTipsOpenProvider.notifier).state = true;
             await showSearchTips(context);
+            ref.read(searchTipsOpenProvider.notifier).state = false;
             if (fieldFocused && context.mounted) {
               focusNode.requestFocus();
             }
@@ -710,7 +712,9 @@ class _PhoneSearchResults extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (openingQuery != null && libraryTotal > libraryHits.length)
+            if (openingQuery != null &&
+                libraryTotal > libraryHits.length &&
+                libraryShowsSearchTabs(ref))
               ListTile(
                 leading: const Icon(FluentIcons.library_24_regular),
                 title: Text(l.unifiedSearchShowAllLibrary(libraryTotal)),
