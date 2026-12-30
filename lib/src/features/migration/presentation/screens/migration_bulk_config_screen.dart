@@ -229,6 +229,8 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
     ).push<Object?>(context);
     container.invalidate(libraryMangaListProvider);
     container.invalidate(librarySourceGroupsProvider);
+    // go_router needs a frame to rebuild its pages, or the next pop completes this one again.
+    await WidgetsBinding.instance.endOfFrame;
     if (context.mounted) leaveMigrationPage(context, result);
   }
 }
