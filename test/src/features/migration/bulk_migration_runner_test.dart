@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +56,7 @@ class FakeMigrationRepository implements MigrationRepository {
     int toMangaId,
     MigrationOption options, [
     BuildContext? context,
+    bool Function()? isCancelled,
   ]) async {
     copyCalls.add(fromMangaId);
     copyOverwriteFlags[fromMangaId] = options.overwriteExistingTracking;
@@ -92,6 +95,28 @@ class FakeMigrationRepository implements MigrationRepository {
 
   @override
   Future<void> cancelMigration() async {}
+}
+
+class _GatedCopyRepository extends FakeMigrationRepository {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<MigrationCopyResult> copyMangaData(
+    int fromMangaId,
+    int toMangaId,
+    MigrationOption options, [
+    BuildContext? context,
+    bool Function()? isCancelled,
+  ]) async {
+    await gate.future;
+    return super.copyMangaData(
+      fromMangaId,
+      toMangaId,
+      options,
+      context,
+      isCancelled,
+    );
+  }
 }
 
 BulkMigrationEntry entry(int from, {int? to, String? fromSourceId}) {
@@ -195,6 +220,40 @@ void main() {
       expect(journal.entries(), isEmpty);
     });
 
+    test(
+      'a cancelled migration keeps the original after the page is left',
+      () async {
+        final repo = _GatedCopyRepository();
+        final runner = makeRunner(
+          repo: repo,
+          journal: journal,
+          entries: [entry(1, to: 100)],
+        );
+        final commit = runner.commit(deleteSource: true);
+        await pumpEventQueue();
+        runner.cancelByUser();
+        runner.cancel();
+        repo.gate.complete();
+        await commit;
+        expect(repo.removeCalls, isEmpty);
+        expect(journal.entries(), isEmpty);
+
+        final leftRepo = _GatedCopyRepository();
+        final left = makeRunner(
+          repo: leftRepo,
+          journal: journal,
+          entries: [entry(1, to: 100)],
+        );
+        final leftCommit = left.commit(deleteSource: true);
+        await pumpEventQueue();
+        left.cancel();
+        leftRepo.gate.complete();
+        await leftCommit;
+        expect(leftRepo.removeCalls, isEmpty);
+        expect(journal.entryFor(1), isNotNull);
+      },
+    );
+
     test('copy failure keeps the source and does NOT remove', () async {
       final repo = FakeMigrationRepository(copyFailuresRemaining: {1: 1});
       final runner = makeRunner(
@@ -266,6 +325,30 @@ void main() {
         expect(runner.entries.single.phase, BulkEntryPhase.done);
       },
     );
+
+    test('migrate on unmatched entry needs consent to remove the source', () async {
+      final repo = FakeMigrationRepository();
+      final unmatched = entry(1, to: 100)
+        ..toChaptersLoaded = true
+        ..toChapterCount = 2
+        ..toUnmatchedState = 1
+        ..targetInspected = true;
+      final runner = makeRunner(
+        repo: repo,
+        journal: journal,
+        entries: [unmatched],
+      );
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.copyCalls, isEmpty);
+      expect(repo.removeCalls, isEmpty);
+      expect(runner.entries.single.phase, BulkEntryPhase.failed);
+      runner.acceptUnmatched(1, 100, 1);
+      runner.approve(1);
+      await runner.commitOne(1, deleteSource: true);
+      expect(repo.copyCalls, [1]);
+      expect(repo.removeCalls, [1]);
+      expect(runner.entries.single.phase, BulkEntryPhase.done);
+    });
 
   });
 

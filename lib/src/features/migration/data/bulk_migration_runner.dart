@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../domain/bulk_migration_types.dart';
@@ -56,8 +58,12 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   final bool Function()? isSessionCurrent;
 
-  void _checkActive() {
-    _token.throwIfCancelled();
+  void _checkActive([CancelToken? token]) {
+    (token ?? _token).throwIfCancelled();
+    _checkSession();
+  }
+
+  void _checkSession() {
     if (isSessionCurrent?.call() == false) throw const CancelledException();
   }
 
@@ -106,12 +112,38 @@ class BulkMigrationRunner extends ChangeNotifier {
   CancelToken _token = CancelToken();
   bool get isCancelled =>
       _token.isCancelled || isSessionCurrent?.call() == false;
+  bool get isCancelledByUser => _token.cancelledByUser;
   bool _paused = false;
   bool get isPaused => _paused;
 
   void cancel() {
     _token.cancel();
     notifyListeners();
+  }
+
+  void cancelByUser() {
+    _token.cancel(byUser: true);
+    notifyListeners();
+    unawaited(_discardCancelledCopies());
+  }
+
+  void resume() {
+    if (!_token.isCancelled) return;
+    _token = CancelToken();
+    notifyListeners();
+  }
+
+  Future<void> _discardCancelledCopies() async {
+    for (final e in List.of(_entries)) {
+      final pending =
+          e.phase == BulkEntryPhase.copying ||
+          (_inFlight.contains(e.fromMangaId) &&
+              e.phase == BulkEntryPhase.ready);
+      if (!pending) continue;
+      try {
+        await journal.removeEntry(e.fromMangaId);
+      } catch (_) {}
+    }
   }
 
   void notify() => notifyListeners();
@@ -265,7 +297,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Blocked targets never migrate (progress would be lost); copy may proceed.
+  /// Targets with a non-unmatched block never migrate; copy may proceed.
   Future<void> commit({required bool deleteSource}) async {
     for (final e in _entries) {
       if (e.toMangaId != null &&
@@ -275,6 +307,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         _refuse(e);
       }
     }
+    final token = _token;
     final candidates = _entries.where(isCopyable).toList();
     for (final e in candidates) {
       _inFlight.add(e.fromMangaId);
@@ -284,9 +317,11 @@ class BulkMigrationRunner extends ChangeNotifier {
     try {
       if (deleteSource) {
         for (final e in candidates) {
-          if (e.phase != BulkEntryPhase.ready ||
-              e.toMangaId == null ||
-              e.targetInspected) {
+          if (e.phase != BulkEntryPhase.ready || e.toMangaId == null) {
+            continue;
+          }
+          if (e.targetInspected) {
+            if (e.needsUnmatchedConsent) _refuse(e);
             continue;
           }
           final toId = e.toMangaId;
@@ -294,7 +329,8 @@ class BulkMigrationRunner extends ChangeNotifier {
           if (!e.targetInspected ||
               e.toMangaId != toId ||
               e.phase != BulkEntryPhase.ready ||
-              e.blocksMigrate) {
+              e.blocksMigrate ||
+              e.needsUnmatchedConsent) {
             _refuse(e);
           }
         }
@@ -305,18 +341,19 @@ class BulkMigrationRunner extends ChangeNotifier {
                 e.phase == BulkEntryPhase.ready &&
                 e.toMangaId != null &&
                 !e.isSelfTarget &&
-                (!deleteSource || !e.blocksMigrate),
+                (!deleteSource ||
+                    (!e.blocksMigrate && !e.needsUnmatchedConsent)),
           )
           .map((e) {
             final snapshot = _capture(e, deleteSource);
             return semaphore.withPermit(() async {
               try {
-                await _commitOne(e, snapshot);
+                await _commitOne(e, snapshot, token);
               } finally {
                 _inFlight.remove(e.fromMangaId);
                 notifyListeners();
               }
-            }, _token);
+            }, token);
           })
           .toList();
       await _settle(work);
@@ -340,6 +377,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       isCopyable(e) && !e.blocksMigrate;
 
   Future<void> commitOne(int fromMangaId, {required bool deleteSource}) async {
+    final token = _token;
     final e = _byId(fromMangaId);
     if (e == null || e.toMangaId == null) return;
     if (_inFlight.contains(fromMangaId)) return;
@@ -363,7 +401,8 @@ class BulkMigrationRunner extends ChangeNotifier {
         if (!e.targetInspected ||
             e.toMangaId != toId ||
             e.phase != BulkEntryPhase.ready ||
-            e.blocksMigrate) {
+            e.blocksMigrate ||
+            e.needsUnmatchedConsent) {
           _refuse(e);
           return;
         }
@@ -372,7 +411,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         return;
       }
       final snapshot = _capture(e, deleteSource);
-      await semaphore.withPermit(() => _commitOne(e, snapshot), _token);
+      await semaphore.withPermit(() => _commitOne(e, snapshot, token), token);
     } finally {
       _inFlight.remove(fromMangaId);
       notifyListeners();
@@ -393,6 +432,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       options: options.copyWith(
         deleteSource: deleteSource,
         overwriteExistingTracking: e.overwriteTracking,
+        acceptedUnmatched: e.acceptedUnmatched,
       ),
       toMangaId: e.toMangaId!,
       inspectionGeneration: e.inspectionGeneration,
@@ -406,26 +446,35 @@ class BulkMigrationRunner extends ChangeNotifier {
       return false;
     }
     if (e.isSelfTarget) return false;
-    if (s.deleteSource && (!e.targetInspected || e.blocksMigrate)) return false;
+    if (s.deleteSource &&
+        (!e.targetInspected ||
+            e.blocksMigrate ||
+            e.needsUnmatchedConsent)) {
+      return false;
+    }
     return true;
   }
 
-  Future<void> _commitOne(BulkMigrationEntry e, _CommitSnapshot s) async {
+  Future<void> _commitOne(
+    BulkMigrationEntry e,
+    _CommitSnapshot s,
+    CancelToken token,
+  ) async {
     final toId = s.toMangaId;
     if (!_snapshotValid(e, s)) {
       _refuse(e);
       return;
     }
     try {
-      _checkActive();
+      _checkActive(token);
       // Pause on reauth before processing further entries.
       _paused = isReauthNeeded();
       if (_paused) {
         notifyListeners();
-        await waitAuthReady(_token);
+        await waitAuthReady(token);
         _paused = false;
       }
-      _checkActive();
+      _checkActive(token);
       if (!_snapshotValid(e, s)) {
         _refuse(e);
         return;
@@ -433,8 +482,8 @@ class BulkMigrationRunner extends ChangeNotifier {
 
       // Flush unsynced offline reads before copying a source that will be removed.
       if (s.deleteSource) {
-        final clean = await dirtyGate(e.fromMangaId, _token);
-        _checkActive();
+        final clean = await dirtyGate(e.fromMangaId, token);
+        _checkActive(token);
         if (!clean) {
           e.failureKind = MigrationFailureKind.unsyncedReads;
           e.failureDetail = null;
@@ -455,13 +504,19 @@ class BulkMigrationRunner extends ChangeNotifier {
           options: s.options,
         ),
       );
-      _checkActive();
+      _checkActive(token);
       await journal.advance(e.fromMangaId, MigrationPairState.copying);
-      _checkActive();
+      _checkActive(token);
       _set(e, BulkEntryPhase.copying);
 
-      final copy = await repo.copyMangaData(e.fromMangaId, toId, s.options);
-      _checkActive();
+      final copy = await repo.copyMangaData(
+        e.fromMangaId,
+        toId,
+        s.options,
+        null,
+        () => token.cancelledByUser,
+      );
+      _checkActive(token);
       e.copyResult = copy;
       if (!copy.success) {
         await journal.advance(
@@ -482,7 +537,10 @@ class BulkMigrationRunner extends ChangeNotifier {
         copiedSourceRecordIds: copy.copiedSourceRecordIds,
       );
 
-      _checkActive();
+      _checkActive(token);
+      final removes = s.deleteSource && copy.sourceInLibrary;
+      // From here the source is removed; only an expired session stops this run.
+      if (removes) _set(e, BulkEntryPhase.removing);
       final localHook = migrateLocalState;
       if (localHook != null) {
         try {
@@ -490,21 +548,21 @@ class BulkMigrationRunner extends ChangeNotifier {
         } catch (_) {}
       }
 
-      _checkActive();
-      if (!s.deleteSource || !copy.sourceInLibrary) {
+      if (!removes) {
+        _checkActive(token);
         await journal.removeEntry(e.fromMangaId);
         _set(e, BulkEntryPhase.done);
         return;
       }
 
+      _checkSession();
       await journal.advance(e.fromMangaId, MigrationPairState.removing);
-      _checkActive();
-      _set(e, BulkEntryPhase.removing);
+      _checkSession();
       final removal = await repo.removeSourceManga(
         e.fromMangaId,
         copiedSourceRecordIds: copy.copiedSourceRecordIds,
       );
-      _checkActive();
+      _checkSession();
       if (!removal.success) {
         await journal.advance(
           e.fromMangaId,
@@ -519,16 +577,20 @@ class BulkMigrationRunner extends ChangeNotifier {
         return;
       }
       await journal.advance(e.fromMangaId, MigrationPairState.removed);
-      _checkActive();
+      _checkSession();
       await _deleteOldDownloads(deleteSourceDownloads, e.fromMangaId, s.options);
-      _checkActive();
+      _checkSession();
       await journal.removeEntry(e.fromMangaId);
       await _evict(e.fromMangaId);
       _set(e, BulkEntryPhase.done);
     } on CancelledException {
-      // Keep the last write-ahead state for recovery.
+      // Without a user cancel, the last write-ahead state stays for recovery.
+      if (token.cancelledByUser && (isSessionCurrent?.call() ?? true)) {
+        await journal.removeEntry(e.fromMangaId);
+        if (e.phase == BulkEntryPhase.copying) _set(e, BulkEntryPhase.ready);
+      }
     } catch (err) {
-      if (isSessionCurrent?.call() == false || _token.isCancelled) return;
+      if (isSessionCurrent?.call() == false) return;
       await journal.advance(
         e.fromMangaId,
         MigrationPairState.failed,
@@ -553,7 +615,7 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   Future<void> _evict(int fromMangaId) async {
     final hook = onSourceRemoved;
-    _checkActive();
+    _checkSession();
     if (hook == null) return;
     try {
       await hook(fromMangaId);
@@ -566,6 +628,11 @@ class BulkMigrationRunner extends ChangeNotifier {
   void approve(int fromMangaId) {
     final e = _byId(fromMangaId);
     if (e != null && e.toMangaId != null) _set(e, BulkEntryPhase.ready);
+  }
+
+  void acceptUnmatched(int fromMangaId, int? targetId, int count) {
+    final e = _byId(fromMangaId);
+    if (e != null && e.toMangaId == targetId) e.acceptedUnmatched = count;
   }
 
   void skip(int fromMangaId) {
@@ -586,6 +653,25 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> prepareRow(int fromMangaId) async {
+    if (_inFlight.contains(fromMangaId)) return;
+    final e = _byId(fromMangaId);
+    if (e == null || e.toMangaId == null) return;
+    if (e.phase == BulkEntryPhase.failed ||
+        e.phase == BulkEntryPhase.dirtyBlocked) {
+      retryEntry(fromMangaId);
+    }
+    if (e.targetInspected) return;
+    _inFlight.add(fromMangaId);
+    notifyListeners();
+    try {
+      await inspectTarget(fromMangaId);
+    } finally {
+      _inFlight.remove(fromMangaId);
+      notifyListeners();
+    }
+  }
+
   Future<void> retryOne(int fromMangaId) async {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
@@ -593,6 +679,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     retryEntry(fromMangaId);
     if (e.toMangaId == null) {
       await semaphore.withPermit(() => _searchOne(e), _token);
+      await inspectTarget(fromMangaId);
     } else {
       await commitOne(fromMangaId, deleteSource: e.lastDeleteSource ?? false);
     }
@@ -652,6 +739,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     e.targetInLibrary = false;
     e.collidingTrackerIds = const {};
     e.overwriteTracking = false;
+    e.acceptedUnmatched = 0;
   }
 
   /// Requeues retryable entries for search/commit and resets cancellation.

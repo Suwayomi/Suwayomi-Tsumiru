@@ -38,6 +38,7 @@ abstract class MigrationOption with _$MigrationOption {
     @Default(false) bool migrateTracking,
     @Default(false) bool deleteOldDownloads,
     @Default(true) bool deleteSource,
+    @Default(0) int acceptedUnmatched,
     // Preserve target tracker records unless overwrite is explicitly selected.
     @Default(false) bool overwriteExistingTracking,
   }) = _MigrationOption;

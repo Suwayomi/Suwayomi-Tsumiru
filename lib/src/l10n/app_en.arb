@@ -2826,6 +2826,14 @@
       }
     }
   },
+  "migrationUnmatchedWarning": "{count, plural, =1{1 chapter with progress isn't on the new source. Its progress won't carry over.} other{{count} chapters with progress aren't on the new source. Their progress won't carry over.}}",
+  "@migrationUnmatchedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "migrationBlockedChaptersUnavailable": "Couldn't load chapters from {source}",
   "@migrationBlockedChaptersUnavailable": {
     "description": "Reason shown when the target source's chapters could not be loaded",

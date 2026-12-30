@@ -18,12 +18,15 @@ class CancelledException implements Exception {
 /// One-shot cancellation wakes all primitives waiting on [whenCancelled].
 class CancelToken {
   bool _cancelled = false;
+  bool _cancelledByUser = false;
   final Completer<void> _completer = Completer<void>();
 
   bool get isCancelled => _cancelled;
+  bool get cancelledByUser => _cancelledByUser;
   Future<void> get whenCancelled => _completer.future;
 
-  void cancel() {
+  void cancel({bool byUser = false}) {
+    if (byUser) _cancelledByUser = true;
     if (_cancelled) return;
     _cancelled = true;
     if (!_completer.isCompleted) _completer.complete();

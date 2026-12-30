@@ -141,7 +141,12 @@ class BulkMigrationEntry {
   }
 
   /// Copy keeps the source, so only migrate is blocked.
-  bool get blocksMigrate => blockKind != null;
+  bool get blocksMigrate =>
+      blockKind != null && blockKind != MigrationBlockKind.unmatchedState;
+
+  bool get needsUnmatchedConsent =>
+      blockKind == MigrationBlockKind.unmatchedState &&
+      toUnmatchedState > acceptedUnmatched;
 
   MigrationBlockKind? get blockKind {
     if (isSelfTarget) return MigrationBlockKind.selfTarget;
@@ -178,6 +183,8 @@ class BulkMigrationEntry {
 
   /// False preserves target tracking; overwrite requires explicit opt-in.
   bool overwriteTracking = false;
+
+  int acceptedUnmatched = 0;
 
   // Retry must reuse this row's mode even if another row runs in a different mode.
   bool? lastDeleteSource;
