@@ -112,6 +112,7 @@ class BulkMigrationRunner extends ChangeNotifier {
   CancelToken _token = CancelToken();
   bool get isCancelled =>
       _token.isCancelled || isSessionCurrent?.call() == false;
+  bool get isCancelledByUser => _token.cancelledByUser;
   bool _paused = false;
   bool get isPaused => _paused;
 

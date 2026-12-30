@@ -185,7 +185,7 @@ class _SingleMigrationProgressDialog extends StatelessWidget {
             content: LinearProgressIndicator(value: settled ? 1 : null),
             actions: [
               TextButton(
-                onPressed: runner.isCancelled ? null : onCancel,
+                onPressed: runner.isCancelledByUser ? null : onCancel,
                 child: Text(
                   MaterialLocalizations.of(context).cancelButtonLabel,
                 ),

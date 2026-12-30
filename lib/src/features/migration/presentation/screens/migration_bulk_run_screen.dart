@@ -1602,7 +1602,7 @@ class _MigrationProgressDialog extends StatelessWidget {
             content: LinearProgressIndicator(value: value),
             actions: [
               TextButton(
-                onPressed: runner.isCancelled ? null : onCancel,
+                onPressed: runner.isCancelledByUser ? null : onCancel,
                 child: Text(
                   MaterialLocalizations.of(context).cancelButtonLabel,
                 ),
