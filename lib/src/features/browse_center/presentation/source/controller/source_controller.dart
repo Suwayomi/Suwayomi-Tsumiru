@@ -7,9 +7,11 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
+import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../settings/presentation/browse/widgets/show_nsfw_switch/show_nsfw_switch.dart';
 import '../../../data/source_repository/source_repository.dart';
 import '../../../domain/content_rating.dart';
@@ -18,8 +20,12 @@ import '../../../domain/source/source_model.dart';
 part 'source_controller.g.dart';
 
 @riverpod
-Future<List<SourceDto>?> sourceList(Ref ref) =>
-    ref.watch(sourceRepositoryProvider).getSourceList();
+Future<List<SourceDto>?> sourceList(Ref ref) async {
+  final firstScreen = ref.read(firstScreenLoadProvider);
+  final sources = await ref.watch(sourceRepositoryProvider).getSourceList();
+  if (sources != null) firstScreen.answered(StartScreen.browse);
+  return sources;
+}
 
 /// Applies the NSFW source filter; an unset setting allows NSFW.
 @riverpod

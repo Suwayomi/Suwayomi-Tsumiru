@@ -16,10 +16,12 @@ import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../../utils/network/first_screen_load.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
+import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
@@ -55,7 +57,12 @@ void _changed() => offlineCatchUpActivity.changed();
 
 final _subscriptions = <ProviderSubscription<Object?>>[];
 
+/// Completed and replaced on detach, so what waits for the first screen stops.
+var _detached = Completer<void>();
+
 void detachChapterCatchUp() {
+  _detached.complete();
+  _detached = Completer<void>();
   for (final subscription in _subscriptions) {
     subscription.close();
   }
@@ -75,7 +82,7 @@ bool _drainMissedDuringPass = false;
 @visibleForTesting
 void resetChapterCatchUpStateForTest() {
   _running = false;
-  _passWaiting = false;
+  _waitingPass = null;
   _pullWaiting = false;
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
@@ -129,19 +136,32 @@ void initChapterCatchUp(ProviderContainer container) {
     }
   });
   _subscriptions.add(updateSubscription);
-  final downloadSubscription = container.listen(downloadsMapProvider, (
-    previous,
-    next,
-  ) {
-    if ((previous?.isNotEmpty ?? false) && next.isEmpty) {
-      if (_running) {
-        _drainMissedDuringPass = true;
-      } else {
-        unawaited(pullAfterServerDownloads(container));
-      }
-    }
-  });
-  _subscriptions.add(downloadSubscription);
+  // Watching the server queue asks for it, so that waits for the screen on
+  // display, as passes do. It is registered before the pass below, so it is in
+  // place when that pass runs.
+  final current = container
+      .read(authCredentialsStoreProvider.notifier)
+      .captureSession();
+  final detached = _detached;
+  unawaited(
+    container.read(firstScreenLoadProvider).wait().then((_) {
+      if (detached.isCompleted || !current()) return;
+      _subscriptions.add(
+        container.listen<Map<int, DownloadDto>>(downloadsMapProvider, (
+          previous,
+          next,
+        ) {
+          if ((previous?.isNotEmpty ?? false) && next.isEmpty) {
+            if (_running) {
+              _drainMissedDuringPass = true;
+            } else {
+              unawaited(pullAfterServerDownloads(container));
+            }
+          }
+        }),
+      );
+    }),
+  );
   unawaited(runKeepRuleCatchUp(container));
 }
 
@@ -322,9 +342,11 @@ Future<bool> _runWorkerObligations(OfflineRead read) async {
   }
 }
 
-// A pass or pull waiting for the download service to stop; later triggers
-// join it instead of queueing behind it.
-bool _passWaiting = false;
+// A pass or pull waiting to run; later triggers join it instead of queueing
+// behind it. A pass waits for the download service to stop, and at launch for
+// the screen on display. One waiting since before a detach is not joined.
+Completer<void>? _waitingPass;
+bool get _passWaiting => identical(_waitingPass, _detached);
 bool _pullWaiting = false;
 
 /// Waits outside [OfflineRuntimeStorage.track], which a storage switch drains
@@ -343,18 +365,27 @@ Future<void Function()> _holdWhenServiceIdle(
 }
 
 /// Single-flight; update triggers wait for the next pass, while drain events replay at this pass end.
+///
+/// A pass waits until the server answered the screen on display: its queries
+/// slowed that screen's own on the server. It holds the download service from
+/// the start, so that downloads left from the last run do not go first.
 Future<void> runKeepRuleCatchUp(ProviderContainer container) async {
   if (_passWaiting) return;
-  _passWaiting = true;
+  final detached = _waitingPass = _detached;
   _changed();
-  final void Function() release;
+  void Function()? release;
   try {
+    final firstScreen = container.read(firstScreenLoadProvider);
     release = await _holdWhenServiceIdle(container, 'catch-up');
+    if (!firstScreen.isSettled) {
+      await Future.any([firstScreen.wait(), detached.future]);
+    }
   } finally {
-    _passWaiting = false;
+    if (identical(_waitingPass, detached)) _waitingPass = null;
     _changed();
   }
   try {
+    if (detached.isCompleted) return;
     await container
         .read(offlineRuntimeStorageProvider.notifier)
         .track(() => _runRunKeepRuleCatchUp(container));

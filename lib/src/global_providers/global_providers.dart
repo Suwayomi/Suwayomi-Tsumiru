@@ -40,6 +40,7 @@ import '../utils/graphql/legacy_user_fields_link.dart';
 import '../utils/logger/logger_link.dart';
 import '../utils/mixin/shared_preferences_client_mixin.dart';
 import '../utils/network/first_endpoint_selection.dart';
+import '../utils/network/first_screen_load.dart';
 import '../utils/network/graphql_errors.dart';
 import '../utils/network/releasable_websocket_link.dart';
 import '../utils/network/socket_reconnect_policy.dart';
@@ -331,6 +332,7 @@ GraphQLClient graphQlClient(Ref ref) {
     link = suwayomiAuthLink.concat(link);
   }
 
+  final firstScreen = ref.read(firstScreenLoadProvider);
   // Defer reachability updates because responses may arrive during provider builds.
   final reachabilityLink = Link.function((request, [forward]) {
     return forward!(request)
@@ -350,6 +352,7 @@ GraphQLClient graphQlClient(Ref ref) {
             });
           }
           if (response.errors == null || response.errors!.isEmpty) {
+            firstScreen.serverAnswered();
             Future(() {
               try {
                 ref

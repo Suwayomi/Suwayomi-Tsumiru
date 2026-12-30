@@ -1,8 +1,10 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/domain/account_access.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
@@ -18,8 +20,14 @@ Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
     ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
 
 @riverpod
-Future<DownloadStatusDto?> downloadStatus(Ref ref) =>
-    ref.watch(downloadsRepositoryProvider).getDownloadStatus();
+Future<DownloadStatusDto?> downloadStatus(Ref ref) async {
+  final firstScreen = ref.read(firstScreenLoadProvider);
+  final status = await ref
+      .watch(downloadsRepositoryProvider)
+      .getDownloadStatus();
+  if (status != null) firstScreen.answered(StartScreen.downloads);
+  return status;
+}
 
 @riverpod
 class DownloadsMap extends _$DownloadsMap {

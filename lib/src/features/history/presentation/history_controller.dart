@@ -7,8 +7,10 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
+import '../../../constants/enum.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../utils/network/first_screen_load.dart';
 import '../data/history_repository.dart';
 import '../domain/history_group.dart';
 import '../domain/history_item.dart';
@@ -19,16 +21,19 @@ part 'history_controller.g.dart';
 class ReadingHistory extends _$ReadingHistory {
   @override
   Future<List<HistoryItemDto>?> build() async {
+    final firstScreen = ref.read(firstScreenLoadProvider);
     final inLibrary = ref.watch(historyFilterInLibraryProvider);
     final items = await ref
         .watch(historyRepositoryProvider)
         .getReadingHistory(inLibrary: inLibrary);
+    firstScreen.answered(StartScreen.history);
     // The provider may be disposed during fetch; keepAlive requires a mounted ref.
     if (ref.mounted) ref.keepAlive();
     return items;
   }
 
   Future<void> refresh() async {
+    final firstScreen = ref.read(firstScreenLoadProvider);
     // Retain current items while the pull-to-refresh indicator shows progress.
     final inLibrary = ref.read(historyFilterInLibraryProvider);
     final result = await AsyncValue.guard(
@@ -36,8 +41,10 @@ class ReadingHistory extends _$ReadingHistory {
           .read(historyRepositoryProvider)
           .getReadingHistory(inLibrary: inLibrary),
     );
-    if (!ref.mounted) return;
     final items = result.asData?.value;
+    // The error view's Retry comes here, not through [build].
+    if (items != null) firstScreen.answered(StartScreen.history);
+    if (!ref.mounted) return;
     if (items != null) state = AsyncData(items);
   }
 }
