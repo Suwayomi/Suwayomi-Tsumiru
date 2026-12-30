@@ -128,12 +128,14 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                 maxHeight: MediaQuery.sizeOf(context).height * 0.75,
               ),
               child: Material(
-                color: context.colorScheme.surface,
+                color: context.colorScheme.surfaceContainer,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: BrandColors.of(context).flat
-                      ? BorderSide(color: context.colorScheme.outline)
-                      : BorderSide.none,
+                  side: BorderSide(
+                    color: BrandColors.of(context).flat
+                        ? context.colorScheme.outline
+                        : context.colorScheme.outlineVariant,
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
