@@ -114,6 +114,11 @@ abstract class MangaMeta with _$MangaMeta {
       fromJson: MangaMeta.fromJsonToBool,
     )
     bool? chapterSortAlphabetical,
+    @JsonKey(
+      name: "flutter_muteNotifications",
+      fromJson: MangaMeta.fromJsonToBool,
+    )
+    bool? muteNotifications,
   }) = _MangaMeta;
 
   static bool? fromJsonToBool(dynamic val) => val != null && val is String
@@ -179,6 +184,20 @@ bool isHiddenByScanlatorFilter({
   return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
+bool isMutedChapter({
+  required Iterable<({String key, String value})> meta,
+  required int fetchedAt,
+}) {
+  for (final m in meta) {
+    if (m.key != MangaMetaKeys.muteNotifications.key) continue;
+    if (m.value.toLowerCase() == 'true') return true;
+    final cutoff = int.tryParse(m.value);
+    if (cutoff == null) return false;
+    return fetchedAt <= cutoff;
+  }
+  return false;
+}
+
 bool isVisibleInUpdates({
   required String fetchedAt,
   required String inLibraryAt,
@@ -234,7 +253,8 @@ enum MangaMetaKeys {
   tags("flutter_tags"),
   preferredScanlators("flutter_preferredScanlators"),
   // Keep this Tsumiru-only flag separate from the WebUI sort keys.
-  chapterSortAlphabetical("flutter_chapterSortIsAlphabetical");
+  chapterSortAlphabetical("flutter_chapterSortIsAlphabetical"),
+  muteNotifications("flutter_muteNotifications");
 
   const MangaMetaKeys(this.key);
   final String key;

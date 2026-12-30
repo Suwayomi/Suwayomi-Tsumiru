@@ -106,6 +106,7 @@ typedef NotifChapter = ({
   String? coverVersion,
   Set<int> categoryIds,
   bool hiddenByScanlatorFilter,
+  bool muted,
 });
 
 typedef NewChaptersPage = ({
@@ -312,12 +313,14 @@ query NotifNewChapters($f: LongString!, $after: Cursor) {
       meta: meta,
       scanlator: n['scanlator'] as String?,
     );
+    final fetchedAt = int.tryParse('${n['fetchedAt']}') ?? 0;
+    final muted = isMutedChapter(meta: meta, fetchedAt: fetchedAt);
     return (
       id: (n['id'] as num).toInt(),
       mangaId: (n['mangaId'] as num).toInt(),
       chapterNumber: (n['chapterNumber'] as num?)?.toDouble() ?? -1,
       name: (n['name'] as String?) ?? '',
-      fetchedAt: int.tryParse('${n['fetchedAt']}') ?? 0,
+      fetchedAt: fetchedAt,
       mangaTitle: (manga?['title'] as String?) ?? '',
       thumbnailUrl: cover.isEmpty ? null : cover,
       coverVersion: cover == serverCover ? lastFetched?.toString() : null,
@@ -326,6 +329,7 @@ query NotifNewChapters($f: LongString!, $after: Cursor) {
           ((c as Map<String, Object?>)['id'] as num).toInt(),
       },
       hiddenByScanlatorFilter: hiddenByScanlatorFilter,
+      muted: muted,
     );
   }
 
