@@ -22,7 +22,6 @@ import '../../../library/data/default_category.dart';
 import '../../../library/domain/category/category_model.dart';
 import '../../../library/domain/library_group.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
-import '../../../library/presentation/library/controller/category_library_options.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_grouping.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
