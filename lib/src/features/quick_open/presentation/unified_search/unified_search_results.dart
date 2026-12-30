@@ -114,9 +114,7 @@ bool submitUnifiedQuery(
     close();
     return true;
   }
-  final sourceText = includeLibrary
-      ? sourceQueryText(query)
-      : plainQueryText(query);
+  final sourceText = sourceHandoffText(query, includeLibrary: includeLibrary);
   if (sourceText.isNotEmpty) {
     if (source != null) {
       openSourceQuerySearch(context, source, sourceText);
@@ -165,7 +163,7 @@ int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
     visibleCount: visible.length,
   );
   if (includeAll) return kAllCategoryId;
-  final defaultId = ref.read(defaultCategoryIdProvider).value ?? kAllCategoryId;
+  final defaultId = ref.read(defaultCategoryIdProvider).value ?? 0;
   final library = ref.read(libraryMangaListProvider).value ?? const <MangaDto>[];
   final matched = {
     for (final m in library)
@@ -306,7 +304,10 @@ class UnifiedSearchResults extends HookConsumerWidget {
             isVisible: (e) => e.visible(ref, context),
           )
         : const <SettingsSearchEntry>[];
-    final sourceText = sourceQueryText(query);
+    final sourceText = sourceHandoffText(
+      query,
+      includeLibrary: showLibrarySection,
+    );
 
     final activations = <VoidCallback>[];
     final rowContexts = <int, BuildContext>{};
