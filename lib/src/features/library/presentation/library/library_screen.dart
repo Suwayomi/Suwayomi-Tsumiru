@@ -233,20 +233,25 @@ class _TabSelectionScope extends HookConsumerWidget {
     final controller = DefaultTabController.of(context);
     final tabKey = tabs.map((t) => t.id).join(',');
     useEffect(() {
+      void publish() {
+        if (controller.index >= tabs.length) return;
+        final id = tabs[controller.index].id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) {
+            ref.read(libraryActiveCategoryProvider.notifier).update(id);
+          }
+        });
+      }
+
       void onChange() {
         if (controller.index < tabs.length) {
           selected.value = tabs[controller.index].id;
-          final id = selected.value;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) {
-              ref.read(libraryActiveCategoryProvider.notifier).update(id);
-            }
-          });
         }
+        publish();
       }
 
       controller.addListener(onChange);
-      onChange();
+      publish();
       return () => controller.removeListener(onChange);
     }, [controller, tabKey]);
     return child;
@@ -276,7 +281,7 @@ class LibraryScreen extends HookConsumerWidget {
       final running = next.value;
       if (running == null) return;
       if (lastRunning.value && !running) {
-        ref.invalidate(libraryMangaListProvider);
+        _refreshLibraryAfterSync(ref);
       }
       lastRunning.value = running;
     });
@@ -299,7 +304,7 @@ class LibraryScreen extends HookConsumerWidget {
             ref.read(serverUnreachableProvider),
         needsReauth: ref.read(needsReauthProvider),
       )) {
-        ref.invalidate(libraryMangaListProvider);
+        _refreshLibraryAfterSync(ref);
       }
     });
 

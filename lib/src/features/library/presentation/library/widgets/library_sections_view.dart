@@ -22,6 +22,7 @@ import '../../../../manga_book/data/updates/updates_repository.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
+import '../../category/controller/edit_category_controller.dart';
 import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
 import '../controller/library_grouping.dart';
@@ -155,6 +156,7 @@ class _ScrollLibrarySectionsView extends HookConsumerWidget {
               .fetchUpdates()
               .catchError((Object _) {}),
         );
+        ref.invalidate(categoryControllerProvider);
         ref.invalidate(libraryMangaListProvider);
         await ref.read(libraryMangaListProvider.future);
       },

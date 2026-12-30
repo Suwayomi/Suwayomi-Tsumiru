@@ -212,23 +212,13 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   );
 }
 
-// After reconnecting, both lists hold offline values until the server answers.
-bool _holdsSeries(Ref ref, CategoryDto category) {
-  final holds = ref.watch(
-    categoryMangaListProvider(
-      category.id,
-    ).select((value) => value.value?.isNotEmpty),
-  );
-  final reloading = ref.watch(
-    libraryMangaListProvider.select((list) => list.isReloading),
-  );
-  final categoriesReloading = ref.watch(
-    categoryControllerProvider.select((list) => list.isReloading),
-  );
-  if (holds == true || categoriesReloading) return true;
-  if (holds == null || reloading) return category.mangas.totalCount > 0;
-  return false;
-}
+bool _holdsSeries(Ref ref, CategoryDto category) =>
+    ref.watch(
+      categoryMangaListProvider(
+        category.id,
+      ).select((value) => value.value?.isNotEmpty),
+    ) ??
+    category.mangas.totalCount > 0;
 
 /// Non-empty library tabs, hidden ones only when showHiddenCategories is enabled; an empty Default is dropped unless it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
