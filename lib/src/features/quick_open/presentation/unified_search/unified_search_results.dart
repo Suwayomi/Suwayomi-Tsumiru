@@ -433,16 +433,16 @@ class UnifiedSearchResults extends HookConsumerWidget {
           ],
           if (sourceText.isNotEmpty) ...[
             const Divider(height: 1),
-            if (source != null)
+            if (source case final s?)
               selectable(
                 action: () {
-                  openSourceQuerySearch(context, source, sourceText);
+                  openSourceQuerySearch(context, s, sourceText);
                   close();
                 },
                 tile: (onTap) => ListTile(
                   leading: const Icon(FluentIcons.globe_search_24_regular),
                   title: Text(
-                    l.unifiedSearchSourceQuery(source.name, sourceText),
+                    l.unifiedSearchSourceQuery(s.name, sourceText),
                   ),
                   onTap: onTap,
                 ),

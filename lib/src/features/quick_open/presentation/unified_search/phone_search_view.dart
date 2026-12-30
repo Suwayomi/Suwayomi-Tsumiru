@@ -744,12 +744,12 @@ class _PhoneSearchResults extends ConsumerWidget {
         ],
         if (sourceText.isNotEmpty) ...[
           const Divider(height: 1),
-          if (source != null)
+          if (source case final s?)
             ListTile(
               leading: const Icon(FluentIcons.globe_search_24_regular),
-              title: Text(l.unifiedSearchSourceQuery(source.name, sourceText)),
+              title: Text(l.unifiedSearchSourceQuery(s.name, sourceText)),
               onTap: () => onLeave(
-                () => openSourceQuerySearch(context, source, sourceText),
+                () => openSourceQuerySearch(context, s, sourceText),
               ),
             ),
           ListTile(
