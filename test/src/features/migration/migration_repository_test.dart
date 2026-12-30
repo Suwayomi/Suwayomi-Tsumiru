@@ -185,4 +185,119 @@ void main() {
       },
     );
   }
+
+  test('unmatched chapters with progress', () async {
+    final cases = [
+      (
+        options: const MigrationOption(
+          migrateCategories: false,
+          deleteSource: false,
+        ),
+        succeeds: true,
+      ),
+      (options: const MigrationOption(migrateCategories: false), succeeds: false),
+      (
+        options: const MigrationOption(
+          migrateCategories: false,
+          acceptedUnmatched: 1,
+        ),
+        succeeds: true,
+      ),
+    ];
+    for (final (:options, :succeeds) in cases) {
+      final calls = <String>[];
+      final baseManga = testManga();
+      final target = baseManga.copyWith(
+        id: 2,
+        user: baseManga.user.copyWith(inLibrary: false),
+      );
+      final oldChapterBase = testChapter();
+      final oldChapter = oldChapterBase.copyWith(
+        user: oldChapterBase.user.copyWith(isRead: true, lastPageRead: 2),
+      );
+      final newChapter = testChapter(id: 20).copyWith(
+        mangaId: 2,
+        chapterNumber: 99,
+      );
+      final client = GraphQLClient(
+        cache: GraphQLCache(),
+        defaultPolicies: DefaultPolicies(
+          query: Policies(fetch: FetchPolicy.noCache),
+          mutate: Policies(fetch: FetchPolicy.noCache),
+        ),
+        link: Link.function((request, [forward]) async* {
+          final name = request.operation.document.definitions
+              .whereType<OperationDefinitionNode>()
+              .single
+              .name!
+              .value;
+          calls.add(name);
+          switch (name) {
+            case 'GetManga':
+              yield Response(
+                response: const {},
+                data: {
+                  '__typename': 'Query',
+                  'manga': (request.variables['id'] == 1 ? baseManga : target)
+                      .toJson(),
+                },
+              );
+            case 'GetChapterPage':
+              yield Response(
+                response: const {},
+                data: {
+                  '__typename': 'Query',
+                  'chapters': {
+                    '__typename': 'ChapterNodeList',
+                    'nodes': [oldChapter.toJson()],
+                    'totalCount': 1,
+                    'pageInfo': {
+                      '__typename': 'PageInfo',
+                      'hasNextPage': false,
+                      'hasPreviousPage': false,
+                    },
+                  },
+                },
+              );
+            case 'GetChaptersByMangaId':
+              yield Response(
+                response: const {},
+                data: {
+                  '__typename': 'Mutation',
+                  'fetchChapters': {
+                    '__typename': 'FetchChaptersPayload',
+                    'chapters': [newChapter.toJson()],
+                  },
+                },
+              );
+            case 'UpdateManga':
+              yield Response(
+                response: const {},
+                data: {
+                  '__typename': 'Mutation',
+                  'updateManga': {
+                    '__typename': 'UpdateMangaPayload',
+                    'manga': target
+                        .copyWith(user: target.user.copyWith(inLibrary: true))
+                        .toJson(),
+                  },
+                },
+              );
+            default:
+              fail('Unexpected operation: $name');
+          }
+        }),
+      );
+      final result = await MigrationRepositoryImpl(
+        client,
+      ).copyMangaData(1, 2, options);
+      expect(
+        result.success,
+        succeeds,
+        reason: '${result.error} ${result.warnings.join('; ')}',
+      );
+      expect(result.warnings, anyElement(contains('no match')));
+      expect(calls.contains('UpdateManga'), succeeds);
+    }
+  });
 }

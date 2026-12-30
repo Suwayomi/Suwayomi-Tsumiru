@@ -111,7 +111,7 @@ MangaDto offlineMangaToDto(
         Fragment$MangaDto$meta(key: e.key, value: e.value),
     ],
     source: source,
-    sourceId: m.sourceId ?? '0',
+    sourceId: m.sourceId ?? '',
     status: status,
     categories: Fragment$MangaDto$categories(nodes: categoryNodes),
     trackRecords: Fragment$MangaDto$trackRecords(nodes: const []),

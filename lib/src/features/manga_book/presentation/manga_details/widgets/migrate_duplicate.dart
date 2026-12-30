@@ -20,6 +20,7 @@ import '../../../../migration/domain/migration_models.dart';
 import '../../../../migration/presentation/migration_block_reason_text.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../domain/manga/manga_model.dart';
+import '../controller/manga_details_controller.dart';
 
 /// Uses the migration runner and pinned target to preserve safety gates; returns true on completion.
 Future<bool> migrateDuplicateIntoCandidate(
@@ -68,18 +69,58 @@ Future<bool> migrateDuplicateIntoCandidate(
     allowSameSource: true,
   );
 
-  unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _SingleMigrationProgressDialog(
-        runner: runner,
-        fromMangaId: from.id,
-        onCancel: runner.cancel,
-      ),
-      animationStyle: context.motionStyle,
+  final entry = runner.entries.single;
+  var attempt = await _commitWithProgress(context, runner, from);
+  if (!attempt.done && runner.isCancelled) return false;
+  if (!attempt.done && context.mounted && entry.needsUnmatchedConsent) {
+    final count = entry.toUnmatchedState;
+    final consent = await confirmAction(
+      context,
+      title: context.l10n.migrationActionMigrate,
+      message: context.l10n.migrationUnmatchedWarning(count),
+      action: context.l10n.migrationActionMigrate,
+    );
+    if (!context.mounted || !consent) return false;
+    runner.acceptUnmatched(from.id, to.id, count);
+    runner.approve(from.id);
+    attempt = await _commitWithProgress(context, runner, from);
+    if (!attempt.done && runner.isCancelled) return false;
+  }
+  final failure = attempt.blockReason;
+  if (!attempt.done && failure != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(failure)),
+      snackBarAnimationStyle: context.snackBarMotionStyle,
+    );
+  }
+  if (attempt.done) {
+    container.invalidate(libraryMangaListProvider);
+    container.invalidate(mangaChapterListProvider(mangaId: to.id));
+  }
+  return attempt.done;
+}
+
+Future<({bool done, String? blockReason})> _commitWithProgress(
+  BuildContext context,
+  BulkMigrationRunner runner,
+  MangaDto from,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    builder: (_) => _SingleMigrationProgressDialog(
+      runner: runner,
+      fromMangaId: from.id,
+      onCancel: runner.cancelByUser,
     ),
+    barrierColor:
+        Theme.of(context).dialogTheme.barrierColor ??
+        Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
+    barrierDismissible: false,
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    animationStyle: context.motionStyle,
   );
+  unawaited(navigator.push(route));
 
   // commitOne can throw CancelledException; finally must close the non-dismissible dialog.
   var done = false;
@@ -91,19 +132,9 @@ Future<bool> migrateDuplicateIntoCandidate(
       blockReason = _entryMessage(context, runner, from.id);
     }
   } finally {
-    if (context.mounted) {
-      Navigator.of(context).pop(); // dismiss the progress dialog
-      // Migration changes library membership, so invalidate the list on success.
-      if (done) ref.invalidate(libraryMangaListProvider);
-    }
+    if (route.isActive) navigator.removeRoute(route);
   }
-  if (!done && blockReason != null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(blockReason)),
-      snackBarAnimationStyle: context.snackBarMotionStyle,
-    );
-  }
-  return done;
+  return (done: done, blockReason: blockReason);
 }
 
 bool _isDone(BulkMigrationRunner runner, int fromMangaId) {
@@ -144,20 +175,25 @@ class _SingleMigrationProgressDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      content: AnimatedBuilder(
-        animation: runner,
-        builder: (context, _) {
-          final settled = _isSettled(runner, fromMangaId);
-          return LinearProgressIndicator(value: settled ? 1 : null);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: onCancel,
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-      ],
+    return AnimatedBuilder(
+      animation: runner,
+      builder: (context, _) {
+        final settled = _isSettled(runner, fromMangaId);
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: LinearProgressIndicator(value: settled ? 1 : null),
+            actions: [
+              TextButton(
+                onPressed: runner.isCancelledByUser ? null : onCancel,
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../features/offline/data/offline_read_fallback.dart';
@@ -19,6 +20,7 @@ import '../../../domain/category/category_model.dart';
 import '../../library/controller/category_library_options.dart';
 import '../../library/controller/library_controller.dart';
 import '../../library/controller/library_grouping.dart';
+import '../../library/controller/library_manga_list.dart';
 
 part 'edit_category_controller.g.dart';
 
@@ -78,12 +80,14 @@ class CategoryController extends _$CategoryController {
         StackTrace.current,
       );
     }
+    final container = ref.container;
     final response = await AsyncValue.guard(
       () => ref
           .read(categoryRepositoryProvider)
           .deleteCategory(categoryId: categoryId),
     );
-    ref.invalidateSelf();
+    container.invalidate(libraryMangaListProvider);
+    if (ref.mounted) ref.invalidateSelf();
     return response;
   }
 
@@ -202,23 +206,42 @@ AsyncValue<List<CategoryDto>?> nonZeroCategoryList(Ref ref) {
   return categoryList.copyWithData(
     (_) => categoryList.value
         ?.where(
-          (element) => element.id == defaultId || element.mangas.totalCount > 0,
+          (element) => element.id == defaultId || _holdsSeries(ref, element),
         )
         .toList(),
   );
 }
 
-/// Non-empty library tabs, including hidden categories only when showHiddenCategories is enabled.
+bool _holdsSeries(Ref ref, CategoryDto category) =>
+    ref.watch(
+      categoryMangaListProvider(
+        category.id,
+      ).select((value) => value.value?.isNotEmpty),
+    ) ??
+    category.mangas.totalCount > 0;
+
+/// Tabs the library can show; an empty Default shows only when it is the only tab.
 /// The edit screen uses the full category list so hidden categories can still be restored.
 @riverpod
 AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
   final categoryList = ref.watch(nonZeroCategoryListProvider);
   final showHidden = ref.watch(showHiddenCategoriesProvider).ifNull(false);
-  return categoryList.copyWithData(
-    (_) => categoryList.value
+  final defaultId = ref.watch(settledDefaultCategoryIdProvider);
+  final offline =
+      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  return categoryList.copyWithData((_) {
+    final visible = categoryList.value
         ?.where((element) => showHidden || !element.isHidden)
-        .toList(),
-  );
+        .toList();
+    if (offline || defaultId == null || visible == null) return visible;
+    final others = visible.where((c) => c.id != defaultId).toList();
+    if (others.isEmpty) return visible;
+    final defaultCategory = visible.where((c) => c.id == defaultId);
+    final defaultEmpty =
+        defaultCategory.isNotEmpty &&
+        !_holdsSeries(ref, defaultCategory.first);
+    return defaultEmpty ? others : visible;
+  });
 }
 
 /// Shown tabs; while filtering or searching, empty categories are dropped.

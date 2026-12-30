@@ -397,3 +397,38 @@ Future<bool> verifyBackgroundServerIdentity({
     return false;
   }
 }
+
+/// Chapter ids the server is still working on; null on outage or unresolved auth.
+Future<Set<int>?> fetchWaitingServerChapterIds({
+  required BackgroundServerTarget target,
+  required BackgroundTokenRecord Function() record,
+  required TokenBroker broker,
+}) async {
+  const query =
+      'query DownloadQueue { downloadStatus { queue { state chapter { id } } } }';
+  Future<Object?> post(String? accessToken) => postBackgroundGraphql(
+    target: target,
+    record: record(),
+    query: query,
+    variables: const {},
+    accessToken: accessToken,
+  );
+  var result = await post(null);
+  if (result == gqlAuthError && record().authType == 'uiLogin') {
+    final newAccess = await broker.resolveAfter401(record().accessToken ?? '');
+    if (newAccess != null) result = await post(newAccess);
+  }
+  if (result == gqlNetworkError ||
+      result == gqlAuthError ||
+      (target.isCancelled?.call() ?? false)) {
+    return null;
+  }
+  if (result is! Map<String, Object?>) return null;
+  final queue = (result['downloadStatus'] as Map?)?['queue'];
+  if (queue is! List) return null;
+  return {
+    for (final item in queue.cast<Map<String, Object?>>())
+      if (item['state'] != 'ERROR' && item['chapter'] is Map)
+        ((item['chapter'] as Map)['id'] as num).toInt(),
+  };
+}

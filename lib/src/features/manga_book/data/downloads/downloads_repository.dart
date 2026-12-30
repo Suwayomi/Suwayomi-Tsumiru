@@ -133,6 +133,16 @@ class DownloadsRepository {
 
   Future<DownloadStatusDto?> getDownloadStatus() =>
       client.query$GetDownloadStatus().getData((data) => data.downloadStatus);
+
+  Future<Set<int>> getWaitingChapterIds() async {
+    final ids = await client.query$GetDownloadQueueState().getData(
+      (data) => {
+        for (final item in data.downloadStatus.queue)
+          if (item.state != Enum$DownloadState.ERROR) item.chapter.id,
+      },
+    );
+    return ids ?? (throw StateError('The server did not return the queue'));
+  }
 }
 
 Future<void> cancelQueuedDownloadsForManga(

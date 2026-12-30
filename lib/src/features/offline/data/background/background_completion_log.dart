@@ -11,6 +11,7 @@ import '../../../../utils/crash/diagnostics.dart';
 import '../chapter_commit.dart';
 import '../offline_database.dart';
 import '../offline_page_store.dart';
+import 'catchup_work_spec.dart';
 
 sealed class LogEntry {
   const LogEntry();
@@ -24,9 +25,11 @@ class ChapterEntry extends LogEntry {
     this.bytes,
     this.generation, {
     this.reason,
+    this.serverGaveUp = false,
   });
   final int chapterId, pages, bytes, generation;
   final String? reason;
+  final bool serverGaveUp;
   final String status; // downloaded | error | authFailed | offline
 }
 
@@ -89,6 +92,7 @@ class BackgroundCompletionLog {
     required int bytes,
     int generation = 0,
     String? reason,
+    bool serverGaveUp = false,
   }) => _append({
     't': 'chapter',
     'c': chapterId,
@@ -97,6 +101,7 @@ class BackgroundCompletionLog {
     'bytes': bytes,
     'g': generation,
     'reason': ?reason,
+    if (serverGaveUp) 'serverGaveUp': true,
   });
 
   Future<void> appendDeleted(int chapterId, int generation) =>
@@ -144,6 +149,7 @@ class BackgroundCompletionLog {
               j['bytes'] as int,
               j['g'] as int? ?? 0,
               reason: j['reason'] as String?,
+              serverGaveUp: j['serverGaveUp'] as bool? ?? false,
             ),
           );
         case 'deleted':
@@ -185,6 +191,7 @@ Future<void> applyBackgroundTerminalState({
   required String status,
   int eventGeneration = 0,
   String? reason,
+  bool serverGaveUp = false,
 }) async {
   if (status != 'error' && status != 'permissionDenied') {
     return;
@@ -200,6 +207,14 @@ Future<void> applyBackgroundTerminalState({
         chapterId,
         OfflineDeviceState.error,
         failureReason: reason,
+      );
+    } else if (c.deviceState != OfflineDeviceState.error) {
+      return;
+    }
+    if (status == 'error') {
+      await db.setServerFetchAttempts(
+        chapterId,
+        serverGaveUp ? catchupMaxChapterAttempts : 0,
       );
     }
   });
@@ -377,6 +392,7 @@ Future<void> _applyTerminalEntries({
       chapterId: entry.key,
       status: entry.value.status,
       reason: entry.value.reason,
+      serverGaveUp: entry.value.serverGaveUp,
       eventGeneration: gen[entry.key] ?? 0,
     );
   }

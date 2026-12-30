@@ -16,6 +16,9 @@ import 'reconcile_types.dart';
 // Cold-start estimate per page until actual chapter sizes are available.
 const _estimatedBytesPerPage = 256 * 1024;
 
+// Page count assumed for chapters whose server page count is still unknown (-1).
+const _fallbackPageCount = 40;
+
 // Persisted server-fetch retry cap; restarts must not renew the budget.
 const _maxServerFetchAttempts = 5;
 
@@ -27,6 +30,7 @@ class OfflineReconciler {
     required this.onEvict,
     required this.now,
     this.onServerDownload,
+    this.waitingChapterIds,
     this.sessionProtected = const {},
     this.deleteWhileReadingSlots = 0,
     this.newlyReadChapterIds = const {},
@@ -53,6 +57,9 @@ class OfflineReconciler {
   /// Queues missing server copies; null skips them until the server downloads them independently.
   final Future<void> Function(Set<int> chapterIds)? onServerDownload;
 
+  /// Chapters the server queue still holds; requested without a charge and never given up on.
+  final Future<Set<int>> Function()? waitingChapterIds;
+
   /// Plans [mangaId] without writing, so a caller can skip the download lock
   /// when a locked reconcile would change nothing.
   Future<ReconcilePreview> preview(int mangaId) async {
@@ -72,26 +79,9 @@ class OfflineReconciler {
       :evictReasons,
       :toDownload,
       :toServerDownload,
+      :revived,
     ) = plan;
 
-    for (final c in plan.giveUp) {
-      await db.transaction(() async {
-        final latest = await db.chapterById(c.id);
-        if (latest != null &&
-            latest.downloadGeneration == c.downloadGeneration &&
-            latest.deviceState != OfflineDeviceState.downloaded) {
-          await db.setChapterDeviceState(c.id, OfflineDeviceState.error);
-        }
-      });
-      recordDiagnostic(
-        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
-        'giving-up-on-server-fetch mangaId=$mangaId chapterId=${c.id} '
-        'name="${c.name}" index=${c.chapterIndex} '
-        'attempts=${c.serverFetchAttempts}/$_maxServerFetchAttempts '
-        'serverIsDownloaded=false — excluded from further '
-        'server-download requests\n',
-      );
-    }
     // A successful server fetch resets the budget so unrelated later failures get fresh attempts.
     for (final id in plan.resetAttempts) {
       await db.resetServerFetchAttempts(id);
@@ -137,10 +127,46 @@ class OfflineReconciler {
     }
     for (final id in toDownload) {
       await onDownload(id);
+      if (!revived.contains(id)) continue;
+      final state = (await db.chapterById(id))?.deviceState;
+      if (state == OfflineDeviceState.queued ||
+          state == OfflineDeviceState.downloading) {
+        await db.resetServerFetchAttempts(id);
+      }
     }
-    if (onServerDownload != null && toServerDownload.isNotEmpty) {
-      await _askServerToFetch(mangaId, toServerDownload);
-      for (final id in toServerDownload) {
+    final waiting =
+        waitingChapterIds != null &&
+            (toServerDownload.isNotEmpty || plan.giveUp.isNotEmpty)
+        ? await waitingChapterIds!()
+        : const <int>{};
+    final requests = {
+      ...toServerDownload,
+      for (final c in plan.giveUp)
+        if (waiting.contains(c.id)) c.id,
+    };
+    for (final c in plan.giveUp) {
+      if (waiting.contains(c.id)) continue;
+      await db.transaction(() async {
+        final latest = await db.chapterById(c.id);
+        if (latest != null &&
+            latest.downloadGeneration == c.downloadGeneration &&
+            latest.deviceState != OfflineDeviceState.downloaded) {
+          await db.setChapterDeviceState(c.id, OfflineDeviceState.error);
+        }
+      });
+      recordDiagnostic(
+        '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+        'giving-up-on-server-fetch mangaId=$mangaId chapterId=${c.id} '
+        'name="${c.name}" index=${c.chapterIndex} '
+        'attempts=${c.serverFetchAttempts}/$_maxServerFetchAttempts '
+        'serverIsDownloaded=false — excluded from further '
+        'server-download requests\n',
+      );
+    }
+    if (onServerDownload != null && requests.isNotEmpty) {
+      await _askServerToFetch(mangaId, requests);
+      for (final id in requests) {
+        if (waiting.contains(id)) continue;
         await db.transaction(() async {
           final chapter = await db.chapterById(id);
           if (chapter?.downloadGeneration == byId[id]?.downloadGeneration) {
@@ -185,7 +211,21 @@ class OfflineReconciler {
     return _planLoaded(manga, await db.chaptersForManga(mangaId));
   }
 
-  _Plan _planLoaded(OfflineManga manga, List<OfflineChapter> chapters) {
+  _Plan _planLoaded(OfflineManga manga, List<OfflineChapter> loaded) {
+    final adjusted = withLocalServerFiles(manga.sourceId, loaded);
+    final revived = {
+      for (final c in adjusted)
+        if (isRevivableServerFailure(c)) c.id,
+    };
+    // Planned as none so the rule counts them; attempts reset only once queued.
+    final chapters = [
+      for (final c in adjusted)
+        if (revived.contains(c.id))
+          c.copyWith(deviceState: OfflineDeviceState.none)
+        else
+          c,
+    ];
+
     final orphanedIds = {
       for (final c in chapters)
         if (c.deviceState == OfflineDeviceState.orphaned) c.id,
@@ -285,7 +325,9 @@ class OfflineReconciler {
         }
         continue;
       }
-      if (c.serverFetchAttempts > 0) resetAttempts.add(id);
+      if (c.serverFetchAttempts > 0 && !revived.contains(id)) {
+        resetAttempts.add(id);
+      }
       if (c.deviceState == OfflineDeviceState.downloaded) continue;
 
       if (nets.storageCapEnabled) {
@@ -293,7 +335,8 @@ class OfflineReconciler {
         // Bound cold-start downloads by page estimates until measured chapter averages exist.
         final estimate = avgBytes > 0
             ? avgBytes
-            : c.pageCount * _estimatedBytesPerPage;
+            : (c.pageCount > 0 ? c.pageCount : _fallbackPageCount) *
+                  _estimatedBytesPerPage;
         if (estimate > 0 && projectedBytes + estimate > nets.storageCapBytes) {
           break;
         }
@@ -313,6 +356,7 @@ class OfflineReconciler {
       toServerDownload: toServerDownload,
       giveUp: giveUp,
       resetAttempts: resetAttempts,
+      revived: revived,
       overCapWarning: ev.overCapWarning,
     );
   }
@@ -340,6 +384,11 @@ class OfflineReconciler {
   }
 }
 
+bool isRevivableServerFailure(OfflineChapter c) =>
+    c.deviceState == OfflineDeviceState.error &&
+    c.serverFetchAttempts >= _maxServerFetchAttempts &&
+    c.serverIsDownloaded;
+
 bool _isChapterRejection(Object error) {
   final cause = error is OperationMessageException ? error.exception : error;
   return cause is OperationException &&
@@ -359,6 +408,7 @@ class _Plan {
     required this.toServerDownload,
     required this.giveUp,
     required this.resetAttempts,
+    required this.revived,
     required this.overCapWarning,
   });
 
@@ -371,6 +421,7 @@ class _Plan {
   final Set<int> toServerDownload;
   final List<OfflineChapter> giveUp;
   final Set<int> resetAttempts;
+  final Set<int> revived;
   final bool overCapWarning;
 
   /// Chapters already queued or downloading are no-ops for queueChapter.

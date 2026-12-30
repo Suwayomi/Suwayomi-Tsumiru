@@ -26,6 +26,8 @@ extension LastReadChapterProgress on Fragment$MangaDto$user$lastReadChapter {
       user.isRead || user.lastPageRead > 0 || user.lastReadAt != '0';
 }
 
+bool isLocalSourceId(String? sourceId) => sourceId == '0';
+
 extension MangaExtensions on MangaDto {
   MangaMeta get metaData => MangaMeta.fromJson({
     for (final metaItem in meta) metaItem.key: metaItem.value,
@@ -46,7 +48,7 @@ extension MangaExtensions on MangaDto {
       displayCoverUrl == thumbnailUrl ? thumbnailUrlLastFetched : null;
 
   /// Suwayomi Local source ID "0" already holds server files, so server downloads do not apply.
-  bool get isLocalSource => sourceId == '0';
+  bool get isLocalSource => isLocalSourceId(sourceId);
 
   /// Matches the library search DSL; list filtering should parse the query once.
   bool query([String? query]) =>
@@ -114,6 +116,11 @@ abstract class MangaMeta with _$MangaMeta {
       fromJson: MangaMeta.fromJsonToBool,
     )
     bool? chapterSortAlphabetical,
+    @JsonKey(
+      name: "flutter_muteNotifications",
+      fromJson: MangaMeta.fromJsonToBool,
+    )
+    bool? muteNotifications,
   }) = _MangaMeta;
 
   static bool? fromJsonToBool(dynamic val) => val != null && val is String
@@ -179,6 +186,20 @@ bool isHiddenByScanlatorFilter({
   return !preferred.contains(scanlatorGroupName(scanlator));
 }
 
+bool isMutedChapter({
+  required Iterable<({String key, String value})> meta,
+  required int fetchedAt,
+}) {
+  for (final m in meta) {
+    if (m.key != MangaMetaKeys.muteNotifications.key) continue;
+    if (m.value.toLowerCase() == 'true') return true;
+    final cutoff = int.tryParse(m.value);
+    if (cutoff == null) return false;
+    return fetchedAt <= cutoff;
+  }
+  return false;
+}
+
 bool isVisibleInUpdates({
   required String fetchedAt,
   required String inLibraryAt,
@@ -234,7 +255,8 @@ enum MangaMetaKeys {
   tags("flutter_tags"),
   preferredScanlators("flutter_preferredScanlators"),
   // Keep this Tsumiru-only flag separate from the WebUI sort keys.
-  chapterSortAlphabetical("flutter_chapterSortIsAlphabetical");
+  chapterSortAlphabetical("flutter_chapterSortIsAlphabetical"),
+  muteNotifications("flutter_muteNotifications");
 
   const MangaMetaKeys(this.key);
   final String key;

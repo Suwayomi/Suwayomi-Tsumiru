@@ -179,10 +179,13 @@ Future<bool> _passesDuplicateGate(
   void Function(BuildContext context, MangaDto manga)? openEntry,
 }) async {
   List<MangaDto>? libraryOrNull;
+  final keepAlive = container.listen(libraryMangaListProvider, (_, _) {});
   try {
     libraryOrNull = await awaitLibraryMangaList(container);
   } catch (_) {
     libraryOrNull = null;
+  } finally {
+    keepAlive.close();
   }
   if (!context.mounted) return false;
   final library = libraryOrNull;

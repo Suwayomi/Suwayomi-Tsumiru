@@ -49,7 +49,7 @@ class ChapterMatchResult {
 
   final List<ChapterPatch> patches;
 
-  /// Source chapters with unmatched state; callers must retain the source.
+  /// Source chapters with unmatched state; deleting the source loses them.
   final int unmatchedState;
 }
 

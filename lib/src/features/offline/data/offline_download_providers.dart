@@ -37,6 +37,7 @@ import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
+import '../../manga_book/domain/manga/manga_model.dart';
 import '../../manga_book/domain/updates/updates_row_patch.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
@@ -72,6 +73,7 @@ import 'offline_runtime_storage.dart';
 import 'offline_series_entry.dart';
 import 'offline_settings_providers.dart';
 import 'offline_storage_identity.dart';
+import 'reconcile_logic.dart';
 import 'reconcile_types.dart';
 
 part 'offline_download_providers.g.dart';
@@ -263,8 +265,15 @@ Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
         return true;
       });
       if (!current() || !pinned) return;
-      var serverHasIt = chapter.serverIsDownloaded;
-      if (serverHasIt) {
+      final sourceId =
+          (await db.mangaById(chapter.mangaId))?.sourceId ??
+          (await read(
+            mangaBookRepositoryProvider,
+          ).getManga(mangaId: chapter.mangaId))?.sourceId;
+      if (!current()) return;
+      final isLocal = isLocalSourceId(sourceId);
+      var serverHasIt = isLocal || chapter.serverIsDownloaded;
+      if (serverHasIt && !isLocal) {
         final fresh = await read(
           mangaBookRepositoryProvider,
         ).getChapter(chapterId: chapterId);
@@ -812,6 +821,8 @@ Future<void> _resolveReadDeletes(
             awaitingServerDownloads.add(mangaId);
             await persistAwaitingServerDownloads(read);
           },
+          waitingChapterIds: () =>
+              read(downloadsRepositoryProvider).getWaitingChapterIds(),
           withOwnership: read(
             backgroundDownloadControllerProvider,
           ).withOwnership,
@@ -1671,6 +1682,7 @@ Future<void> reconcileMangaCore({
   required SafetyNetConfig nets,
   required int mangaId,
   Future<void> Function(List<int> chapterIds)? enqueueServerDownload,
+  Future<Set<int>> Function()? waitingChapterIds,
   Future<void> Function()? verifyPermission,
   Future<void> Function()? onPermissionDenied,
   bool Function()? isCurrent,
@@ -1691,7 +1703,10 @@ Future<void> reconcileMangaCore({
   if (!await manager.store.isMediaAvailable()) return;
   final keepConfig = await repo.keepConfigFor(mangaId);
   final originalChapters = {
-    for (final chapter in await db.chaptersForManga(mangaId))
+    for (final chapter in withLocalServerFiles(
+      (await db.mangaById(mangaId))?.sourceId,
+      await db.chaptersForManga(mangaId),
+    ))
       chapter.id: chapter,
   };
   final generations = {
@@ -1710,8 +1725,10 @@ Future<void> reconcileMangaCore({
     onDownload: (id) async {
       try {
         if (!generations.containsKey(id)) return;
+        final original = originalChapters[id];
         await coordinator.queueChapter(
           id,
+          allowErrored: original != null && isRevivableServerFailure(original),
           expectedGeneration: generations[id],
           expectedKeepConfig: keepConfig,
         );
@@ -1766,6 +1783,7 @@ Future<void> reconcileMangaCore({
         await evict();
       }
     },
+    waitingChapterIds: waitingChapterIds,
     onServerDownload: enqueueServerDownload == null
         ? null
         : (ids) async {
@@ -1914,6 +1932,12 @@ Future<void> _reconcileAccountManga(
         await preferences.setStringList(awaitingKey, [
           for (final id in awaitingServerDownloads) '$id',
         ]);
+      },
+      waitingChapterIds: () async {
+        if (!current()) throw StateError('Authentication session changed');
+        final waiting = await downloads.getWaitingChapterIds();
+        if (!current()) throw StateError('Authentication session changed');
+        return waiting;
       },
       withOwnership: background.withOwnership,
       removeFromWorker: (id, gen) async {
