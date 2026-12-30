@@ -56,6 +56,26 @@ class UnifiedSearchScreen extends HookConsumerWidget {
       return c;
     }, const []);
     final focusNode = useFocusNode();
+    final wrapperFocus = useFocusNode();
+    final pageFocus = useMemoized(() => FocusManager.instance.primaryFocus, const []);
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (initialQuery.isNotEmpty && !isDesktopTarget) {
+          wrapperFocus.requestFocus();
+          return;
+        }
+        focusNode.requestFocus();
+        controller.selection = TextSelection.collapsed(
+          offset: controller.text.length,
+        );
+      });
+      return () {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (pageFocus?.context != null) pageFocus!.requestFocus();
+        });
+      };
+    }, const []);
     final selection = useMemoized(UnifiedSearchSelection.new);
     useEffect(() => selection.dispose, [selection]);
     useEffect(() {
@@ -146,11 +166,11 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                         },
                         child: Focus(
                           // Touch keeps the keyboard down by focusing this wrapper, not the field.
-                          autofocus: initialQuery.isNotEmpty && !isKeyboardRuntime,
+                          focusNode: wrapperFocus,
                           child: TextField(
                             controller: controller,
                             focusNode: focusNode,
-                            autofocus: initialQuery.isEmpty || isKeyboardRuntime,
+                            autofocus: initialQuery.isEmpty,
                             decoration: InputDecoration(
                               hintText: l.unifiedSearchHint,
                               prefixIcon: const Icon(FluentIcons.search_24_regular),
