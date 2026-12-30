@@ -93,9 +93,9 @@ Future<bool> migrateDuplicateIntoCandidate(
       snackBarAnimationStyle: context.snackBarMotionStyle,
     );
   }
-  if (attempt.done && context.mounted) {
-    ref.invalidate(libraryMangaListProvider);
-    ref.invalidate(mangaChapterListProvider(mangaId: to.id));
+  if (attempt.done) {
+    container.invalidate(libraryMangaListProvider);
+    container.invalidate(mangaChapterListProvider(mangaId: to.id));
   }
   return attempt.done;
 }
@@ -106,17 +106,24 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
   MangaDto from,
 ) async {
   final navigator = Navigator.of(context, rootNavigator: true);
+  var dialogOpen = true;
+  BuildContext? dialogContext;
   unawaited(
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _SingleMigrationProgressDialog(
-        runner: runner,
-        fromMangaId: from.id,
-        onCancel: runner.cancel,
-      ),
+      builder: (ctx) {
+        dialogContext = ctx;
+        return _SingleMigrationProgressDialog(
+          runner: runner,
+          fromMangaId: from.id,
+          onCancel: runner.cancel,
+        );
+      },
       animationStyle: context.motionStyle,
-    ),
+    ).then((_) {
+      dialogOpen = false;
+    }),
   );
 
   // commitOne can throw CancelledException; finally must close the non-dismissible dialog.
@@ -129,7 +136,13 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
       blockReason = _entryMessage(context, runner, from.id);
     }
   } finally {
-    navigator.pop(); // dismiss the progress dialog
+    if (dialogOpen) {
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      } else {
+        navigator.pop();
+      }
+    }
   }
   return (done: done, blockReason: blockReason);
 }
@@ -172,20 +185,23 @@ class _SingleMigrationProgressDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      content: AnimatedBuilder(
-        animation: runner,
-        builder: (context, _) {
-          final settled = _isSettled(runner, fromMangaId);
-          return LinearProgressIndicator(value: settled ? 1 : null);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: onCancel,
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: AnimatedBuilder(
+          animation: runner,
+          builder: (context, _) {
+            final settled = _isSettled(runner, fromMangaId);
+            return LinearProgressIndicator(value: settled ? 1 : null);
+          },
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: onCancel,
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+        ],
+      ),
     );
   }
 

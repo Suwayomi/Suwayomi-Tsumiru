@@ -231,7 +231,9 @@ class MigrationBulkConfigScreen extends HookConsumerWidget {
     container.invalidate(librarySourceGroupsProvider);
     // go_router needs a frame to rebuild its pages, or the next pop completes this one again.
     await WidgetsBinding.instance.endOfFrame;
-    if (context.mounted) leaveMigrationPage(context, result);
+    if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      leaveMigrationPage(context, result);
+    }
   }
 }
 

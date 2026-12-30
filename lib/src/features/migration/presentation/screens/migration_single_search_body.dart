@@ -179,6 +179,13 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
       }
       if (r.isCancelled || !context.mounted) return;
       final consentEntry = r.entries.first;
+      if (deleteSource && consentEntry.blocksMigrate) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.migrationFailedSnack(1))),
+          snackBarAnimationStyle: context.snackBarMotionStyle,
+        );
+        return;
+      }
       final consentTargetId = consentEntry.toMangaId;
       final warnedCount =
           deleteSource &&

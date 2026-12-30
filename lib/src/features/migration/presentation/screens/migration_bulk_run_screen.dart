@@ -320,10 +320,10 @@ class MigrationBulkRunBody extends HookConsumerWidget {
                         color: context.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    if (!_complete(r)) ...[
+                    if (_working(r)) ...[
                       const SizedBox(height: 8),
                       LinearProgressIndicator(
-                        value: r.entries.isEmpty
+                        value: _complete(r)
                             ? null
                             : _finished(r) / r.entries.length,
                       ),
@@ -369,7 +369,14 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Divider(height: 1),
+                  if (_working(r))
+                    LinearProgressIndicator(
+                      value: _complete(r)
+                          ? null
+                          : _finished(r) / r.entries.length,
+                    )
+                  else
+                    const Divider(height: 1),
                   _CommitFooter(
                     runner: r,
                     compact: true,
@@ -581,7 +588,14 @@ class MigrationBulkRunBody extends HookConsumerWidget {
         Navigator.of(context, rootNavigator: true).pop();
       }
     }
-    if (r.isCancelled) return; // cancelled: stay on the list (Komikku parity)
+    if (r.isCancelled) {
+      // cancelled: stay on the list (Komikku parity)
+      if (context.mounted) {
+        r.resume();
+        if (!r.isCancelled) await _inspectCopyable(r);
+      }
+      return;
+    }
 
     final failed = committing.where((id) => _stillFailed(r, id)).length;
     if (failed > 0) {
@@ -628,11 +642,19 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final rowEntry = r.entries
         .where((e) => e.fromMangaId == fromMangaId)
         .firstOrNull;
-    final rowTargetId = rowEntry?.toMangaId;
+    if (r.isCancelled || rowEntry == null) return;
+    if (deleteSource && rowEntry.blocksMigrate) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.migrationFailedSnack(1))),
+        snackBarAnimationStyle: snackBarMotionStyle,
+      );
+      return;
+    }
+    final rowTargetId = rowEntry.toMangaId;
     final rowWarning =
         deleteSource &&
-            rowEntry?.blockKind == MigrationBlockKind.unmatchedState
-        ? rowEntry!.toUnmatchedState
+            rowEntry.blockKind == MigrationBlockKind.unmatchedState
+        ? rowEntry.toUnmatchedState
         : 0;
     final rowDescription = deleteSource
         ? l10n.migrationActionMigrateDescription
@@ -724,19 +746,14 @@ class MigrationBulkRunBody extends HookConsumerWidget {
         return;
       }
       await r.retryOne(fromMangaId);
-    } finally {
-      if (context.mounted && !r.isCancelled) {
-        for (final e in List.of(r.entries)) {
-          if (r.isCopyable(e)) await r.inspectTarget(e.fromMangaId);
-        }
+      if (context.mounted && !r.isCancelled && _stillFailed(r, fromMangaId)) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.migrationFailedSnack(1))),
+          snackBarAnimationStyle: snackBarMotionStyle,
+        );
       }
-    }
-    if (!context.mounted || r.isCancelled) return;
-    if (_stillFailed(r, fromMangaId)) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.migrationFailedSnack(1))),
-        snackBarAnimationStyle: snackBarMotionStyle,
-      );
+    } finally {
+      if (context.mounted && !r.isCancelled) await _inspectCopyable(r);
     }
   }
 
@@ -770,6 +787,15 @@ bool _complete(BulkMigrationRunner r) => r.entries.every(
 
 bool _allInspected(BulkMigrationRunner r) =>
     r.entries.where(r.isCopyable).every((e) => e.targetInspected);
+
+bool _working(BulkMigrationRunner r) =>
+    (!_complete(r) || !_allInspected(r)) && !r.isCancelled;
+
+Future<void> _inspectCopyable(BulkMigrationRunner r) async {
+  for (final e in List.of(r.entries)) {
+    if (r.isCopyable(e)) await r.inspectTarget(e.fromMangaId);
+  }
+}
 
 int _copyableCount(BulkMigrationRunner r) =>
     r.entries.where(r.isCopyable).length;

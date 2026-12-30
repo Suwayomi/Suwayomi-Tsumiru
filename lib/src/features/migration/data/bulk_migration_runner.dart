@@ -114,6 +114,10 @@ class BulkMigrationRunner extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resume() {
+    if (_token.isCancelled) _token = CancelToken();
+  }
+
   void notify() => notifyListeners();
 
   void _set(BulkMigrationEntry e, BulkEntryPhase phase, [String? message]) {
@@ -639,7 +643,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
     if (e == null || !e.isRetryable) return;
-    if (_token.isCancelled) _token = CancelToken();
+    resume();
     _clearInspection(e);
     e.phase = e.toMangaId == null
         ? BulkEntryPhase.queued
