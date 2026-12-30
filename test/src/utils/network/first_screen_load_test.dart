@@ -82,8 +82,8 @@ class _Extensions extends ExtensionRepository {
   }
 }
 
-class _Downloads extends DownloadsRepository {
-  _Downloads() : super(_client(), _client(), permissions: _guard);
+// These two stay apart from how the real repositories are built.
+class _Downloads implements DownloadsRepository {
   @override
   Future<DownloadStatusDto?> getDownloadStatus() async {
     _asked.add('GetDownloadStatus');
@@ -93,15 +93,20 @@ class _Downloads extends DownloadsRepository {
   @override
   Stream<DownloadUpdatesDto?> downloadStatusSubscription() =>
       const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Updates extends UpdatesRepository {
-  _Updates() : super(_client(), _client());
+class _Updates implements UpdatesRepository {
   @override
   Future<UpdateProgressDto?> updateProgress() async {
     _asked.add('UpdateProgress');
     return null;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Sources extends SourceRepository {
