@@ -96,6 +96,7 @@ class _Client extends NotificationBackgroundClient {
           coverVersion: null,
           categoryIds: <int>{},
           hiddenByScanlatorFilter: false,
+          muted: false,
         ),
       ],
       hasNextPage: false,

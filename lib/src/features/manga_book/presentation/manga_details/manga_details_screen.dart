@@ -21,6 +21,7 @@ import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/platform/supports_local_notifications.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -30,6 +31,7 @@ import '../../../library/presentation/category/controller/edit_category_controll
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
+import '../../../notifications/controller/notification_settings_providers.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
@@ -277,6 +279,36 @@ class MangaDetailsScreen extends HookConsumerWidget {
         (data) {
           // Medium windows suppress the page AppBar, so the shell slot must carry its controls.
           final inLibrary = data?.user.inLibrary.ifNull() ?? false;
+          final muted = ref.watch(
+            mangaMuteNotificationsProvider(mangaId: mangaId),
+          );
+          final newChaptersOn = ref
+              .watch(notificationsNewChaptersEnabledProvider)
+              .ifNull();
+          final showMute =
+              inLibrary &&
+              data != null &&
+              supportsLocalNotifications &&
+              newChaptersOn;
+          Future<void> toggleMute() async {
+            final ok = await ref
+                .read(mangaMuteNotificationsProvider(mangaId: mangaId).notifier)
+                .setMuted(!muted);
+            if (!context.mounted) return;
+            if (ok) {
+              ref
+                  .read(toastProvider)
+                  ?.show(
+                    muted
+                        ? context.l10n.notificationsOnForSeries
+                        : context.l10n.notificationsMutedForSeries,
+                  );
+            } else {
+              ref
+                  .read(toastProvider)
+                  ?.showError(context.l10n.errorSomethingWentWrong);
+            }
+          }
           final selectionActions = [
             IconButton(
               onPressed: () {
@@ -308,6 +340,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 tooltip: context.l10n.notes,
                 icon: const Icon(FluentIcons.note_edit_24_regular),
                 onPressed: () => openMangaNotes(context, data),
+              ),
+            if (twoColumn && showMute)
+              IconButton(
+                tooltip: muted
+                    ? context.l10n.unmuteNotifications
+                    : context.l10n.muteNotifications,
+                icon: Icon(
+                  muted
+                      ? FluentIcons.alert_off_24_regular
+                      : FluentIcons.alert_24_regular,
+                ),
+                onPressed: toggleMute,
               ),
             if (twoColumn && inLibrary && allowMigration)
               IconButton(
@@ -361,6 +405,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
                       child: ChapterMenuRow(
                         icon: FluentIcons.note_edit_24_regular,
                         label: context.l10n.notes,
+                      ),
+                    ),
+                  if (showMute)
+                    PopupMenuItem(
+                      onTap: toggleMute,
+                      child: ChapterMenuRow(
+                        icon: muted
+                            ? FluentIcons.alert_24_regular
+                            : FluentIcons.alert_off_24_regular,
+                        label: muted
+                            ? context.l10n.unmuteNotifications
+                            : context.l10n.muteNotifications,
                       ),
                     ),
                   if (inLibrary && allowMigration)

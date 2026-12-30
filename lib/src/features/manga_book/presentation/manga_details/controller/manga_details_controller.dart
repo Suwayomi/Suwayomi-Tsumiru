@@ -318,6 +318,35 @@ class MangaPreferredScanlators extends _$MangaPreferredScanlators {
   }
 }
 
+@riverpod
+class MangaMuteNotifications extends _$MangaMuteNotifications {
+  @override
+  bool build({required int mangaId}) {
+    final meta = ref
+        .watch(mangaWithIdProvider(mangaId: mangaId))
+        .value
+        ?.metaData;
+    return meta?.muteNotifications ?? false;
+  }
+
+  Future<bool> setMuted(bool muted) async {
+    final repo = ref.read(mangaBookRepositoryProvider);
+    final result = await AsyncValue.guard(() async {
+      await repo.patchMangaMeta(
+        mangaId: mangaId,
+        key: MangaMetaKeys.muteNotifications.key,
+        value: muted ? 'true' : 'false',
+      );
+    });
+    if (result.hasError) return false;
+    if (ref.mounted) {
+      ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+      state = muted;
+    }
+    return true;
+  }
+}
+
 /// Resets after the series screen and its readers stop watching.
 @riverpod
 class MangaShowAllScanlatorVersions extends _$MangaShowAllScanlatorVersions {

@@ -28,8 +28,12 @@ import '../domain/migration_models.dart';
 
 part 'migration_repository.g.dart';
 
-// Rating and custom tags carry regardless of the reader-settings toggle.
-const _alwaysMetaKeys = {'flutter_rating', 'flutter_tags'};
+// Rating, custom tags and the notification mute carry regardless of the reader-settings toggle.
+const _alwaysMetaKeys = {
+  'flutter_rating',
+  'flutter_tags',
+  'flutter_muteNotifications',
+};
 
 // Exclude source-specific scanlators and the obsolete navigation-invert key.
 const _readerMetaKeys = {

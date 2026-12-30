@@ -106,6 +106,7 @@ typedef NotifChapter = ({
   String? coverVersion,
   Set<int> categoryIds,
   bool hiddenByScanlatorFilter,
+  bool muted,
 });
 
 typedef NewChaptersPage = ({
@@ -312,6 +313,11 @@ query NotifNewChapters($f: LongString!, $after: Cursor) {
       meta: meta,
       scanlator: n['scanlator'] as String?,
     );
+    final muted = meta.any(
+      (m) =>
+          m.key == MangaMetaKeys.muteNotifications.key &&
+          m.value.toLowerCase() == 'true',
+    );
     return (
       id: (n['id'] as num).toInt(),
       mangaId: (n['mangaId'] as num).toInt(),
@@ -326,6 +332,7 @@ query NotifNewChapters($f: LongString!, $after: Cursor) {
           ((c as Map<String, Object?>)['id'] as num).toInt(),
       },
       hiddenByScanlatorFilter: hiddenByScanlatorFilter,
+      muted: muted,
     );
   }
 
