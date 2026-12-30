@@ -365,7 +365,7 @@ class UnifiedSearchResults extends HookConsumerWidget {
               selectable(
                 action: () {
                   ref.read(libraryQueryProvider.notifier).update(query);
-                  const LibraryRoute(categoryId: 0).go(context);
+                  const LibraryRoute(categoryId: 0).push(context);
                   close();
                 },
                 tile: (onTap) => ListTile(

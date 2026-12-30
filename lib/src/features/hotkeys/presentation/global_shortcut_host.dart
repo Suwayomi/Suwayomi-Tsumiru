@@ -68,8 +68,7 @@ class GlobalShortcutHost extends ConsumerWidget {
           EscapeIntent: CallbackAction<EscapeIntent>(
             onInvoke: (_) {
               if (ref.read(quickOpenVisibleProvider)) {
-                ref.read(unifiedSearchSourceProvider.notifier).state = null;
-                ref.read(quickOpenVisibleProvider.notifier).state = false;
+                closeUnifiedSearch(ref);
               } else {
                 _back(context, ref);
               }

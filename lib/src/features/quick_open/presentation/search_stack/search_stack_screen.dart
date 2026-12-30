@@ -28,32 +28,36 @@ class SearchStackScreen extends ConsumerWidget {
     final isQuickSearchEnabled = ref.watch(quickSearchToggleProvider).ifNull();
     if (!isQuickSearchEnabled) return child!;
     final visible = ref.watch(quickOpenVisibleProvider);
-    void hide() {
-      ref.read(unifiedSearchSourceProvider.notifier).state = null;
-      ref.read(quickOpenVisibleProvider.notifier).state = false;
-    }
+    void hide() => closeUnifiedSearch(ref);
     return Stack(
       children: [
         ?child,
+        // Mounted only while open so Back is taken before the shell and the reader.
         if (visible)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: hide,
-            child: BrandColors.of(context).flat
-                ? Container(
-                    constraints: const BoxConstraints.expand(),
-                    child: UnifiedSearchScreen(afterClick: hide),
-                  )
-                : BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                    child: Container(
+          BackButtonListener(
+            onBackButtonPressed: () async {
+              hide();
+              return true;
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: hide,
+              child: BrandColors.of(context).flat
+                  ? Container(
                       constraints: const BoxConstraints.expand(),
-                      decoration: BoxDecoration(
-                        color: context.theme.canvasColor.withValues(alpha: .1),
-                      ),
                       child: UnifiedSearchScreen(afterClick: hide),
+                    )
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                      child: Container(
+                        constraints: const BoxConstraints.expand(),
+                        decoration: BoxDecoration(
+                          color: context.theme.canvasColor.withValues(alpha: .1),
+                        ),
+                        child: UnifiedSearchScreen(afterClick: hide),
+                      ),
                     ),
-                  ),
+            ),
           ),
       ],
     );

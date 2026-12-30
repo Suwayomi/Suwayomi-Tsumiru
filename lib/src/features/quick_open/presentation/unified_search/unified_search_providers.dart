@@ -34,6 +34,13 @@ final unifiedSearchSourceProvider = StateProvider<UnifiedSearchSource?>(
 
 String sourceQueryText(String q) => LibrarySearchQuery.sourceText(q);
 
+/// Shared with the Updates, Downloads and More search fields, so closing clears it too.
+void closeUnifiedSearch(WidgetRef ref) {
+  ref.read(quickOpenVisibleProvider.notifier).state = false;
+  ref.read(unifiedSearchSourceProvider.notifier).state = null;
+  ref.read(unifiedSearchQueryProvider.notifier).state = '';
+}
+
 /// With quick search off this falls back to global search for [plainName].
 void openUnifiedSearch(
   BuildContext context,

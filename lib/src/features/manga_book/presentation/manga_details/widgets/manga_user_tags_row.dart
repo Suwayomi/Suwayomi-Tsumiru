@@ -12,8 +12,9 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/hover_tap_target.dart';
+import '../../../domain/manga/manga_model.dart';
 import '../controller/manga_details_controller.dart';
-import 'tag_actions_menu.dart';
+import 'series_search_links.dart';
 
 Future<void> _showAddTagDialog(
   BuildContext context,
@@ -77,15 +78,15 @@ class AddUserTagChip extends ConsumerWidget {
 }
 
 class MangaUserTagsRow extends ConsumerWidget {
-  const MangaUserTagsRow({super.key, required this.mangaId});
+  const MangaUserTagsRow({super.key, required this.manga});
 
-  final int mangaId;
+  final MangaDto manga;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tags = ref.watch(mangaUserTagsProvider(mangaId: mangaId));
+    final tags = ref.watch(mangaUserTagsProvider(mangaId: manga.id));
     if (tags.isEmpty) return const SizedBox.shrink();
-    final notifier = ref.read(mangaUserTagsProvider(mangaId: mangaId).notifier);
+    final notifier = ref.read(mangaUserTagsProvider(mangaId: manga.id).notifier);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         16,
@@ -99,15 +100,22 @@ class MangaUserTagsRow extends ConsumerWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final tag in tags)
-            Builder(
-              builder: (chipContext) => InputChip(
+            GestureDetector(
+              onLongPress: () => copySeriesText(context, ref, tag),
+              onSecondaryTap: () => copySeriesText(context, ref, tag),
+              child: InputChip(
                 avatar: Icon(FluentIcons.tag_24_regular,
                     size: 16,
                     color: context.theme.colorScheme.onSecondaryContainer),
                 label: Text(tag),
                 backgroundColor: context.theme.colorScheme.secondaryContainer,
-                onPressed: () =>
-                    showTagActionsMenu(chipContext, ref, tag: tag),
+                onPressed: () => openSeriesFilterSearch(
+                  context,
+                  ref,
+                  manga,
+                  key: 'tag',
+                  value: tag,
+                ),
                 deleteIcon: const Icon(FluentIcons.dismiss_24_regular, size: 16),
                 onDeleted: () => notifier.remove(tag),
                 visualDensity: VisualDensity.compact,
