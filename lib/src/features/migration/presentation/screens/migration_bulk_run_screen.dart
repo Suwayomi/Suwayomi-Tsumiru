@@ -369,14 +369,16 @@ class MigrationBulkRunBody extends HookConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_working(r))
-                    LinearProgressIndicator(
-                      value: _complete(r)
-                          ? null
-                          : _finished(r) / r.entries.length,
-                    )
-                  else
-                    const Divider(height: 1),
+                  AnimatedBuilder(
+                    animation: r,
+                    builder: (context, _) => _working(r)
+                        ? LinearProgressIndicator(
+                            value: _complete(r)
+                                ? null
+                                : _finished(r) / r.entries.length,
+                          )
+                        : const Divider(height: 1),
+                  ),
                   _CommitFooter(
                     runner: r,
                     compact: true,

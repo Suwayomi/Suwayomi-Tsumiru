@@ -115,7 +115,9 @@ class BulkMigrationRunner extends ChangeNotifier {
   }
 
   void resume() {
-    if (_token.isCancelled) _token = CancelToken();
+    if (!_token.isCancelled) return;
+    _token = CancelToken();
+    notifyListeners();
   }
 
   void notify() => notifyListeners();

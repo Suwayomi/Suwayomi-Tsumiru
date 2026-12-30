@@ -185,23 +185,25 @@ class _SingleMigrationProgressDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: AnimatedBuilder(
-          animation: runner,
-          builder: (context, _) {
-            final settled = _isSettled(runner, fromMangaId);
-            return LinearProgressIndicator(value: settled ? 1 : null);
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: onCancel,
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+    return AnimatedBuilder(
+      animation: runner,
+      builder: (context, _) {
+        final settled = _isSettled(runner, fromMangaId);
+        return PopScope(
+          canPop: runner.isCancelled,
+          child: AlertDialog(
+            content: LinearProgressIndicator(value: settled ? 1 : null),
+            actions: [
+              TextButton(
+                onPressed: onCancel,
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
