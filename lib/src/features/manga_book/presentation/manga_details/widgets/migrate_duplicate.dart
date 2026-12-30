@@ -114,7 +114,8 @@ Future<({bool done, String? blockReason})> _commitWithProgress(
       onCancel: runner.cancelByUser,
     ),
     barrierColor:
-        Theme.of(context).dialogTheme.barrierColor ?? Colors.transparent,
+        Theme.of(context).dialogTheme.barrierColor ??
+        Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
     barrierDismissible: false,
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     animationStyle: context.motionStyle,

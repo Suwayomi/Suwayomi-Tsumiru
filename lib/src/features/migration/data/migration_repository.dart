@@ -279,6 +279,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
         }
       }
 
+      if (isCancelled?.call() ?? false) return stopped();
       if (options.migrateChapters) {
         try {
           final sourceChapters = await MangaBookRepository(

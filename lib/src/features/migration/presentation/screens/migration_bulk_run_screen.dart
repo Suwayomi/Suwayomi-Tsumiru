@@ -573,7 +573,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
         onCancel: r.cancelByUser,
       ),
       barrierColor:
-          Theme.of(context).dialogTheme.barrierColor ?? Colors.transparent,
+          Theme.of(context).dialogTheme.barrierColor ??
+          Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
       barrierDismissible: false,
       themes: themes,
       animationStyle: context.motionStyle,

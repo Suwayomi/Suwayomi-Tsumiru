@@ -513,7 +513,7 @@ class BulkMigrationRunner extends ChangeNotifier {
         toId,
         s.options,
         null,
-        () => token.isCancelled,
+        () => token.cancelledByUser,
       );
       _checkActive(token);
       e.copyResult = copy;
