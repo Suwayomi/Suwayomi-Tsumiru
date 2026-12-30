@@ -112,5 +112,11 @@ void main() {
     expect(find.text('Sword Chronicles'), findsOneWidget);
     expect(find.text('2 unread'), findsOneWidget);
     expect(find.text('Search all sources for "sw"'), findsOneWidget);
+
+    await tester.enterText(_fieldTextField(), 'author:Sword');
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Search all sources for "Sword"'), findsOneWidget);
   });
 }

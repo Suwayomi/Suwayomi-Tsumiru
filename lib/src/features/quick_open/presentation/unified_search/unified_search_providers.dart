@@ -4,12 +4,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
 
+import '../../../../routes/navigation.dart';
+import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../library/domain/library_search_query.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
+import '../search_stack/search_stack_screen.dart';
 
 const int kUnifiedSectionLimit = 6;
 
@@ -18,7 +23,33 @@ bool queryUsesOperator(String q) => LibrarySearchQuery.hasOperator(q);
 /// Removes local metatag operators before sending plain text to a source search.
 String plainQueryText(String q) => LibrarySearchQuery.plainText(q);
 
+/// Source an overlay opened from a series page searches; null otherwise.
+typedef UnifiedSearchSource = ({String id, String name});
+
 final unifiedSearchQueryProvider = StateProvider<String>((Ref ref) => '');
+
+final unifiedSearchSourceProvider = StateProvider<UnifiedSearchSource?>(
+  (Ref ref) => null,
+);
+
+String sourceQueryText(String q) => LibrarySearchQuery.sourceText(q);
+
+/// With quick search off this falls back to global search for [plainName].
+void openUnifiedSearch(
+  BuildContext context,
+  WidgetRef ref, {
+  required String query,
+  UnifiedSearchSource? source,
+  required String plainName,
+}) {
+  if (!ref.read(quickSearchToggleProvider).ifNull()) {
+    openGlobalSearch(context, query: plainName);
+    return;
+  }
+  ref.read(unifiedSearchSourceProvider.notifier).state = source;
+  ref.read(unifiedSearchQueryProvider.notifier).state = query;
+  ref.read(quickOpenVisibleProvider.notifier).state = true;
+}
 
 List<T> matchLibraryTitles<T>(
   List<T> items,

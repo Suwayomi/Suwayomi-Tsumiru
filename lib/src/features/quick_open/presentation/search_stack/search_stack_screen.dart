@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
+import '../unified_search/unified_search_providers.dart';
 import '../unified_search/unified_search_screen.dart';
 
 // GlobalShortcutHost owns focus and toggles this state from outside the overlay.
@@ -27,7 +28,10 @@ class SearchStackScreen extends ConsumerWidget {
     final isQuickSearchEnabled = ref.watch(quickSearchToggleProvider).ifNull();
     if (!isQuickSearchEnabled) return child!;
     final visible = ref.watch(quickOpenVisibleProvider);
-    void hide() => ref.read(quickOpenVisibleProvider.notifier).state = false;
+    void hide() {
+      ref.read(unifiedSearchSourceProvider.notifier).state = null;
+      ref.read(quickOpenVisibleProvider.notifier).state = false;
+    }
     return Stack(
       children: [
         ?child,

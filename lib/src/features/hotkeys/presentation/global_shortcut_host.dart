@@ -52,6 +52,7 @@ class GlobalShortcutHost extends ConsumerWidget {
           field.requestFocus();
           return;
         }
+        ref.read(unifiedSearchSourceProvider.notifier).state = null;
         ref.read(unifiedSearchQueryProvider.notifier).state = '';
         ref.read(quickOpenVisibleProvider.notifier).state = true;
       }
@@ -67,6 +68,7 @@ class GlobalShortcutHost extends ConsumerWidget {
           EscapeIntent: CallbackAction<EscapeIntent>(
             onInvoke: (_) {
               if (ref.read(quickOpenVisibleProvider)) {
+                ref.read(unifiedSearchSourceProvider.notifier).state = null;
                 ref.read(quickOpenVisibleProvider.notifier).state = false;
               } else {
                 _back(context, ref);

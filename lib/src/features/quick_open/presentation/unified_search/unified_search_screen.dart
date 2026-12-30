@@ -45,8 +45,12 @@ class UnifiedSearchScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
 
+    final initialQuery = useMemoized(
+      () => ref.read(unifiedSearchQueryProvider),
+      const [],
+    );
     final controller = useMemoized(
-      () => DslSearchController(text: ref.read(unifiedSearchQueryProvider)),
+      () => DslSearchController(text: initialQuery),
       const [],
     );
     final focusNode = useFocusNode();
@@ -139,25 +143,29 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                                 },
                               ),
                         },
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          autofocus: true,
-                          decoration: InputDecoration(
-                            hintText: l.unifiedSearchHint,
-                            prefixIcon: const Icon(FluentIcons.search_24_regular),
-                            border: InputBorder.none,
+                        child: Focus(
+                          // Keeps Escape and arrow keys live without raising the keyboard.
+                          autofocus: initialQuery.isNotEmpty,
+                          child: TextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            autofocus: initialQuery.isEmpty,
+                            decoration: InputDecoration(
+                              hintText: l.unifiedSearchHint,
+                              prefixIcon: const Icon(FluentIcons.search_24_regular),
+                              border: InputBorder.none,
+                            ),
+                            onSubmitted: (_) {
+                              if (selection.activateSelected()) return;
+                              submitUnifiedQuery(
+                                context,
+                                ref,
+                                query,
+                                includeLibrary: true,
+                                close: close,
+                              );
+                            },
                           ),
-                          onSubmitted: (_) {
-                            if (selection.activateSelected()) return;
-                            submitUnifiedQuery(
-                              context,
-                              ref,
-                              query,
-                              includeLibrary: true,
-                              close: close,
-                            );
-                          },
                         ),
                       ),
                     ),
@@ -170,6 +178,7 @@ class UnifiedSearchScreen extends HookConsumerWidget {
                       onSetQuery: setQuery,
                       onApplySuggestion: applyAndStay,
                       selection: selection,
+                      openedQuery: initialQuery,
                     ),
                   ),
                 ],

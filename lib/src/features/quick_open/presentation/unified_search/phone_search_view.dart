@@ -497,7 +497,7 @@ class _PhoneSearchResults extends ConsumerWidget {
       query: query,
       isVisible: (e) => e.visible(ref, context),
     );
-    final plainQuery = plainQueryText(query);
+    final sourceText = sourceQueryText(query);
     final suggestions = hasQuery
         ? suggestFor(
             activeTokenAt(query, caret.clamp(0, query.length)),
@@ -722,13 +722,13 @@ class _PhoneSearchResults extends ConsumerWidget {
               onTap: () => onLeave(() => e.open(context)),
             ),
         ],
-        if (plainQuery.isNotEmpty) ...[
+        if (sourceText.isNotEmpty) ...[
           const Divider(height: 1),
           ListTile(
             leading: const Icon(FluentIcons.globe_search_24_regular),
-            title: Text(l.unifiedSearchAllSources(plainQuery)),
+            title: Text(l.unifiedSearchAllSources(sourceText)),
             onTap: () =>
-                onLeave(() => openGlobalSearch(context, query: plainQuery)),
+                onLeave(() => openGlobalSearch(context, query: sourceText)),
           ),
         ],
       ],

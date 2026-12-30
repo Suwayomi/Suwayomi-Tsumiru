@@ -82,6 +82,8 @@ const List<String> librarySearchMetatagKeys = [
   'tracked',
 ];
 
+const Set<String> _sourceFilterKeys = {'author', 'artist', 'tag', 'genre', 'title'};
+
 _Field? _fieldFor(String key) => switch (key) {
       'tag' => _Field.tag,
       'genre' => _Field.genre,
@@ -133,6 +135,20 @@ class LibrarySearchQuery {
       for (final token in _tokenize(raw))
         if (!_isStructured(token)) token,
     ].join(' ');
+  }
+
+  /// Plain words, else the value of one positive author/artist/tag/genre/title filter.
+  static String sourceText(String? raw) {
+    final plain = plainText(raw);
+    if (plain.isNotEmpty) return plain;
+    final tokens = _tokenize(raw ?? '');
+    if (tokens.length != 1) return '';
+    final token = tokens.first;
+    final colon = token.indexOf(':');
+    if (colon <= 0) return '';
+    final key = token.substring(0, colon).toLowerCase();
+    if (!_sourceFilterKeys.contains(key)) return '';
+    return token.substring(colon + 1);
   }
 
   static bool _isStructured(String token) {
