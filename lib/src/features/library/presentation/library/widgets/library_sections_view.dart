@@ -66,8 +66,46 @@ class LibrarySectionsView extends ConsumerWidget {
 
   final bool showCounts;
 
+  /// The error to show when no section has a list, which the sections
+  /// themselves would leave blank; null while one still loads.
+  AsyncError<void>? _failure(WidgetRef ref) {
+    AsyncError<void>? failure;
+    for (final section in sections) {
+      final (:pending, :error, :stackTrace) = ref.watch(
+        (byCategory
+                ? categoryMangaListWithQueryAndFilterProvider(
+                    categoryId: section.id,
+                  )
+                : groupedMangaListWithQueryAndFilterProvider(tabId: section.id))
+            .select(
+              (list) => (
+                pending: !list.hasValue && !list.hasError,
+                error: list.hasValue ? null : list.error,
+                stackTrace: list.hasValue ? null : list.stackTrace,
+              ),
+            ),
+      );
+      if (pending || error == null) return null;
+      failure ??= AsyncError(error, stackTrace ?? StackTrace.empty);
+    }
+    return failure;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (_failure(ref) case final failure?) {
+      return failure.showUiWhenData(
+        context,
+        (_) => const SizedBox.shrink(),
+        offlineEscapeHatch: true,
+        refresh: () {
+          ref.read(viewOfflineNowProvider.notifier).set(false);
+          ref.read(serverUnreachableProvider.notifier).set(false);
+          // The duplicate-chapters request follows the library's.
+          ref.invalidate(libraryMangaListProvider);
+        },
+      );
+    }
     if (ref.watch(eInkModeProvider).ifNull()) {
       return _EinkLibrarySectionsView(
         sections: sections,

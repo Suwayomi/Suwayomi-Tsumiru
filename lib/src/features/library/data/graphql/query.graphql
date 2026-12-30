@@ -76,3 +76,23 @@ query GetCategoryMangas($filter: MangaFilterInput, $first: Int, $after: Cursor, 
     __typename
   }
 }
+
+# The library list leaves hasDuplicateChapters out: on H2 it is the costliest
+# field of the list and only the duplicate-chapters filter reads it.
+query LibraryDuplicateChapters($first: Int, $after: Cursor) {
+  mangas(
+    filter: { inLibrary: { equalTo: true } }
+    order: [{ by: ID, byType: ASC }]
+    first: $first
+    after: $after
+  ) {
+    nodes {
+      id
+      hasDuplicateChapters
+    }
+    pageInfo {
+      ...PageInfoDto
+    }
+    totalCount
+  }
+}

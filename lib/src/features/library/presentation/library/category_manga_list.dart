@@ -335,7 +335,12 @@ class CategoryMangaList extends HookConsumerWidget {
           ),
         );
       },
-      refresh: refresh,
+      refresh: () {
+        // The duplicate-chapters request can be what failed; the category list
+        // alone would not repeat it.
+        ref.invalidate(libraryDuplicateChapterIdsProvider);
+        refresh();
+      },
     );
   }
 }
