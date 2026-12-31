@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -49,6 +50,65 @@ import 'widgets/manga_notes_dialog.dart';
 import 'widgets/series_header.dart';
 import 'widgets/series_info_column.dart';
 import 'widgets/small_screen_manga_details.dart';
+
+/// Refetches the library once a chapter of the series was changed on its page.
+void refetchLibraryAfterChapterAction(
+  ProviderContainer container, {
+  required int? categoryId,
+}) {
+  if (!container.read(libraryMangaListProvider.exists)) return;
+  container.invalidate(libraryMangaListProvider);
+  if (categoryId != null) {
+    container.invalidate(categoryMangaListProvider(categoryId));
+  }
+}
+
+/// Refetches the library when the series left has changed since it was listed.
+///
+/// With [chaptersChanged] it always does, even while another refetch runs: that
+/// one can predate the change, and the series kept here does not show it.
+/// Otherwise waits for the series' pending request: the device copy shown
+/// meanwhile lacks fields and would always look changed.
+Future<void> refreshLibraryAfterMangaExit(
+  ProviderContainer container, {
+  required int mangaId,
+  required int? categoryId,
+  required bool chaptersChanged,
+}) async {
+  if (chaptersChanged) {
+    refetchLibraryAfterChapterAction(container, categoryId: categoryId);
+    return;
+  }
+  if (!container.read(libraryMangaListProvider.exists)) return;
+  final mangaProvider = mangaWithIdProvider(mangaId: mangaId);
+  // Keeps the request alive once the page is gone.
+  final series = container.listen(mangaProvider, (_, _) {});
+  MangaDto? fresh;
+  try {
+    fresh = await container.read(mangaProvider.notifier).settled();
+  } catch (_) {
+    // Unknown state counts as changed.
+  }
+  if (series.closed) return;
+  series.close();
+  if (!container.read(libraryMangaListProvider.exists)) return;
+  final library = container.read(libraryMangaListProvider);
+  // A refetch in flight, such as the reader's on exit, already brings the
+  // latest state.
+  if (library.isLoading) return;
+  final listed = library.value?.where((m) => m.id == mangaId).firstOrNull;
+  if (!shouldRefreshLibraryOnMangaExit(
+    categoryId: categoryId,
+    listed: listed,
+    fresh: fresh,
+  )) {
+    return;
+  }
+  container.invalidate(libraryMangaListProvider);
+  if (categoryId != null) {
+    container.invalidate(categoryMangaListProvider(categoryId));
+  }
+}
 
 class MangaDetailsScreen extends HookConsumerWidget {
   const MangaDetailsScreen({
@@ -120,6 +180,22 @@ class MangaDetailsScreen extends HookConsumerWidget {
           await ref.read(chapterListProvider.notifier).refresh(onlineFetch),
       [chapterListProvider],
     );
+
+    // Whether the page was left, and whether one of its chapters was changed.
+    final libraryChecked = useRef(false);
+    final chaptersChanged = useRef(false);
+    final afterChapterAction = useCallback(([bool onlineFetch = false]) async {
+      chaptersChanged.value = true;
+      // The change was saved after the page was left, so its check missed it.
+      if (libraryChecked.value) {
+        refetchLibraryAfterChapterAction(
+          providerContainer,
+          categoryId: categoryId,
+        );
+      }
+      if (!context.mounted) return;
+      await chapterListRefresh(onlineFetch);
+    }, [context, chapterListRefresh, providerContainer, categoryId]);
 
     final refresh = useCallback(([onlineFetch = false]) async {
       // Bulk callbacks may arrive after the screen has been disposed.
@@ -235,36 +311,20 @@ class MangaDetailsScreen extends HookConsumerWidget {
     }
 
     // Popping the detail shell can dispose this screen without a route pop; run exit bookkeeping once.
-    final latestManga = useRef(manga);
-    latestManga.value = manga;
-    final libraryChecked = useRef(false);
     void refreshLibraryAfterExit() {
       if (libraryChecked.value) return;
       libraryChecked.value = true;
-      final id = categoryId;
-      final current = latestManga.value;
-      // Every action re-fetches the series; mid-refetch, assume it changed.
-      final fresh = current.isLoading ? null : current.value;
       // Defer off the pop's build phase (Riverpod-3 modify-during-build).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!providerContainer.read(libraryMangaListProvider.exists)) return;
-        final listed = providerContainer
-            .read(libraryMangaListProvider)
-            .value
-            ?.where((m) => m.id == mangaId)
-            .firstOrNull;
-        if (!shouldRefreshLibraryOnMangaExit(
-          categoryId: id,
-          listed: listed,
-          fresh: fresh,
-        )) {
-          return;
-        }
-        providerContainer.invalidate(libraryMangaListProvider);
-        if (id != null) {
-          providerContainer.invalidate(categoryMangaListProvider(id));
-        }
-      });
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(
+          refreshLibraryAfterMangaExit(
+            providerContainer,
+            mangaId: mangaId,
+            categoryId: categoryId,
+            chaptersChanged: chaptersChanged.value,
+          ),
+        ),
+      );
     }
 
     useEffect(() => refreshLibraryAfterExit, const []);
@@ -594,7 +654,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                                 data,
                                               )
                                             : null,
-                                        onListRefresh: chapterListRefresh,
+                                        onListRefresh: afterChapterAction,
                                         selectedChapters: selectedChapters,
                                       )
                                     : SmallScreenMangaDetails(
@@ -611,7 +671,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                                 data,
                                               )
                                             : null,
-                                        onListRefresh: chapterListRefresh,
+                                        onListRefresh: afterChapterAction,
                                         selectedChapters: selectedChapters,
                                       )
                               : Emoticons(
@@ -628,7 +688,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                             right: 0,
                             bottom: 0,
                             child: MultiChaptersActionsBottomAppBar(
-                              afterOptionSelected: chapterListRefresh,
+                              afterOptionSelected: afterChapterAction,
                               selectedChapters: selectedChapters,
                               chapterList: filteredChapterList.value,
                             ),

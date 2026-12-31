@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
@@ -12,6 +14,7 @@ import 'package:hooks_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
+import 'package:tsumiru/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:tsumiru/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -138,12 +141,16 @@ class _RecordingBook extends MangaBookRepository {
         ),
       );
 
+  /// Holds the answer to a bulk change.
+  Completer<void>? gate;
   final batches = <ChapterBatch>[];
   final putCalls = <({int id, ChapterChange patch})>[];
 
   @override
-  Future<void> modifyBulkChapters(ChapterBatch batch) async =>
-      batches.add(batch);
+  Future<void> modifyBulkChapters(ChapterBatch batch) async {
+    batches.add(batch);
+    await gate?.future;
+  }
 
   @override
   Future<void> putChapter({
@@ -340,5 +347,100 @@ void main() {
     // A restore, not another inverted bulk write.
     expect(book.batches, hasLength(1));
     expect(tester.takeException(), isNull);
+  });
+
+  group('leaving the series page', () {
+    // Tall enough to show the chapters under the header.
+    const phone = Size(400, 2400);
+    const desktop = Size(1400, 980);
+    late _RecordingBook book;
+    late int libraryFetches;
+
+    Future<void> open(WidgetTester tester, Size size) async {
+      book = _RecordingBook();
+      libraryFetches = 0;
+      await _pumpDesktop(
+        tester,
+        size: size,
+        overrides: [
+          mangaBookRepositoryProvider.overrideWith((ref) => book),
+          toastProvider.overrideWith((ref) => _FakeToast()),
+          authCredentialsStoreProvider.overrideWith(_Session.new),
+          // The series kept by the page never shows the change.
+          libraryMangaListProvider.overrideWith((ref) async {
+            libraryFetches++;
+            return [_manga];
+          }),
+        ],
+      );
+      final library = ProviderScope.containerOf(
+        tester.element(find.byType(MangaDetailsScreen)),
+      ).listen(libraryMangaListProvider, (_, _) {});
+      addTearDown(library.close);
+      await tester.pumpAndSettle();
+      expect(libraryFetches, 1);
+    }
+
+    Future<void> leave(WidgetTester tester) async {
+      unawaited(
+        Navigator.of(
+          tester.element(find.byType(MangaDetailsScreen)),
+        ).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MangaDetailsScreen), findsNothing);
+    }
+
+    for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
+      testWidgets('$name: a plain visit keeps the library', (tester) async {
+        await open(tester, size);
+        await leave(tester);
+        expect(libraryFetches, 1);
+      });
+    }
+
+    testWidgets('phone: selected chapters marked read refetch it', (
+      tester,
+    ) async {
+      await open(tester, phone);
+      await tester.longPress(find.text('Chapter 4'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.done_all_rounded));
+      await tester.pumpAndSettle();
+      expect(book.batches, hasLength(1));
+      expect(libraryFetches, 1, reason: 'only once the page is left');
+      await leave(tester);
+      expect(libraryFetches, 2);
+    });
+
+    testWidgets('desktop: selected chapters marked read refetch it', (
+      tester,
+    ) async {
+      await open(tester, desktop);
+      await _selectRange(tester, 'Chapter 2', 'Chapter 4');
+      await tester.tap(find.byTooltip('Mark as read'));
+      await tester.pumpAndSettle();
+      expect(book.batches, hasLength(1));
+      await leave(tester);
+      expect(libraryFetches, 2);
+    });
+
+    testWidgets('a change saved after leaving refetches it then', (
+      tester,
+    ) async {
+      await open(tester, phone);
+      final saved = book.gate = Completer<void>();
+      await tester.drag(find.text('Chapter 4'), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      expect(book.batches, hasLength(1));
+      await leave(tester);
+      expect(libraryFetches, 1);
+      saved.complete();
+      await tester.pumpAndSettle();
+      expect(libraryFetches, 2);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
