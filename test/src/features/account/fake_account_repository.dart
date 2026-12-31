@@ -27,6 +27,16 @@ class FakeAccountRepository extends AccountRepository {
   }
 
   @override
+  Future<({AccountCapability capability, Fragment$AccountDto? user})>
+  checkAccount({bool Function()? stillWanted}) async {
+    probes++;
+    if (support != AccountCapability.supported) {
+      return (capability: support, user: null);
+    }
+    return (capability: support, user: await current());
+  }
+
+  @override
   Future<Fragment$AccountDto?> current() async {
     currentCalls++;
     if (error != null) throw error!;
