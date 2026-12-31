@@ -25,6 +25,17 @@ class AccountBinding {
         'refreshToken': refreshToken,
       });
 
+  @override
+  bool operator ==(Object other) =>
+      other is AccountBinding &&
+      other.address == address &&
+      other.userId == userId &&
+      other.username == username &&
+      other.catalogId == catalogId;
+
+  @override
+  int get hashCode => Object.hash(address, userId, username, catalogId);
+
   static AccountBinding? decode(
     String? value, {
     required String? accessToken,

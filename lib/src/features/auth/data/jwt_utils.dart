@@ -10,17 +10,31 @@ import 'dart:convert';
 /// RFC 7519 allows fractional epoch seconds, which are floored.
 DateTime? decodeJwtExp(String jwt) {
   try {
+    final exp = _decodeJwtClaims(jwt)?['exp'];
+    if (exp is! num) return null;
+    if (exp.isNaN || exp.isInfinite) return null;
+    final seconds = exp.floor();
+    return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Reads a claim holding a list of strings without verifying the signature;
+/// null when the token has no such claim or cannot be decoded.
+List<String>? decodeJwtStrings(String jwt, String claim) {
+  final values = _decodeJwtClaims(jwt)?[claim];
+  return values is List ? values.whereType<String>().toList() : null;
+}
+
+Map<String, dynamic>? _decodeJwtClaims(String jwt) {
+  try {
     final segments = jwt.split('.');
     if (segments.length != 3) return null;
     final payload = _base64UrlDecodeWithPadding(segments[1]);
     if (payload == null) return null;
     final decoded = jsonDecode(payload);
-    if (decoded is! Map<String, dynamic>) return null;
-    final exp = decoded['exp'];
-    if (exp is! num) return null;
-    if (exp.isNaN || exp.isInfinite) return null;
-    final seconds = exp.floor();
-    return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+    return decoded is Map<String, dynamic> ? decoded : null;
   } catch (_) {
     return null;
   }

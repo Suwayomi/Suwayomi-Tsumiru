@@ -130,7 +130,9 @@ DownloadsSettingsRepository downloadsSettingsRepository(Ref ref) =>
 final autoDownloadIgnoreReUploadsProvider = FutureProvider.autoDispose<bool?>((
   ref,
 ) async {
-  switch (ref.watch(settledAccountAccessProvider).capability) {
+  switch (ref.watch(
+    settledAccountAccessProvider.select((access) => access.capability),
+  )) {
     case AccountCapability.supported:
       return (await ref.watch(
         userSettingsProvider.future,

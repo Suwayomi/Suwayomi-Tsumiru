@@ -38,6 +38,7 @@ import '../domain/account_access.dart';
 import 'account_bootstrap.dart';
 import 'account_providers.dart';
 import 'account_session_storage.dart';
+import 'permission_refusals.dart';
 import 'subscription_socket_idle.dart';
 
 class AccountSessionStartup {
@@ -66,6 +67,7 @@ class AccountSessionStartup {
   bool _offlineActivationPending = false;
   bool? _downloadsAllowed;
   int _permissionRevision = 0;
+  DateTime? _refusalCheckedAt;
 
   bool get _current => !_disposed && _sessionCurrent();
 
@@ -138,6 +140,14 @@ class AccountSessionStartup {
         if (restored) unawaited(_request());
       }),
     );
+    _subscriptions.add(
+      container.listen<int>(permissionRefusalsProvider, (_, _) {
+        // A screen the server keeps refusing must not check on every answer.
+        final last = _refusalCheckedAt;
+        if (last != null && isRecentAccountCheck(last)) return;
+        if (_checkAccess()) _refusalCheckedAt = accountAccessClock();
+      }),
+    );
     _lifecycle = AppLifecycleListener(
       onPause: _snapshot,
       onHide: _snapshot,
@@ -147,6 +157,7 @@ class AccountSessionStartup {
           container.invalidate(androidStorageVolumesProvider);
         }
         _retryFailedLaunch();
+        _checkAccess();
       },
     );
     // Backgrounded, the subscription socket only pings to stay open once
@@ -162,6 +173,21 @@ class AccountSessionStartup {
       )..start();
     }
     return _request(restoreUnbound: false);
+  }
+
+  /// Asks the server what the account may do now, and returns whether it
+  /// could. A failed check runs again by itself, and one is made anyway when
+  /// an unreachable server answers again.
+  bool _checkAccess() {
+    if (!_current ||
+        container.read(authTypeKeyProvider) != AuthType.uiLogin ||
+        container.read(serverUnreachableProvider) ||
+        container.read(authCredentialsStoreProvider.notifier).uiLoginTokens() ==
+            null) {
+      return false;
+    }
+    container.read(refreshAccountAccessProvider)().ignore();
+    return true;
   }
 
   /// Launch steps that failed run again when the app comes back, instead of
