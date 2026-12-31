@@ -179,13 +179,8 @@ class SyncYomiSyncButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(syncYomiSettingsProvider).value;
-    if (settings == null ||
-        !settings.enabled ||
-        settings.host.isBlank ||
-        settings.apiKey.isBlank) {
-      return const SizedBox.shrink();
-    }
+    final active = ref.watch(syncYomiActiveProvider).value ?? false;
+    if (!active) return const SizedBox.shrink();
     return _SyncYomiSyncAction(onSynced: onSynced);
   }
 }

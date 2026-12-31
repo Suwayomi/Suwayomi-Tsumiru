@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../constants/enum.dart';
 import '../../../../../features/offline/data/offline_cover_warmer.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
@@ -20,6 +21,7 @@ import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../utils/crash/diagnostics.dart';
 import '../../../../../utils/crash/redact_tokens.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/network/first_screen_load.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
@@ -43,6 +45,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   var sync = ref.read(offlineSyncProvider);
   final coverWarmer = ref.read(offlineCoverWarmerProvider.notifier);
   final postWork = ref.read(libraryPostWorkQueueProvider);
+  final firstScreen = ref.read(firstScreenLoadProvider);
   // Capture generation before fetching to order this response against progress push acknowledgements.
   final fetchGen =
       ref.read(offlineRuntimeStorageProvider)?.db.syncGeneration ?? 0;
@@ -146,6 +149,9 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     );
     rethrow;
   }
+  // Launch work held back for the first screen starts once the server answered
+  // it in full; a catalog list or a failed page means it would fail too.
+  if (fromServer && list != null) firstScreen.answered(StartScreen.library);
   if (!current()) return null;
   recordDiagnostic(
     '[${DateTime.now().toIso8601String()}] library-list: '
