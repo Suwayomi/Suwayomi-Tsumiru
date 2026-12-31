@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
@@ -6,10 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/constants/db_keys.dart';
 import 'package:tsumiru/src/constants/enum.dart';
 import 'package:tsumiru/src/features/account/domain/account_binding.dart';
+import 'package:tsumiru/src/features/auth/data/auth_coordinator.dart';
 import 'package:tsumiru/src/features/auth/data/auth_credentials_store.dart';
 import 'package:tsumiru/src/features/offline/data/background/catchup_work_spec.dart';
 import 'package:tsumiru/src/features/offline/data/offline_server_identity_repository.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
+import 'package:tsumiru/src/utils/extensions/custom_extensions.dart';
 
 class _IdentityRepository extends OfflineServerIdentityRepository {
   _IdentityRepository(super.client);
@@ -174,6 +179,60 @@ void main() {
     );
     expect(controls.launchHold, isFalse);
     expect(controls.identityEpoch, epoch);
+  });
+
+  OperationMessageException refused(ServerException cause) =>
+      OperationMessageException(OperationException(linkException: cause));
+  final unanswered = <String, Object>{
+    'the network is cut': const SocketException('Network is unreachable'),
+    'the server does not answer': TimeoutException('No answer'),
+    'the expired token cannot be renewed': refused(
+      AccessTokenUnavailable(
+        const RefreshTransientFailure(SocketException('No network')),
+      ),
+    ),
+  };
+  for (final MapEntry(key: name, value: error) in unanswered.entries) {
+    test('background work goes on when $name', () async {
+      final controls = CatchupStateStore(fixture.preferences);
+      await controls.setIdentityAuthorized(true);
+      final epoch = controls.identityEpoch;
+      await controls.setLaunchHold(true);
+      fixture.repository.resolveIdentity = () async => throw error;
+
+      await expectLater(
+        fixture.container.read(verifiedServerInstanceIdProvider.future),
+        throwsA(anything),
+      );
+      expect(controls.identityAuthorized, isTrue);
+      expect(controls.identityEpoch, epoch);
+      // New work still waits for the first verification after a launch.
+      expect(controls.launchHold, isTrue);
+    });
+  }
+
+  test('no answer gives no authorization back', () async {
+    final controls = CatchupStateStore(fixture.preferences);
+    await controls.setIdentityAuthorized(false);
+    fixture.repository.resolveIdentity = () async =>
+        throw const SocketException('No network');
+    await expectLater(
+      fixture.container.read(verifiedServerInstanceIdProvider.future),
+      throwsA(anything),
+    );
+    expect(controls.identityAuthorized, isFalse);
+  });
+
+  test('a session the server refuses stops background work', () async {
+    final controls = CatchupStateStore(fixture.preferences);
+    await controls.setIdentityAuthorized(true);
+    fixture.repository.resolveIdentity = () async =>
+        throw refused(AccessTokenUnavailable(const RefreshAuthFailure()));
+    await expectLater(
+      fixture.container.read(verifiedServerInstanceIdProvider.future),
+      throwsA(anything),
+    );
+    expect(controls.identityAuthorized, isFalse);
   });
 
   test('a failed server check keeps offline work paused', () async {

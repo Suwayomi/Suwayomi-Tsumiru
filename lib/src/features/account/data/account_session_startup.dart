@@ -38,15 +38,22 @@ import '../domain/account_access.dart';
 import 'account_bootstrap.dart';
 import 'account_providers.dart';
 import 'account_session_storage.dart';
+import 'permission_refusals.dart';
 import 'subscription_socket_idle.dart';
 
 class AccountSessionStartup {
-  AccountSessionStartup(this.container)
-    : _sessionCurrent = container
-          .read(authCredentialsStoreProvider.notifier)
-          .captureSession();
+  AccountSessionStartup(
+    this.container, {
+    @visibleForTesting this.returnConnectionWait = const Duration(seconds: 10),
+  }) : _sessionCurrent = container
+           .read(authCredentialsStoreProvider.notifier)
+           .captureSession();
 
   final ProviderContainer container;
+
+  /// How long the server may take to answer when the app comes back before it
+  /// is verified anyway.
+  final Duration returnConnectionWait;
   final bool Function() _sessionCurrent;
   final _subscriptions = <ProviderSubscription<dynamic>>[];
   AppLifecycleListener? _lifecycle;
@@ -57,6 +64,11 @@ class AccountSessionStartup {
   bool _disposed = false;
   bool _initialized = false;
   bool _launchStepsFailed = false;
+  bool _verificationFailed = false;
+  DateTime? _verifiedAt;
+
+  /// The next pass uses the verification just made or started.
+  bool _verified = false;
   bool _rerun = false;
   bool _restoreUnboundRequested = false;
   bool _fullPassRequested = false;
@@ -66,6 +78,7 @@ class AccountSessionStartup {
   bool _offlineActivationPending = false;
   bool? _downloadsAllowed;
   int _permissionRevision = 0;
+  DateTime? _refusalCheckedAt;
 
   bool get _current => !_disposed && _sessionCurrent();
 
@@ -138,6 +151,60 @@ class AccountSessionStartup {
         if (restored) unawaited(_request());
       }),
     );
+    _subscriptions.add(
+      container.listen<int>(permissionRefusalsProvider, (_, _) {
+        // A screen the server keeps refusing must not check on every answer.
+        final last = _refusalCheckedAt;
+        if (last != null && isRecentAccountCheck(last)) return;
+        if (_checkAccess()) _refusalCheckedAt = accountAccessClock();
+      }),
+    );
+    _subscriptions.add(
+      container.listen<AsyncValue<String>>(verifiedServerInstanceIdProvider, (
+        _,
+        next,
+      ) {
+        if (next.isLoading) return;
+        if (next.hasError) {
+          _verificationFailed = true;
+          return;
+        }
+        _verifiedAt = accountAccessClock();
+        // A verification that failed and then succeeded by itself runs the
+        // steps its failure held back.
+        final recovered = _verificationFailed;
+        _verificationFailed = false;
+        if (!recovered || !_current || _flight != null) return;
+        _verified = true;
+        unawaited(_request());
+      }, onError: (_, _) {}),
+    );
+    // The first pass uses the verification this listener just started, but not
+    // one that ended before.
+    _verified = container.read(verifiedServerInstanceIdProvider).isLoading;
+    _subscriptions.add(
+      container.listen<int>(
+        socketConnectionsProvider,
+        (_, _) => _verifyIfOlderThan(accountAccessReuse),
+      ),
+    );
+    // Without a connected socket, as where a proxy blocks it, no reconnection
+    // tells that the server changed: every new token verifies again. One paused
+    // in the background reconnects when the app comes back.
+    _subscriptions.add(
+      container.listen<String?>(
+        authCredentialsStoreProvider.select((s) => s.value?.uiAccessToken),
+        (_, token) {
+          if (token == null || !_current) return;
+          final socket = container.read(subscriptionSocketPauseProvider);
+          _verifyIfOlderThan(
+            socket.connected || socket.paused
+                ? identityCheckMaxAge
+                : accountAccessReuse,
+          );
+        },
+      ),
+    );
     _lifecycle = AppLifecycleListener(
       onPause: _snapshot,
       onHide: _snapshot,
@@ -147,6 +214,7 @@ class AccountSessionStartup {
           container.invalidate(androidStorageVolumesProvider);
         }
         _retryFailedLaunch();
+        _checkAccess();
       },
     );
     // Backgrounded, the subscription socket only pings to stay open once
@@ -157,11 +225,87 @@ class AccountSessionStartup {
         // Until the launch steps succeed the catch-up has not loaded its
         // saved state, and the retry that runs them catches up itself.
         runCatchUp: () async {
-          if (_current && _initialized) await runKeepRuleCatchUp(container);
+          if (_current && _initialized && await verifiedSinceReturn()) {
+            await runKeepRuleCatchUp(container);
+          }
         },
       )..start();
     }
     return _request(restoreUnbound: false);
+  }
+
+  /// Asks the server what the account may do now, and returns whether it
+  /// could. A failed check runs again by itself, and one is made anyway when
+  /// an unreachable server answers again.
+  bool _checkAccess() {
+    if (!_current ||
+        container.read(authTypeKeyProvider) != AuthType.uiLogin ||
+        container.read(serverUnreachableProvider) ||
+        container.read(authCredentialsStoreProvider.notifier).uiLoginTokens() ==
+            null) {
+      return false;
+    }
+    container.read(refreshAccountAccessProvider)().ignore();
+    return true;
+  }
+
+  /// Verifies the server and the account again when the last verification is
+  /// at least [age] old, or got no answer. Another server cannot take the
+  /// address without cutting the socket, so a new connection asks for a recent
+  /// one.
+  void _verifyIfOlderThan(Duration age) {
+    if (!_current || container.read(authTypeKeyProvider) != AuthType.uiLogin) {
+      return;
+    }
+    final verified = container.read(verifiedServerInstanceIdProvider);
+    if (verified.isLoading) return;
+    final last = _verifiedAt;
+    final error = verified.error;
+    // One that failed runs again by itself, up to minutes later. The server
+    // answers now: one that got no answer need not wait.
+    if (error != null
+        ? !isUnansweredCheck(error)
+        : last != null &&
+              // As in [isRecentAccountCheck], for a clock set back.
+              accountAccessClock().difference(last).abs() < age) {
+      return;
+    }
+    container.invalidate(verifiedServerInstanceIdProvider);
+  }
+
+  /// Whether the catch-up owed after a socket pause may run. The server can
+  /// have changed during the pause: once it answers, it is verified again, and
+  /// the catch-up waits for that. Verified before, a network still coming back
+  /// would make the verification fail. The account check tells first that the
+  /// server answers: a connection the background held back can keep the socket
+  /// waiting for a minute.
+  @visibleForTesting
+  Future<bool> verifiedSinceReturn() async {
+    if (container.read(authTypeKeyProvider) != AuthType.uiLogin ||
+        container.read(subscriptionSocketPauseProvider).connected) {
+      return true;
+    }
+    final answered = Completer<void>();
+    void answer() {
+      if (!answered.isCompleted) answered.complete();
+    }
+
+    final subscription = container.listen<int>(socketConnectionsProvider, (
+      _,
+      _,
+    ) {
+      answer();
+    });
+    container
+        .read(refreshAccountAccessProvider)()
+        .then((_) => answer())
+        .ignore();
+    await answered.future.timeout(returnConnectionWait, onTimeout: () {});
+    subscription.close();
+    // Once an unreachable server answers, the pass it starts catches up.
+    if (!_current || container.read(serverUnreachableProvider)) return false;
+    _verifyIfOlderThan(accountAccessReuse);
+    return true;
   }
 
   /// Launch steps that failed run again when the app comes back, instead of
@@ -202,6 +346,8 @@ class AccountSessionStartup {
         _offlineActivationPending = false;
         final restoreUnbound = _restoreUnboundRequested;
         _restoreUnboundRequested = false;
+        final verified = _verified;
+        _verified = false;
         if (!_current) return;
         try {
           if (container.read(accountStorageRecoveryProvider)?.phase ==
@@ -234,7 +380,10 @@ class AccountSessionStartup {
           final wasAuthorized = CatchupStateStore(
             container.read(sharedPreferencesProvider),
           ).identityAuthorized;
-          container.invalidate(verifiedServerInstanceIdProvider);
+          if (!verified ||
+              container.read(verifiedServerInstanceIdProvider).hasError) {
+            container.invalidate(verifiedServerInstanceIdProvider);
+          }
           final catalogId = await container.read(
             verifiedServerInstanceIdProvider.future,
           );

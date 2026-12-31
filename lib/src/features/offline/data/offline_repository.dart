@@ -245,6 +245,23 @@ final offlineServerAccessProvider = Provider<bool>((ref) {
   return !verified.isLoading && verified.asData?.value == binding.catalogId;
 });
 
+/// [offlineServerAccessProvider], once a verification under way has ended:
+/// work started meanwhile waits for it instead of being dropped.
+Future<bool> offlineServerAccessSettled(
+  ProviderContainer container,
+  bool Function() current,
+) async {
+  if (container.read(offlineServerAccessProvider)) return true;
+  if (!container.read(offlineActiveProvider) ||
+      !container.read(verifiedServerInstanceIdProvider).isLoading) {
+    return false;
+  }
+  try {
+    await container.read(verifiedServerInstanceIdProvider.future);
+  } catch (_) {}
+  return current() && container.read(offlineServerAccessProvider);
+}
+
 class OfflineServerMismatch {
   const OfflineServerMismatch({
     required this.catalogServer,

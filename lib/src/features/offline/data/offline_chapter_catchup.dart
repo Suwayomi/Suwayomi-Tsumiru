@@ -368,8 +368,8 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
   if (!current() || !downloadPermissionAllowed(container.read)) return;
+  if (!await offlineServerAccessSettled(container, current)) return;
   if (_running) return;
-  if (!container.read(offlineServerAccessProvider)) return;
   _running = true;
   _changed();
   try {
@@ -512,7 +512,7 @@ Future<void> _pullAwaiting(
 }) async {
   if (!current() || !downloadPermissionAllowed(container.read)) return;
   if (awaitingServerDownloads.isEmpty) return;
-  if (!container.read(offlineServerAccessProvider)) return;
+  if (!await offlineServerAccessSettled(container, current)) return;
   var pulled = false;
   // Persist each consumed obligation separately so a crash preserves the unprocessed remainder.
   for (final mangaId in {...awaitingServerDownloads}) {
@@ -767,6 +767,7 @@ Future<bool> _syncAndReconcile(
   var allSynced = true;
   for (final mangaId in mangaIds) {
     if (!current()) return false;
+    if (!await offlineServerAccessSettled(container, current)) return false;
     try {
       final sync = container.read(offlineSyncProvider);
       final chapters = await container
