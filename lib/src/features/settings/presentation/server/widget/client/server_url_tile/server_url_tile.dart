@@ -216,6 +216,19 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
   /// Bumped by every selection, so a late LAN answer from an older one is ignored.
   int _generation = 0;
 
+  /// Android 15 and later cut the network of an app that left the screen: the
+  /// LAN cannot answer a selection made then, so the return selects again.
+  AppLifecycleListener? _lifecycle;
+  bool _offScreen = false;
+  bool _selectedOffScreen = false;
+
+  void _onReturn() {
+    _offScreen = false;
+    if (!_selectedOffScreen) return;
+    _selectedOffScreen = false;
+    unawaited(refresh(trigger: 'resume'));
+  }
+
   @override
   String? build() {
     if (ref.watch(localServerEnabledProvider)) {
@@ -246,8 +259,14 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
         () => unawaited(refresh(trigger: 'connectivity')),
       );
     } catch (_) {}
-    // Rebuilds also dispose; clear the field so the next build subscribes again.
+    _lifecycle ??= AppLifecycleListener(
+      onHide: () => _offScreen = true,
+      onResume: _onReturn,
+    );
+    // Rebuilds also dispose; clear the fields so the next build subscribes again.
     ref.onDispose(() {
+      _lifecycle?.dispose();
+      _lifecycle = null;
       _connectivitySubscription?.cancel();
       _connectivitySubscription = null;
     });
@@ -265,9 +284,13 @@ class ServerEndpointResolver extends _$ServerEndpointResolver {
     }
     var attemptTrigger = trigger;
     final run = _flight.run(() async {
+      final offScreen = _offScreen;
+      if (offScreen) _selectedOffScreen = true;
       final rerun = await _refreshOnce(attemptTrigger);
-      attemptTrigger = 'settings-changed';
-      return rerun;
+      // The app came back meanwhile, and its own request joined this flight.
+      final returned = offScreen && !_offScreen && ref.mounted;
+      attemptTrigger = returned && !rerun ? 'resume' : 'settings-changed';
+      return rerun || returned;
     });
     unawaited(
       run

@@ -33,6 +33,37 @@ void main() {
     );
   });
 
+  test('a subscription refused as a visitor is recognised', () {
+    // The 17/12 22:36 message for downloadStatusChanged, stack shortened.
+    final unauthorized = SubscriptionError('9f544e53', [
+      {
+        'message':
+            'Exception while fetching data (/downloadStatusChanged) : '
+            'Unauthorized\r\n\r\nsuwayomi.tachidesk.server.user.'
+            'UnauthorizedException: Unauthorized\n\tat ...',
+        'path': ['downloadStatusChanged'],
+      },
+    ]);
+    expect(isSubscriptionUnauthorized(unauthorized), isTrue);
+    expect(
+      isSubscriptionUnauthorized(
+        SubscriptionError('1', [
+          {'message': 'Exception while fetching data (/x) : Forbidden'},
+        ]),
+      ),
+      isFalse,
+    );
+    expect(isSubscriptionUnauthorized(SubscriptionError('1', null)), isFalse);
+    expect(
+      isSubscriptionUnauthorized(
+        OperationException(
+          graphqlErrors: const [GraphQLError(message: 'Unauthorized')],
+        ),
+      ),
+      isFalse,
+    );
+  });
+
   group('isConnectionError', () {
     // A reverse proxy answering for a dead upstream is a connection loss.
     // gql_http_link wraps httpResponseDecoder throws in HttpLinkParserException

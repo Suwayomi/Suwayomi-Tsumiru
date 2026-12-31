@@ -26,6 +26,22 @@ bool isPermissionDenied(Object error) {
 
 bool isAuthenticationRequired(Object error) => isSignInSessionEnded(error);
 
+/// A subscription refused by the server because its socket is bound as a
+/// visitor: a graphql-transport-ws error message saying Unauthorized.
+bool isSubscriptionUnauthorized(Object error) {
+  if (error is! SubscriptionError) return false;
+  final payload = error.payload;
+  if (payload is! List) return false;
+  return isSignInSessionEnded(
+    OperationException(
+      graphqlErrors: [
+        for (final entry in payload)
+          if (entry is Map) GraphQLError(message: '${entry['message'] ?? ''}'),
+      ],
+    ),
+  );
+}
+
 bool isSignInSessionEnded(Object error) {
   if (error is OperationException) {
     return error.graphqlErrors.any((entry) {
