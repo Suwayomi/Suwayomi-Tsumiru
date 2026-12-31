@@ -139,40 +139,47 @@ class MangaDescription extends HookConsumerWidget {
     final cs = context.theme.colorScheme;
     final surface = context.theme.scaffoldBackgroundColor;
     final inLibrary = manga.user.inLibrary.ifNull();
+    final libraryToggleInFlight = useRef(false);
     final moreKey = useMemoized(
       () => GlobalKey<PopupMenuButtonState<String>>(),
     );
     Future<void> toggleLibrary() async {
-      if (inLibrary) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(context.l10n.removeFromLibrary),
-            content: Text(context.l10n.duplicatesRemoveConfirm(1)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(context.l10n.cancel),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(context.l10n.remove),
-              ),
-            ],
-          ),
-          animationStyle: context.motionStyle,
-        );
-        if (confirmed != true || !context.mounted) return;
-      }
-      final val = await AsyncValue.guard(() async {
+      if (libraryToggleInFlight.value) return;
+      libraryToggleInFlight.value = true;
+      try {
         if (inLibrary) {
-          await removeMangaFromLibrary();
-        } else {
-          await addMangaToLibrary();
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(context.l10n.removeFromLibrary),
+              content: Text(context.l10n.duplicatesRemoveConfirm(1)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(context.l10n.cancel),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(context.l10n.remove),
+                ),
+              ],
+            ),
+            animationStyle: context.motionStyle,
+          );
+          if (confirmed != true || !context.mounted) return;
         }
-        await refresh();
-      });
-      if (context.mounted) val.showToastOnError(ref.read(toastProvider));
+        final val = await AsyncValue.guard(() async {
+          if (inLibrary) {
+            await removeMangaFromLibrary();
+          } else {
+            await addMangaToLibrary();
+          }
+          await refresh();
+        });
+        if (context.mounted) val.showToastOnError(ref.read(toastProvider));
+      } finally {
+        libraryToggleInFlight.value = false;
+      }
     }
 
     final prediction = ref.watch(mangaNextUpdateProvider(mangaId: manga.id));

@@ -398,7 +398,11 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
               aspectRatio: _kBookAspectRatio,
               child: FittedBox(fit: BoxFit.scaleDown, child: fallback),
             )
-          : SizedBox(height: context.height * .3, child: fallback);
+          : SizedBox(
+              width: double.infinity,
+              height: context.height * .3,
+              child: fallback,
+            );
     }
 
     final flat = BrandColors.of(context).flat;
@@ -453,7 +457,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
         ),
       ),
     );
-    if (!freeform) return image;
+    if (!freeform) return SizedBox(width: double.infinity, child: image);
 
     // Loosen height only; preserve the column width.
     return SizedBox(
