@@ -1,8 +1,10 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/network/retry_on_socket_change.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/domain/account_access.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
@@ -14,20 +16,31 @@ import '../../../domain/downloads_queue/downloads_queue_model.dart';
 part 'downloads_controller.g.dart';
 
 @riverpod
-Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
-    ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
+Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) {
+  // Subscribes again on the socket of a new address.
+  ref.watch(graphQlSubscriptionClientProvider);
+  return ref.watch(downloadsRepositoryProvider).downloadStatusSubscription();
+}
 
 @riverpod
 Future<DownloadStatusDto?> downloadStatus(Ref ref) =>
-    ref.watch(downloadsRepositoryProvider).getDownloadStatus();
+    retryOnSocketChange(
+      ref,
+      ref.watch(downloadsRepositoryProvider).getDownloadStatus,
+    );
 
 @riverpod
 class DownloadsMap extends _$DownloadsMap {
   void updateDownloadStatus(Fragment$DownloadUpdatesDto? downloadStatusDto) {
-    final currState = {...?stateOrNull};
+    // Sent on each new subscription only: the whole queue, even when empty. It
+    // replaces what was missed while the socket was away.
+    final initial = downloadStatusDto?.initial;
+    final currState = initial == null
+        ? {...?stateOrNull}
+        : <int, DownloadDto>{};
     // Only structural queue changes supersede a re-read; percentage ticks must not starve it.
-    var structural = downloadStatusDto?.initial?.isNotEmpty ?? false;
-    for (final element in [...?downloadStatusDto?.initial]) {
+    var structural = initial != null;
+    for (final element in [...?initial]) {
       currState[element.chapter.id] = element;
     }
     for (final element in [...?downloadStatusDto?.updates]) {

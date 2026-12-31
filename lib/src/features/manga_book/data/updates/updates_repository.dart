@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/network/retry_on_socket_change.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/manga_model.dart';
@@ -128,10 +129,13 @@ Input$ChapterFilterInput? updatesFilterInput(UpdatesFilter filter) {
 }
 
 class UpdatesRepository {
-  const UpdatesRepository(this.client, this.subscriptionClient);
+  const UpdatesRepository(this.client, this._subscriptionClient);
 
   final GraphQLClient client;
-  final GraphQLClient subscriptionClient;
+
+  /// Read when subscribing: the socket client follows the active address, this repository does not.
+  final GraphQLClient Function() _subscriptionClient;
+  GraphQLClient get subscriptionClient => _subscriptionClient();
 
 
   /// Fetch one extra row to detect another page without the server cost of COUNT/pageInfo.
@@ -323,21 +327,28 @@ class UpdatesRepository {
 @riverpod
 UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
     ref.watch(graphQlClientProvider),
-    ref.watch(graphQlSubscriptionClientProvider));
+    // Not watched: the socket client is rebuilt on every LAN/external switch,
+    // which would send every query of this repository again.
+    () => ref.container.read(graphQlSubscriptionClientProvider));
 
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
 Future<UpdateProgressDto?> updateProgressSummary(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgress();
+    retryOnSocketChange(
+        ref, ref.watch(updatesRepositoryProvider).updateProgress);
 
 @riverpod
 Future<String?> libraryLastUpdated(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).lastUpdateTimestamp();
+    retryOnSocketChange(
+        ref, ref.watch(updatesRepositoryProvider).lastUpdateTimestamp);
 
 /// Share one progress subscription across features to avoid duplicate server subscriptions.
 @riverpod
-Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgressSubscription();
+Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) {
+  // Subscribes again on the socket of a new address.
+  ref.watch(graphQlSubscriptionClientProvider);
+  return ref.watch(updatesRepositoryProvider).updateProgressSubscription();
+}
 
 /// Emits running-state changes from the progress socket, ignoring count-only ticks.
 @riverpod
@@ -354,7 +365,8 @@ Future<List<MangaDto>> failedUpdates(Ref ref) {
       ref.invalidateSelf();
     }
   });
-  return ref.watch(updatesRepositoryProvider).failedUpdates();
+  return retryOnSocketChange(
+      ref, ref.watch(updatesRepositoryProvider).failedUpdates);
 }
 
 @riverpod
@@ -364,5 +376,7 @@ Future<int> failedUpdateCount(Ref ref) async {
       ref.invalidateSelf();
     }
   });
-  return await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+  final count = await retryOnSocketChange(
+      ref, ref.watch(updatesRepositoryProvider).failedUpdateCount);
+  return count ?? 0;
 }
