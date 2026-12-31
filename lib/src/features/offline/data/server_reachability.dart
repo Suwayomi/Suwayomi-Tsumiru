@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/crash/redact_tokens.dart';
+import '../../../utils/network/server_instance_lock.dart';
 
 part 'server_reachability.g.dart';
 
@@ -37,6 +38,8 @@ class ViewOfflineNow extends _$ViewOfflineNow {
   bool build() => false;
 
   void set(bool value) {
+    // A manual refresh also asks a refused address again.
+    if (!value) ServerInstanceLock.instance.recheckRefused();
     if (state != value) state = value;
   }
 }

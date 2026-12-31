@@ -10,11 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/graphql_errors.dart';
+import '../../../../utils/network/server_instance_lock.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/server_unreachable_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../offline/presentation/other_server_banner.dart';
 import '../../controller/server_controller.dart';
 import '../../domain/settings/settings.dart';
 import '../../search/settings_search_registry.dart';
@@ -51,6 +53,7 @@ class ServerSettingsPageShell extends ConsumerWidget {
     final showContent = canManage || !showPermissionNotice;
     final serverSettings = ref.watch(settingsProvider);
     Future<void> onRefresh() async {
+      ServerInstanceLock.instance.recheckRefused();
       ref.invalidate(webInterfaceSettingsProvider);
       ref.invalidate(webInterfaceFlavorsProvider);
       ref.invalidate(installedWebInterfaceProvider);
@@ -88,6 +91,7 @@ class ServerSettingsPageShell extends ConsumerWidget {
                 child: ListView(
                   padding: settingsPagePadding(context),
                   children: [
+                    OtherServerBanner(onRetry: onRefresh),
                     if (serverSettings.isLoading && !serverSettings.hasValue)
                       const Padding(
                         padding: EdgeInsets.all(24),

@@ -10,7 +10,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../data/other_server_at_address.dart';
 import '../data/server_reachability.dart';
+import 'other_server_banner.dart';
 
 // Inline placement avoids competing with the re-auth banner for ScaffoldMessenger.
 class ServerUnreachableBanner extends ConsumerWidget {
@@ -20,6 +22,9 @@ class ServerUnreachableBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(otherServerAtAddressProvider)) {
+      return OtherServerBanner(onRetry: onRetry ?? () {});
+    }
     final unreachable = ref.watch(serverUnreachableProvider);
     // View offline persists after another request clears the outage flag; keep a route back online.
     final viewingOffline = ref.watch(viewOfflineNowProvider);

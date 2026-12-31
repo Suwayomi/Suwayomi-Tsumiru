@@ -6,6 +6,8 @@
 
 import 'package:workmanager/workmanager.dart';
 
+import '../../../../utils/network/server_instance_overrides.dart';
+import '../../../offline/data/background/background_endpoint.dart';
 import 'notification_worker.dart';
 
 const kNewChapterCheckTask = 'tsumiru.newChapterCheck';
@@ -20,7 +22,9 @@ const kNewChapterFollowUpName = 'tsumiru.newChapterCheck.followup';
 // WorkManager requires a top-level vm:entry-point callback in the new isolate.
 @pragma('vm:entry-point')
 void notificationCallbackDispatcher() {
+  installServerInstanceLock();
   Workmanager().executeTask((task, inputData) async {
+    followNetworkChanges();
     switch (task) {
       // iOS passes the periodic unique name instead of the task name.
       case kNewChapterCheckTask:

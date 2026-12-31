@@ -30,6 +30,7 @@ import '../../../auth/data/auth_state.dart';
 import '../../../local_server/data/local_server_controller.dart';
 import '../../../local_server/presentation/local_server_section.dart';
 import '../../../offline/presentation/offline_server_mismatch_banner.dart';
+import '../../../offline/presentation/other_server_banner.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../general/timeout_settings/timeout_settings_section.dart';
@@ -117,6 +118,7 @@ class ConnectionScreen extends HookConsumerWidget {
               child: ListView(
                 padding: settingsPagePadding(context),
                 children: [
+                  const OtherServerBanner(canAccept: true),
                   // Keep recovery available after dismissal so offline mode can be re-enabled.
                   const OfflineServerMismatchBanner(showAfterDismissal: true),
                   if (isDesktopPlatform && !hosted) const LocalServerSection(),
