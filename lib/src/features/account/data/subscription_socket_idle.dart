@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/crash/diagnostics.dart';
+import '../../../utils/network/first_screen_load.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
@@ -54,6 +55,7 @@ class SubscriptionSocketIdle {
   Timer? _timer;
   bool _foreground;
   bool _paused = false;
+  bool _disposed = false;
 
   /// Set by a pause and kept until the app comes back, even if pending work
   /// resumes the socket in the background first: the events it missed while
@@ -77,14 +79,22 @@ class SubscriptionSocketIdle {
         _evaluate();
       },
     );
-    _subscriptions
-      ..add(
-        container.listen(updateRunningSocketProvider, (_, _) => _evaluate()),
-      )
-      ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()))
-      ..add(
-        container.listen(downloaderRunStateProvider, (_, _) => _evaluate()),
-      );
+    _subscriptions.add(
+      container.listen(updateRunningSocketProvider, (_, _) => _evaluate()),
+    );
+    // Watching the server queue asks for it, and only a backgrounded app needs
+    // it here: the screen on display goes first. [_pending] reads it anyway.
+    unawaited(
+      container.read(firstScreenLoadProvider).wait().then((_) {
+        if (_disposed) return;
+        _subscriptions
+          ..add(container.listen(downloadsMapProvider, (_, _) => _evaluate()))
+          ..add(
+            container.listen(downloaderRunStateProvider, (_, _) => _evaluate()),
+          );
+        _evaluate();
+      }),
+    );
     _catchUpActivity.addListener(_evaluate);
     _evaluate();
   }
@@ -145,6 +155,7 @@ class SubscriptionSocketIdle {
       recordDiagnostic('[${DateTime.now().toIso8601String()}] ws: $event\n');
 
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     _lifecycle?.dispose();
     _catchUpActivity.removeListener(_evaluate);
