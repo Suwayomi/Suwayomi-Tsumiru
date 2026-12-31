@@ -462,6 +462,32 @@ bool socketTokenIsLive(String? token, {DateTime? now}) {
   return exp == null || exp.isAfter(now ?? DateTime.now().toUtc());
 }
 
+enum SocketOpenAction { keep, reconnect, awaitLiveToken }
+
+/// Time for connection_init to reach the server once the socket is open.
+const _socketInitMargin = Duration(seconds: 5);
+
+/// What an opened ui_login socket needs. The server checks the token of
+/// connection_init when it arrives: one that expired while the attempt
+/// waited binds the socket as a visitor. A live token in hand reconnects at
+/// once; without one, the socket waits for the next refresh.
+@visibleForTesting
+SocketOpenAction socketOpenAction({
+  required String? sentToken,
+  required String? currentToken,
+  DateTime? now,
+}) {
+  final arrival = (now ?? DateTime.now().toUtc()).add(_socketInitMargin);
+  if (sentToken == null ||
+      sentToken.isEmpty ||
+      socketTokenIsLive(sentToken, now: arrival)) {
+    return SocketOpenAction.keep;
+  }
+  return socketTokenIsLive(currentToken, now: arrival)
+      ? SocketOpenAction.reconnect
+      : SocketOpenAction.awaitLiveToken;
+}
+
 void _wsAuthLog(String event) =>
     recordDiagnostic('[${DateTime.now().toIso8601String()}] ws-auth: $event\n');
 
@@ -500,6 +526,13 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
   dynamic initialPayload;
   Map<String, String>? handshakeHeaders;
   var boundAsVisitor = false;
+  // The refused subscriptions have ended: only a rebuilt client sends them
+  // again, even if this one reconnects meanwhile.
+  var refused = false;
+  // The token in the pending attempt's connection_init.
+  String? sentToken;
+  void Function() onSocketOpened = () {};
+  void Function() onSubscriptionUnauthorized = () {};
   if (authType == AuthType.uiLogin) {
     // Async settings can dispose this socket during refresh; check ref.mounted before accessing ref.
     initialPayload = () => uiLoginSocketPayload(
@@ -537,10 +570,58 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
         final token = (await ref.read(
           authCredentialsStoreProvider.future,
         )).uiAccessToken;
-        boundAsVisitor = !socketTokenIsLive(token);
+        boundAsVisitor = refused || !socketTokenIsLive(token);
+        sentToken = token;
         return token;
       },
     );
+    String? currentToken() =>
+        ref.read(authCredentialsStoreProvider).value?.uiAccessToken;
+    // The payload is built before the socket connects, and an attempt can
+    // hang for minutes, e.g. while Android holds a backgrounded app off the
+    // network. The server checks the token when connection_init arrives, so
+    // one that expired meanwhile binds the socket as a visitor and every
+    // subscription on it fails with Unauthorized.
+    onSocketOpened = () {
+      // A socket of a client already replaced, e.g. by an endpoint switch,
+      // can still open: it no longer has a token to compare.
+      if (!ref.mounted || boundAsVisitor) return;
+      switch (socketOpenAction(
+        sentToken: sentToken,
+        currentToken: currentToken(),
+      )) {
+        case SocketOpenAction.keep:
+          return;
+        case SocketOpenAction.awaitLiveToken:
+          // The visitor-bind listener reconnects once a live token arrives.
+          boundAsVisitor = true;
+          _wsAuthLog('bound-as-visitor reason=expired-before-open');
+        case SocketOpenAction.reconnect:
+          boundAsVisitor = true;
+          _wsAuthLog('reconnect reason=expired-before-open');
+          Future(() {
+            if (ref.mounted) ref.invalidateSelf();
+          });
+      }
+    };
+    // The server bound the socket as a visitor although its token looked live
+    // here, e.g. with clocks apart. The refused token is never sent again: a
+    // newer one reconnects at once, otherwise the visitor-bind listener does
+    // when the next refresh brings one.
+    onSubscriptionUnauthorized = () {
+      // Every subscription on the socket is refused; the first one decides.
+      if (!ref.mounted || refused) return;
+      refused = boundAsVisitor = true;
+      final token = currentToken();
+      if (token == sentToken || !socketTokenIsLive(token)) {
+        _wsAuthLog('bound-as-visitor reason=subscription-unauthorized');
+        return;
+      }
+      _wsAuthLog('reconnect reason=subscription-unauthorized');
+      Future(() {
+        if (ref.mounted) ref.invalidateSelf();
+      });
+    };
     // A visitor-bound socket needs reconnection when a live token arrives; other refreshes need none.
     ref.listen(
       authCredentialsStoreProvider.select((s) => s.value?.uiAccessToken),
@@ -591,6 +672,7 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
                 .set(false, reason: 'socket-opened');
           }
         });
+        onSocketOpened();
       },
       // Pauses and resumes the socket without rebuilding this client.
       toggleConnection: socketPause.toggles,
@@ -662,11 +744,19 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
       probe: (request) => ref.read(graphQlClientProvider).link.request(request),
     ),
   );
+  final socketAuthLink = Link.function(
+    (request, [forward]) => forward!(request).handleError((Object error) {
+      if (isSubscriptionUnauthorized(error)) onSubscriptionUnauthorized();
+      throw error;
+    }),
+  );
   final timeoutMs =
       ref.watch(serverRequestTimeoutProvider) ??
       DBKeys.serverRequestTimeout.initial as int;
   return GraphQLClient(
-    link: _sessionLink(isCurrentSession).concat(loggerLink).concat(wsLink),
+    link: _sessionLink(
+      isCurrentSession,
+    ).concat(loggerLink).concat(socketAuthLink).concat(wsLink),
     defaultPolicies: DefaultPolicies(
       query: Policies(fetch: FetchPolicy.noCache),
     ),
