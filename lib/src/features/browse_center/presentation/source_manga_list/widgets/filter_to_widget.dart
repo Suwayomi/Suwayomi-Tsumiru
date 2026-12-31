@@ -181,7 +181,9 @@ class FilterToWidget extends StatelessWidget {
           onChanged: onChanged,
           singleLineLabels: singleLineLabels,
         ),
-      PrimitiveFilter() => throw UnimplementedError(),
+      // Groups beyond the query depth only have a typename. Skip them
+      // in place so sibling positions still match the source.
+      PrimitiveFilter() => const SizedBox.shrink(),
     };
   }
 }
