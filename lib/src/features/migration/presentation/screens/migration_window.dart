@@ -144,7 +144,6 @@ class MigrationWindowBody extends HookConsumerWidget {
     final libraryAsync = ref.watch(libraryMangaListProvider);
     final libraryLoading = libraryAsync.isLoading && !libraryAsync.hasValue;
     final library = libraryAsync.value ?? const [];
-    final originIds = migrationOriginSourceIds(library, mangaIds);
     final lookups = {
       for (final id in mangaIds)
         if (!library.any((m) => m.id == id))
@@ -171,10 +170,6 @@ class MigrationWindowBody extends HookConsumerWidget {
     final targetIds = [
       for (final id in selected.value)
         if (allSources.any((s) => s.id == id)) id,
-    ];
-    final effectiveTargetIds = [
-      for (final id in targetIds)
-        if (!originIds.contains(id)) id,
     ];
 
     void closeManualSearch([MangaDto? picked]) {
@@ -301,7 +296,6 @@ class MigrationWindowBody extends HookConsumerWidget {
                             child: MigrationTargetSourcePicker(
                               selectedIds: selected,
                               desktop: true,
-                              excludedSourceIds: originIds,
                             ),
                           ),
                           const VerticalDivider(width: 1),
@@ -355,8 +349,7 @@ class MigrationWindowBody extends HookConsumerWidget {
                           ),
                           const SizedBox(width: 8),
                           FilledButton(
-                            onPressed:
-                                effectiveTargetIds.isEmpty || libraryLoading
+                            onPressed: targetIds.isEmpty || libraryLoading
                                 ? null
                                 : () {
                                     ref
@@ -370,7 +363,7 @@ class MigrationWindowBody extends HookConsumerWidget {
                                     runSourceManga.value = singleSourceManga;
                                     run.value = MigrationBulkRunData(
                                       mangaIds: mangaIds,
-                                      targetSourceIds: effectiveTargetIds,
+                                      targetSourceIds: targetIds,
                                       options: options.toOption(
                                         deleteSource: true,
                                       ),

@@ -66,7 +66,7 @@ class MigrationSingleSearchBody extends HookConsumerWidget {
     final searchResults = ref.watch(
       migrationGlobalSearchResultsProvider(
         query: query.value,
-        excludeSourceId: sourceManga.sourceId,
+        excludeMangaId: sourceManga.id,
         targetSourceIds: data.targetSourceIds,
       ),
     );

@@ -195,6 +195,8 @@ class SmartSearchEngine {
 }
 
 /// Searches sources sequentially in priority order with rate limiting; first eligible match wins.
+/// The series' own source always comes last: a sequel there must not win over
+/// the right match elsewhere, nor an error there hide it.
 BulkMatcher buildSmartMatcher({
   required SourceSearch search,
   required List<String> targetSourceIds,
@@ -204,11 +206,13 @@ BulkMatcher buildSmartMatcher({
   bool deepSearch = false,
 }) {
   return (entry, token) async {
-    for (final sourceId in targetSourceIds) {
-      // The saved preference may still hold the entry's own source; never search it.
-      if (entry.fromSourceId != null && sourceId == entry.fromSourceId) {
-        continue;
-      }
+    final ownSourceId = entry.fromSourceId;
+    final ordered = [
+      for (final id in targetSourceIds)
+        if (id != ownSourceId) id,
+      if (targetSourceIds.contains(ownSourceId)) ownSourceId!,
+    ];
+    for (final sourceId in ordered) {
       token.throwIfCancelled();
       final searchWith = deepSearch ? engine.deepSearch : engine.regularSearch;
       final result = await searchWith(

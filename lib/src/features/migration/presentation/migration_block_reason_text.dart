@@ -13,6 +13,8 @@ String? migrationBlockReasonText(AppLocalizations l10n, BulkMigrationEntry e) {
       return null;
     case MigrationBlockKind.selfTarget:
       return l10n.migrationBlockedSelfTarget;
+    case MigrationBlockKind.targetAlsoMigrating:
+      return l10n.migrationBlockedTargetMigrating;
     case MigrationBlockKind.sourceChaptersUnavailable:
       return l10n.migrationBlockedChaptersUnavailable(
         e.fromSourceName ?? l10n.unknownSource,

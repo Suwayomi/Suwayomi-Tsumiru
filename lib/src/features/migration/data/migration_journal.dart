@@ -37,6 +37,7 @@ class MigrationJournalEntry {
     required this.state,
     required this.options,
     this.copiedSourceRecordIds = const [],
+    this.mayShareServerFiles = true,
     this.failureReason,
   });
 
@@ -49,6 +50,10 @@ class MigrationJournalEntry {
 
   /// Source tracker records to unbind locally after copying.
   final List<int> copiedSourceRecordIds;
+
+  /// Recovery keeps the server files of the old series then. Also true for an
+  /// entry written before this was recorded.
+  final bool mayShareServerFiles;
   final String? failureReason;
 
   bool get deleteSource => options.deleteSource;
@@ -63,6 +68,7 @@ class MigrationJournalEntry {
     state: state ?? this.state,
     options: options,
     copiedSourceRecordIds: copiedSourceRecordIds ?? this.copiedSourceRecordIds,
+    mayShareServerFiles: mayShareServerFiles,
     failureReason: failureReason ?? this.failureReason,
   );
 
@@ -72,6 +78,7 @@ class MigrationJournalEntry {
     'state': state.name,
     'opts': options.toJson(),
     'recs': copiedSourceRecordIds,
+    'shared': mayShareServerFiles,
     if (failureReason != null) 'err': failureReason,
   };
 
@@ -85,6 +92,7 @@ class MigrationJournalEntry {
             : const MigrationOption(),
         copiedSourceRecordIds:
             (j['recs'] as List?)?.map((e) => e as int).toList() ?? const [],
+        mayShareServerFiles: j['shared'] as bool? ?? true,
         failureReason: j['err'] as String?,
       );
 }

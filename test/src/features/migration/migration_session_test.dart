@@ -64,6 +64,13 @@ class _Chapters extends MangaBookRepository {
   }
 }
 
+class _Stored extends _Chapters {
+  final deleted = <int>[];
+  @override
+  Future<void> deleteChapters(List<int> chapterIds) async =>
+      deleted.addAll(chapterIds);
+}
+
 class _Downloads extends Fake implements DownloadsRepository {
   final queued = <int>[];
   @override
@@ -122,4 +129,29 @@ void main() {
     },
   );
 
+  for (final keep in [true, false]) {
+    test('old downloads leave the server: ${!keep}', () async {
+      SharedPreferences.setMockInitialValues({
+        CatchupStateStore.identityAuthorizedKey: true,
+      });
+      final chapters = _Stored()
+        ..response.complete([ch(id: 10, number: 1, isDownloaded: true)]);
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          authCredentialsStoreProvider.overrideWith(_Session.new),
+          authTypeKeyProvider.overrideWith(_UiLogin.new),
+          mangaBookRepositoryProvider.overrideWithValue(chapters),
+          offlineActiveProvider.overrideWithValue(false),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authCredentialsStoreProvider.future);
+      await deleteSourceDownloads(container, 1, keepServerFiles: keep);
+      expect(chapters.calls, [1]);
+      expect(chapters.deleted, keep ? isEmpty : [10]);
+    });
+  }
 }

@@ -323,7 +323,7 @@ Future<bool> migrateOfflineLocalState(
 
 ({
   Future<void> Function(int, int, MigrationOption) migrateLocalState,
-  Future<void> Function(int, MigrationOption) deleteSourceDownloads,
+  DeleteSourceDownloads deleteSourceDownloads,
 })
 _downloadCarryHooks(ProviderContainer container, bool Function() current) {
   final downloadsCarried = <int>{};
@@ -345,10 +345,18 @@ _downloadCarryHooks(ProviderContainer container, bool Function() current) {
     }
   }
 
-  Future<void> dropSourceDownloads(int id, MigrationOption opts) async {
+  Future<void> dropSourceDownloads(
+    int id,
+    MigrationOption opts, {
+    required bool keepServerFiles,
+  }) async {
     if (!current()) return;
     if (opts.migrateDownloads && !downloadsCarried.contains(id)) return;
-    await deleteSourceDownloads(container, id);
+    await deleteSourceDownloads(
+      container,
+      id,
+      keepServerFiles: keepServerFiles,
+    );
   }
 
   return (
@@ -359,8 +367,9 @@ _downloadCarryHooks(ProviderContainer container, bool Function() current) {
 
 Future<void> deleteSourceDownloads(
   ProviderContainer container,
-  int fromMangaId,
-) {
+  int fromMangaId, {
+  required bool keepServerFiles,
+}) {
   final current = _captureSession(container);
   return container.read(offlineRuntimeStorageProvider.notifier).track(() async {
     if (!current()) return;
@@ -373,8 +382,10 @@ Future<void> deleteSourceDownloads(
         if (c.user.isDownloaded) c.id,
     ];
     if (ids.isNotEmpty) {
-      await mangaRepo.deleteChapters(ids);
-      if (!current()) return;
+      if (!keepServerFiles) {
+        await mangaRepo.deleteChapters(ids);
+        if (!current()) return;
+      }
       await cascadeServerDeleteToDevice(container.read, ids);
       if (!current()) return;
     }
