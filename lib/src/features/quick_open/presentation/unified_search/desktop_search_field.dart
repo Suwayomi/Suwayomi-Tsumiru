@@ -157,7 +157,12 @@ class DesktopSearchField extends HookConsumerWidget {
       ).isNotEmpty) {
         return true;
       }
-      if (plainQueryText(text).isNotEmpty) return true;
+      if (sourceHandoffText(
+        text,
+        includeLibrary: showLibrarySection,
+      ).isNotEmpty) {
+        return true;
+      }
       if (showLibrarySection &&
           ref.read(unifiedLibraryResultsForProvider(text)).isNotEmpty) {
         return true;

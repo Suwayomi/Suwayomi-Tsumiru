@@ -1181,6 +1181,25 @@
       }
     }
   },
+  "@unifiedSearchSourceQuery": {
+    "description": "Row that searches one source for the current query",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "@unifiedSearchShowAllLibrary": {
+    "description": "Row after the capped Library results that opens the full Library for the query",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@unifiedSearchFiltersSection": {
     "description": "Unified search section header for operator autocomplete suggestions"
   },
@@ -3164,6 +3183,8 @@
   "unifiedSearchFiltersSection": "Filters",
   "unifiedSearchExamplesSection": "Examples",
   "unifiedSearchAllSources": "Search all sources for \"{query}\"",
+  "unifiedSearchSourceQuery": "Search {source} for \"{query}\"",
+  "unifiedSearchShowAllLibrary": "Show all {count} in Library",
   "phoneSearchLibraryFor": "Search library for \"{query}\"",
   "@phoneSearchLibraryFor": {
     "description": "Phone search: highlighted first row applying the typed text to the Library filter",

@@ -15,10 +15,32 @@ const int kUnifiedSectionLimit = 6;
 
 bool queryUsesOperator(String q) => LibrarySearchQuery.hasOperator(q);
 
-/// Removes local metatag operators before sending plain text to a source search.
-String plainQueryText(String q) => LibrarySearchQuery.plainText(q);
+typedef UnifiedSearchSource = ({String id, String name});
+
+typedef UnifiedSearchRequest = ({String query, UnifiedSearchSource? source});
+
+final unifiedSearchRequestProvider = StateProvider<UnifiedSearchRequest?>(
+  (Ref ref) => null,
+);
 
 final unifiedSearchQueryProvider = StateProvider<String>((Ref ref) => '');
+
+String sourceQueryText(String q) => LibrarySearchQuery.sourceText(q);
+
+String sourceHandoffText(String q, {required bool includeLibrary}) =>
+    includeLibrary ? sourceQueryText(q) : LibrarySearchQuery.plainText(q);
+
+void closeUnifiedSearch(WidgetRef ref) =>
+    ref.read(unifiedSearchRequestProvider.notifier).state = null;
+
+void openUnifiedSearch(
+  WidgetRef ref, {
+  required String query,
+  UnifiedSearchSource? source,
+}) => ref.read(unifiedSearchRequestProvider.notifier).state = (
+  query: query,
+  source: source,
+);
 
 List<T> matchLibraryTitles<T>(
   List<T> items,
@@ -52,26 +74,27 @@ int countLibraryTitles<T>(
 bool titleMatchesQuery(String title, String query) =>
     title.toLowerCase().contains(query.trim().toLowerCase());
 
+bool libraryMatchesQuery(MangaDto m, String query) =>
+    queryUsesOperator(query) ? m.query(query) : titleMatchesQuery(m.title, query);
+
 /// Plain words match titles only; metatag queries use the full library DSL.
 final unifiedLibraryResultsForProvider = Provider.autoDispose
     .family<List<MangaDto>, String>((Ref ref, String query) {
       final library = ref.watch(libraryMangaListProvider).value ?? const [];
-      final useDsl = queryUsesOperator(query);
       return matchLibraryTitles<MangaDto>(
         library,
         query,
-        (m, q) => useDsl ? m.query(q) : titleMatchesQuery(m.title, q),
+        libraryMatchesQuery,
       );
     });
 
 final unifiedLibraryResultCountForProvider = Provider.autoDispose
     .family<int, String>((Ref ref, String query) {
       final library = ref.watch(libraryMangaListProvider).value ?? const [];
-      final useDsl = queryUsesOperator(query);
       return countLibraryTitles<MangaDto>(
         library,
         query,
-        (m, q) => useDsl ? m.query(q) : titleMatchesQuery(m.title, q),
+        libraryMatchesQuery,
       );
     });
 

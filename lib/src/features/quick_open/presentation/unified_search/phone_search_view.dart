@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/hover_tap_target.dart';
 import '../../../../widgets/search_field.dart';
@@ -224,19 +225,33 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     super.key,
     required this.origin,
     required this.onClose,
+    this.openingQuery,
+    this.source,
   });
 
   final PhoneSearchOrigin origin;
   final VoidCallback onClose;
+  final String? openingQuery;
+  final UnifiedSearchSource? source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final cs = context.colorScheme;
-    final controller = useMemoized(DslSearchController.new);
+    final controller = useMemoized(
+      () => DslSearchController(text: openingQuery ?? ''),
+      const [],
+    );
     useEffect(() => controller.dispose, [controller]);
     useListenable(controller);
     final focusNode = useFocusNode();
+    useEffect(() {
+      if ((openingQuery ?? '').isEmpty || !isDesktopTarget) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focusNode.requestFocus();
+      });
+      return null;
+    }, const []);
     final query = controller.text;
 
     void applyPage() {
@@ -271,6 +286,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
         q,
         includeLibrary: true,
         close: closeAndClear,
+        source: source,
       );
     }
 
@@ -306,7 +322,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           child: TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: true,
+            autofocus: (openingQuery ?? '').isEmpty,
             textInputAction: TextInputAction.search,
             style: context.textTheme.bodyLarge,
             decoration: InputDecoration(
@@ -333,7 +349,10 @@ class PhoneSearchOverlay extends HookConsumerWidget {
           IconButton(
             tooltip: l.close,
             icon: const Icon(FluentIcons.dismiss_24_regular),
-            onPressed: controller.clear,
+            onPressed: () {
+              controller.clear();
+              if (openingQuery != null) focusNode.requestFocus();
+            },
           ),
       ],
     );
@@ -346,7 +365,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
       // Empty search hit-tests only the bar so taps still reach the underlying page.
       child: Stack(
         children: [
-          if (query.trim().isEmpty)
+          if (openingQuery == null && query.trim().isEmpty)
             Positioned(
               top: 0,
               left: 0,
@@ -379,6 +398,8 @@ class PhoneSearchOverlay extends HookConsumerWidget {
                           onApplyPage: applyPage,
                           onLeave: leave,
                           onApplySuggestion: applySuggestionAndStay,
+                          openingQuery: openingQuery,
+                          source: source,
                         ),
                       ),
                     ],
@@ -456,6 +477,8 @@ class _PhoneSearchResults extends ConsumerWidget {
     required this.onApplyPage,
     required this.onLeave,
     required this.onApplySuggestion,
+    this.openingQuery,
+    this.source,
   });
 
   final String query;
@@ -464,6 +487,8 @@ class _PhoneSearchResults extends ConsumerWidget {
   final VoidCallback onApplyPage;
   final void Function(VoidCallback navigate) onLeave;
   final ValueChanged<SearchSuggestion> onApplySuggestion;
+  final String? openingQuery;
+  final UnifiedSearchSource? source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -497,8 +522,8 @@ class _PhoneSearchResults extends ConsumerWidget {
       query: query,
       isVisible: (e) => e.visible(ref, context),
     );
-    final plainQuery = plainQueryText(query);
-    final suggestions = hasQuery
+    final sourceText = sourceQueryText(query);
+    final suggestions = hasQuery && query != openingQuery
         ? suggestFor(
             activeTokenAt(query, caret.clamp(0, query.length)),
             ref.watch(unifiedLibraryFacetsProvider),
@@ -694,6 +719,13 @@ class _PhoneSearchResults extends ConsumerWidget {
                   ),
                 ),
               ),
+            if (openingQuery != null && libraryTotal > libraryHits.length)
+              ListTile(
+                leading: const Icon(FluentIcons.library_24_regular),
+                title: Text(l.unifiedSearchShowAllLibrary(libraryTotal)),
+                onTap: () =>
+                    onLeave(() => openLibraryQuery(context, ref, query)),
+              ),
           ],
         ],
         if (hasQuery && goToHits.isNotEmpty) ...[
@@ -722,13 +754,21 @@ class _PhoneSearchResults extends ConsumerWidget {
               onTap: () => onLeave(() => e.open(context)),
             ),
         ],
-        if (plainQuery.isNotEmpty) ...[
+        if (sourceText.isNotEmpty) ...[
           const Divider(height: 1),
+          if (source case final s?)
+            ListTile(
+              leading: const Icon(FluentIcons.globe_search_24_regular),
+              title: Text(l.unifiedSearchSourceQuery(s.name, sourceText)),
+              onTap: () => onLeave(
+                () => openSourceQuerySearch(context, s, sourceText),
+              ),
+            ),
           ListTile(
             leading: const Icon(FluentIcons.globe_search_24_regular),
-            title: Text(l.unifiedSearchAllSources(plainQuery)),
+            title: Text(l.unifiedSearchAllSources(sourceText)),
             onTap: () =>
-                onLeave(() => openGlobalSearch(context, query: plainQuery)),
+                onLeave(() => openGlobalSearch(context, query: sourceText)),
           ),
         ],
       ],

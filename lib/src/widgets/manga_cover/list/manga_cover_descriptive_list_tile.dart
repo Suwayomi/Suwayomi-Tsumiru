@@ -29,6 +29,8 @@ class MangaCoverDescriptiveListTile extends StatefulWidget {
     this.onSecondaryTapAt,
     this.onContinueReading,
     this.onTitleClicked,
+    this.onAuthorClicked,
+    this.onAuthorCopied,
     this.showBadges = true,
     this.showCountBadges = true,
     this.selected = false,
@@ -50,6 +52,8 @@ class MangaCoverDescriptiveListTile extends StatefulWidget {
   /// Non-null adds a button opening the next unread chapter.
   final VoidCallback? onContinueReading;
   final ValueChanged<String?>? onTitleClicked;
+  final ValueChanged<String>? onAuthorClicked;
+  final ValueChanged<String>? onAuthorCopied;
   final bool selected;
   final Widget? belowStatus;
 
@@ -179,9 +183,17 @@ class _MangaCoverDescriptiveListTileState
                         ),
                         Gap(8),
                         InkWell(
-                          onTap: widget.onTitleClicked != null &&
+                          onTap: widget.onAuthorClicked != null &&
                               widget.manga.author.isNotBlank
-                              ? () => widget.onTitleClicked!(widget.manga.author)
+                              ? () => widget.onAuthorClicked!(widget.manga.author!)
+                              : null,
+                          onLongPress: widget.onAuthorCopied != null &&
+                              widget.manga.author.isNotBlank
+                              ? () => widget.onAuthorCopied!(widget.manga.author!)
+                              : null,
+                          onSecondaryTap: widget.onAuthorCopied != null &&
+                              widget.manga.author.isNotBlank
+                              ? () => widget.onAuthorCopied!(widget.manga.author!)
                               : null,
                           child: Text(
                             widget.manga.author ?? context.l10n.unknownAuthor,

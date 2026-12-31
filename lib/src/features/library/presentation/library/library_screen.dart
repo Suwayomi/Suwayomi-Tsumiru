@@ -172,7 +172,11 @@ Widget _groupedBody({
   required bool byCategory,
   required bool showCounts,
   required List<Widget> Function() tabViews,
-}) => Consumer(
+  List<GroupedTab>? groupTabs,
+  int? groupType,
+}) => _GroupTabRequest(
+  tabs: groupTabs,
+  groupType: groupType,
   builder: (context, ref, _) => Padding(
     padding: context.usesDesktopShell ? EdgeInsets.zero : KEdgeInsets.h8.size,
     child: useTabs
@@ -203,6 +207,28 @@ Widget _groupedBody({
   ),
 );
 
+class _GroupTabRequest extends ConsumerWidget {
+  const _GroupTabRequest({
+    required this.tabs,
+    required this.groupType,
+    required this.builder,
+  });
+  final List<GroupedTab>? tabs;
+  final int? groupType;
+  final Widget Function(BuildContext, WidgetRef, Widget?) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(libraryTabRequestProvider, (_, request) {
+      final index = tabs?.indexWhere((t) => t.id == request?.categoryId) ?? -1;
+      if (request?.groupType == groupType && index >= 0) {
+        DefaultTabController.of(context).index = index;
+      }
+    });
+    return builder(context, ref, null);
+  }
+}
+
 /// Gives each desktop tab its own controller so the scrollbar attaches to only one position.
 class _TabScrollHost extends HookWidget {
   const _TabScrollHost({required this.child});
@@ -232,6 +258,15 @@ class _TabSelectionScope extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = DefaultTabController.of(context);
     final tabKey = tabs.map((t) => t.id).join(',');
+    ref.listen(libraryTabRequestProvider, (_, request) {
+      if (request == null || request.groupType != LibraryGroup.byDefault) return;
+      final index = tabs.indexWhere((t) => t.id == request.categoryId);
+      if (index < 0 && request.categoryId != kAllCategoryId) {
+        selected.value = request.categoryId;
+        return;
+      }
+      controller.index = max(0, index);
+    });
     final listLoading = ref.watch(
       libraryMangaListProvider.select((value) => value.isLoading),
     );
@@ -1221,6 +1256,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                 sections: _groupSections(tabs),
                 byCategory: false,
                 showCounts: showCounts,
+                groupTabs: tabs,
+                groupType: groupType,
                 tabViews: () => tabs.map((t) {
                   final content = _GroupedMangaList(
                     key: ValueKey(t.id),
@@ -1479,6 +1516,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                       sections: _groupSections(tabs),
                       byCategory: false,
                       showCounts: showCounts,
+                      groupTabs: tabs,
+                      groupType: groupType,
                       tabViews: () => tabs.map((t) {
                         final content = _GroupedMangaList(
                           key: ValueKey(t.id),

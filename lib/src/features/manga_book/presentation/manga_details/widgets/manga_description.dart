@@ -44,7 +44,7 @@ import 'manga_rating_bar.dart';
 import 'manga_user_tags_row.dart';
 import 'series_header.dart';
 import 'series_info_column.dart';
-import 'tag_actions_menu.dart';
+import 'series_search_links.dart';
 
 MarkdownStyleSheet _markdownStyleSheetFromTheme(ThemeData theme) {
   return MarkdownStyleSheet(
@@ -281,11 +281,13 @@ class MangaDescription extends HookConsumerWidget {
                 ...manga.genre
                     .where((e) => e.isNotBlank)
                     .map<Widget>(
-                      (e) => Builder(
-                        builder: (chipContext) => _SeriesGenreChip(
-                          label: e,
-                          onTap: () =>
-                              showTagActionsMenu(chipContext, ref, tag: e),
+                      (e) => _SeriesGenreChip(
+                        label: e,
+                        onTap: () => openSeriesFilterSearch(
+                          ref,
+                          manga,
+                          key: 'tag',
+                          value: e,
                         ),
                       ),
                     ),
@@ -300,8 +302,12 @@ class MangaDescription extends HookConsumerWidget {
               tags: manga.genre.where((e) => e.isNotBlank).toList(),
               leading: AddUserTagChip(mangaId: manga.id),
               onExpand: toggleExpanded,
-              onTagTap: (chipContext, tag) =>
-                  showTagActionsMenu(chipContext, ref, tag: tag),
+              onTagTap: (tag) => openSeriesFilterSearch(
+                ref,
+                manga,
+                key: 'tag',
+                value: tag,
+              ),
             ),
           ),
       ],
@@ -420,6 +426,14 @@ class MangaDescription extends HookConsumerWidget {
                       onCoverPressed: () => openCoverViewer(context, manga),
                       onTitleClicked: (query) =>
                           openGlobalSearch(context, query: query),
+                      onAuthorClicked: (author) => openSeriesFilterSearch(
+                        ref,
+                        manga,
+                        key: 'author',
+                        value: author,
+                      ),
+                      onAuthorCopied: (author) =>
+                          copySeriesText(context, ref, author),
                       belowStatus: soonWidget,
                       titleMaxLines: null,
                     ),
@@ -576,7 +590,7 @@ class MangaDescription extends HookConsumerWidget {
               ),
             ],
           ),
-        MangaUserTagsRow(mangaId: manga.id),
+        MangaUserTagsRow(manga: manga),
       ],
     );
   }
@@ -725,7 +739,7 @@ class CollapsedSeriesTags extends StatelessWidget {
   final List<String> tags;
   final Widget leading;
   final VoidCallback onExpand;
-  final void Function(BuildContext, String) onTagTap;
+  final ValueChanged<String> onTagTap;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -765,12 +779,7 @@ class CollapsedSeriesTags extends StatelessWidget {
           leading,
           for (final tag in tags.take(count)) ...[
             const SizedBox(width: 8),
-            Builder(
-              builder: (chipContext) => _SeriesGenreChip(
-                label: tag,
-                onTap: () => onTagTap(chipContext, tag),
-              ),
-            ),
+            _SeriesGenreChip(label: tag, onTap: () => onTagTap(tag)),
           ],
           if (count < tags.length) ...[
             const SizedBox(width: 8),
@@ -808,14 +817,14 @@ class CollapsedSeriesTags extends StatelessWidget {
   );
 }
 
-class _SeriesGenreChip extends StatelessWidget {
+class _SeriesGenreChip extends ConsumerWidget {
   const _SeriesGenreChip({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     return HoverTapTarget(
       builder: (context, hovered) => Stack(
@@ -836,6 +845,8 @@ class _SeriesGenreChip extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: onTap,
+                onLongPress: () => copySeriesText(context, ref, label),
+                onSecondaryTap: () => copySeriesText(context, ref, label),
               ),
             ),
           ),

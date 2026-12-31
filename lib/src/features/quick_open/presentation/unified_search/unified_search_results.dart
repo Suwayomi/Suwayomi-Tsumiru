@@ -9,6 +9,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../constants/enum.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
@@ -16,7 +17,14 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../browse_center/domain/source/source_model.dart';
+import '../../../library/data/default_category.dart';
+import '../../../library/domain/category/category_model.dart';
+import '../../../library/domain/library_group.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../../library/presentation/library/controller/library_controller.dart';
+import '../../../library/presentation/library/controller/library_grouping.dart';
+import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../settings/search/settings_search_registry.dart';
 import 'go_to_targets.dart';
@@ -35,8 +43,7 @@ List<GoToTarget> _categoryTargets(WidgetRef ref) => [
     GoToTarget(
       label: (_) => c.name,
       icon: FluentIcons.folder_24_regular,
-      // push rebuilds LibraryScreen for the chosen category; go reuses its current tab controller.
-      navigate: (ctx) => LibraryRoute(categoryId: c.id).push(ctx),
+      navigate: (ctx) => openLibraryTab(ctx, ref, c.id),
     ),
 ];
 
@@ -84,6 +91,7 @@ bool submitUnifiedQuery(
   String query, {
   required bool includeLibrary,
   required VoidCallback close,
+  UnifiedSearchSource? source,
 }) {
   if (query.trim().isEmpty) return false;
   if (includeLibrary) {
@@ -106,13 +114,85 @@ bool submitUnifiedQuery(
     close();
     return true;
   }
-  final plain = plainQueryText(query);
-  if (plain.isNotEmpty) {
-    openGlobalSearch(context, query: plain);
+  final sourceText = sourceHandoffText(query, includeLibrary: includeLibrary);
+  if (sourceText.isNotEmpty) {
+    if (source != null) {
+      openSourceQuerySearch(context, source, sourceText);
+    } else {
+      openGlobalSearch(context, query: sourceText);
+    }
     close();
     return true;
   }
   return false; // pure operator query, nothing typed to hand off
+}
+
+void openSourceQuerySearch(
+  BuildContext context,
+  UnifiedSearchSource source,
+  String text,
+) => pushDetailPage(
+  context,
+  SourceTypeRoute(
+    sourceId: source.id,
+    sourceType: SourceType.SEARCH,
+    query: text,
+  ).location,
+);
+
+void openLibraryTab(
+  BuildContext context,
+  WidgetRef ref,
+  int categoryId, {
+  int groupType = LibraryGroup.byDefault,
+}) {
+  final serial = (ref.read(libraryTabRequestProvider)?.serial ?? 0) + 1;
+  ref.read(libraryTabRequestProvider.notifier).state = (
+    categoryId: categoryId,
+    groupType: groupType,
+    serial: serial,
+  );
+  LibraryRoute(categoryId: categoryId).go(context);
+}
+
+int _firstLibraryTabWithMatches(WidgetRef ref, String query) {
+  final visible =
+      ref.read(visibleCategoryListProvider).value ?? const <CategoryDto>[];
+  final includeAll = shouldShowAllCategoryTab(
+    enabled: ref.read(showAllCategoryTabProvider).ifNull(true),
+    style: ref.read(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs,
+    visibleCount: visible.length,
+  );
+  if (includeAll) return kAllCategoryId;
+  final defaultId = ref.read(defaultCategoryIdProvider).value ?? 0;
+  final library = ref.read(libraryMangaListProvider).value ?? const <MangaDto>[];
+  final matched = {
+    for (final m in library)
+      if (libraryMatchesQuery(m, query)) ...mangaCategoryIds(m, defaultId),
+  };
+  for (final c in visible) {
+    if (matched.contains(c.id)) return c.id;
+  }
+  return kAllCategoryId;
+}
+
+void openLibraryQuery(BuildContext context, WidgetRef ref, String query) {
+  ref.read(libraryQueryProvider.notifier).update(query);
+  final type = ref.read(libraryGroupTypeProvider) ?? kDefaultLibraryGroupType;
+  final groups = ref.read(libraryGroupedTabsProvider).value;
+  if (groups == null ||
+      type == LibraryGroup.byDefault ||
+      type == LibraryGroup.ungrouped) {
+    openLibraryTab(context, ref, _firstLibraryTabWithMatches(ref, query));
+    return;
+  }
+  final library = ref.read(libraryMangaListProvider).value ?? const <MangaDto>[];
+  final matched = {
+    for (final m in library)
+      if (libraryMatchesQuery(m, query)) m.id,
+  };
+  final hit = groups.where((g) => g.mangaIds.any(matched.contains)).firstOrNull;
+  openLibraryTab(context, ref, hit?.id ?? kAllCategoryId, groupType: type);
 }
 
 /// Leading sections use this builder to join keyboard selection before unified result rows.
@@ -183,6 +263,8 @@ class UnifiedSearchResults extends HookConsumerWidget {
     required this.onSetQuery,
     required this.onApplySuggestion,
     required this.selection,
+    this.openedQuery,
+    this.source,
   });
 
   final String query;
@@ -205,6 +287,10 @@ class UnifiedSearchResults extends HookConsumerWidget {
   /// Host-owned selection; keyboard navigation leaves focus in the text field.
   final UnifiedSearchSelection selection;
 
+  final String? openedQuery;
+
+  final UnifiedSearchSource? source;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     useListenable(selection);
@@ -213,14 +299,17 @@ class UnifiedSearchResults extends HookConsumerWidget {
     pinSettingsSearchProviders(ref);
     final caret = this.caret ?? query.length;
     final token = activeTokenAt(query, caret);
-    final suggestions = suggestFor(
-      token,
-      ref.watch(unifiedLibraryFacetsProvider),
-    );
+    final facets = ref.watch(unifiedLibraryFacetsProvider);
+    final suggestions = query == openedQuery
+        ? const <SearchSuggestion>[]
+        : suggestFor(token, facets);
     final hasQuery = query.trim().isNotEmpty;
     final libraryHits = showLibrarySection
         ? ref.watch(unifiedLibraryResultsForProvider(query))
         : const <MangaDto>[];
+    final libraryCount = showLibrarySection
+        ? ref.watch(unifiedLibraryResultCountForProvider(query))
+        : 0;
     final goToHits = matchingGoToTargets(ref, query, l);
     final settingsHits = hasQuery
         ? matchSettingsEntries(
@@ -230,7 +319,10 @@ class UnifiedSearchResults extends HookConsumerWidget {
             isVisible: (e) => e.visible(ref, context),
           )
         : const <SettingsSearchEntry>[];
-    final plainQuery = plainQueryText(query);
+    final sourceText = sourceHandoffText(
+      query,
+      includeLibrary: showLibrarySection,
+    );
 
     final activations = <VoidCallback>[];
     final rowContexts = <int, BuildContext>{};
@@ -351,6 +443,18 @@ class UnifiedSearchResults extends HookConsumerWidget {
                   onTap: onTap,
                 ),
               ),
+            if (libraryCount > libraryHits.length)
+              selectable(
+                action: () {
+                  openLibraryQuery(context, ref, query);
+                  close();
+                },
+                tile: (onTap) => ListTile(
+                  leading: const Icon(FluentIcons.library_24_regular),
+                  title: Text(l.unifiedSearchShowAllLibrary(libraryCount)),
+                  onTap: onTap,
+                ),
+              ),
           ],
           if (goToHits.isNotEmpty) ...[
             SearchSectionHeader(l.unifiedSearchGoToSection),
@@ -390,16 +494,30 @@ class UnifiedSearchResults extends HookConsumerWidget {
                 ),
               ),
           ],
-          if (plainQuery.isNotEmpty) ...[
+          if (sourceText.isNotEmpty) ...[
             const Divider(height: 1),
+            if (source case final s?)
+              selectable(
+                action: () {
+                  openSourceQuerySearch(context, s, sourceText);
+                  close();
+                },
+                tile: (onTap) => ListTile(
+                  leading: const Icon(FluentIcons.globe_search_24_regular),
+                  title: Text(
+                    l.unifiedSearchSourceQuery(s.name, sourceText),
+                  ),
+                  onTap: onTap,
+                ),
+              ),
             selectable(
               action: () {
-                openGlobalSearch(context, query: plainQuery);
+                openGlobalSearch(context, query: sourceText);
                 close();
               },
               tile: (onTap) => ListTile(
                 leading: const Icon(FluentIcons.globe_search_24_regular),
-                title: Text(l.unifiedSearchAllSources(plainQuery)),
+                title: Text(l.unifiedSearchAllSources(sourceText)),
                 onTap: onTap,
               ),
             ),

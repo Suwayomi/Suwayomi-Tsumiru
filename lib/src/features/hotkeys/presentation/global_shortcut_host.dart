@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../migration/presentation/screens/migration_window.dart';
-import '../../quick_open/presentation/search_stack/search_stack_screen.dart';
 import '../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../settings/presentation/general/quick_search_toggle/quick_search_toggle_tile.dart';
@@ -37,6 +36,10 @@ class GlobalShortcutHost extends ConsumerWidget {
   final Widget child;
 
   void _back(BuildContext context, WidgetRef ref) {
+    if (ref.read(unifiedSearchRequestProvider) != null) {
+      closeUnifiedSearch(ref);
+      return;
+    }
     if (ref.read(migrationWindowBusyProvider)) return;
     if (GoRouter.of(context).canPop()) context.pop();
   }
@@ -45,16 +48,15 @@ class GlobalShortcutHost extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void openSearch() {
       if (ref.read(migrationWindowOpenProvider)) return;
-      if (ref.read(quickSearchToggleProvider).ifNull()) {
-        // Skip detached or hidden-branch search fields; fall back to the overlay.
-        final field = ref.read(desktopSearchFocusNodeProvider);
-        if (field != null && desktopSearchNodeIsCurrent(field)) {
-          field.requestFocus();
-          return;
-        }
-        ref.read(unifiedSearchQueryProvider.notifier).state = '';
-        ref.read(quickOpenVisibleProvider.notifier).state = true;
+      if (!ref.read(quickSearchToggleProvider).ifNull()) return;
+      if (ref.read(unifiedSearchRequestProvider) != null) return;
+      // Skip detached or hidden-branch search fields; fall back to the overlay.
+      final field = ref.read(desktopSearchFocusNodeProvider);
+      if (field != null && desktopSearchNodeIsCurrent(field)) {
+        field.requestFocus();
+        return;
       }
+      openUnifiedSearch(ref, query: '');
     }
 
     return Shortcuts(
@@ -66,11 +68,7 @@ class GlobalShortcutHost extends ConsumerWidget {
         actions: {
           EscapeIntent: CallbackAction<EscapeIntent>(
             onInvoke: (_) {
-              if (ref.read(quickOpenVisibleProvider)) {
-                ref.read(quickOpenVisibleProvider.notifier).state = false;
-              } else {
-                _back(context, ref);
-              }
+              _back(context, ref);
               return null;
             },
           ),

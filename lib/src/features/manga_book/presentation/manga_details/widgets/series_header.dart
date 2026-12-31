@@ -16,6 +16,7 @@ import '../../../../settings/presentation/appearance/widgets/show_series_rating/
 import '../../../domain/manga/manga_model.dart';
 import '../controller/manga_details_controller.dart';
 import 'manga_rating_bar.dart';
+import 'series_search_links.dart';
 
 class SeriesAppBarTitle extends StatelessWidget {
   const SeriesAppBarTitle({super.key, required this.title});
@@ -180,10 +181,18 @@ class SeriesHeader extends ConsumerWidget {
                           ],
                           InkWell(
                             onTap: manga.author.isNotBlank
-                                ? () => openGlobalSearch(
-                                    context,
-                                    query: manga.author,
+                                ? () => openSeriesFilterSearch(
+                                    ref,
+                                    manga,
+                                    key: 'author',
+                                    value: manga.author!,
                                   )
+                                : null,
+                            onLongPress: manga.author.isNotBlank
+                                ? () => copySeriesText(context, ref, manga.author!)
+                                : null,
+                            onSecondaryTap: manga.author.isNotBlank
+                                ? () => copySeriesText(context, ref, manga.author!)
                                 : null,
                             child: Text(
                               manga.author ?? context.l10n.unknownAuthor,

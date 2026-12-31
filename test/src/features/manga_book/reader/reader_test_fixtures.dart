@@ -10,9 +10,10 @@ import 'package:tsumiru/src/features/manga_book/domain/manga/graphql/__generated
 import 'package:tsumiru/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tsumiru/src/graphql/__generated__/schema.graphql.dart';
 
-MangaDto testManga() => Fragment$MangaDto(
+MangaDto testManga({String? author}) => Fragment$MangaDto(
   id: 1,
   title: 'Test Manga',
+  author: author,
   chapters: Fragment$MangaDto$chapters(totalCount: 0),
   genre: const [],
   initialized: true,
