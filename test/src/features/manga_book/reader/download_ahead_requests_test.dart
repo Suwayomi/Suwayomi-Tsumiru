@@ -246,6 +246,45 @@ void main() {
     ]);
   });
 
+  test(
+    'reading again asks for the chapters that follow, read or not',
+    () async {
+      // Chapters 1 to 6 were read before; only the first two are downloaded.
+      list = [
+        for (final c in list)
+          chapter(c.id, downloaded: c.user.isDownloaded, read: c.id <= 6),
+      ];
+      for (var reading = 1; reading <= 5; reading++) {
+        await read(reading: reading);
+        onServer = {...onServer, ...queued};
+        queued = {};
+      }
+      expect(enqueued, [
+        [3, 4],
+        [5],
+        [6],
+        [7],
+        [8],
+      ]);
+    },
+  );
+
+  test('from an unread chapter, read ones are still skipped', () async {
+    list = [
+      for (final c in list)
+        chapter(
+          c.id,
+          downloaded: c.user.isDownloaded,
+          read: c.id == 1 || c.id == 3,
+        ),
+    ];
+    onServer = {1, 2, 3};
+    await read(reading: 2);
+    expect(enqueued, [
+      [4, 5, 6],
+    ]);
+  });
+
   test('a list sorted the other way is followed too', () async {
     list = list.reversed.toList();
     onServer = {1, 2, 3, 4};

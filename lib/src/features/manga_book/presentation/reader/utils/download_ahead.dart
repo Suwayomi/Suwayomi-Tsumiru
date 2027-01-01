@@ -11,7 +11,10 @@ import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../downloads/controller/downloads_controller.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
 
-/// The next [limit] unread chapters, once a quarter of [chapter] is read.
+/// The next [limit] chapters, once a quarter of [chapter] is read.
+///
+/// Only the unread ones, unless [chapter] was read before: someone reading a
+/// series again needs the chapters that follow, not the first unread one.
 List<ChapterDto> _chaptersAhead({
   required ChapterDto chapter,
   required List<ChapterDto> chapters,
@@ -30,9 +33,12 @@ List<ChapterDto> _chaptersAhead({
   if (index < 0 || nextIndex < 0 || (nextIndex - index).abs() != 1) return [];
   final step = nextIndex - index;
   return [
-    for (var i = nextIndex; i >= 0 && i < chapters.length; i += step)
-      chapters[i],
-  ].where((item) => !item.user.isRead).take(limit).toList();
+        for (var i = nextIndex; i >= 0 && i < chapters.length; i += step)
+          chapters[i],
+      ]
+      .where((item) => chapter.user.isRead || !item.user.isRead)
+      .take(limit)
+      .toList();
 }
 
 List<int> chapterIdsForDownloadAhead({
