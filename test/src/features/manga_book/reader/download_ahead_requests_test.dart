@@ -53,10 +53,15 @@ void main() {
   late bool silent;
   Completer<void>? gate;
 
-  ChapterDto chapter(int id, {bool downloaded = false, bool read = false}) {
+  ChapterDto chapter(
+    int id, {
+    bool downloaded = false,
+    bool read = false,
+    int pages = 20,
+  }) {
     final base = testChapter(id: id);
     return base.copyWith(
-      pageCount: 20,
+      pageCount: pages,
       user: base.user.copyWith(isDownloaded: downloaded, isRead: read),
     );
   }
@@ -287,9 +292,11 @@ void main() {
     late List<(String, Map<String, dynamic>)> sent;
     late GraphQLClient client;
     late WidgetRef ref;
+    late Set<int> stored;
 
     setUp(() {
       sent = [];
+      stored = {1, 2, 3};
       client = GraphQLClient(
         cache: GraphQLCache(),
         defaultPolicies: DefaultPolicies(
@@ -310,8 +317,8 @@ void main() {
               'chapters': {
                 '__typename': 'ChapterNodeList',
                 'nodes': [
-                  for (final id in [1, 2, 3, 4])
-                    chapter(id, downloaded: id != 4).toJson(),
+                  for (final id in request.variables['filter']['id']['in'])
+                    chapter(id, downloaded: stored.contains(id)).toJson(),
                 ],
               },
             },
@@ -322,6 +329,7 @@ void main() {
 
     Future<void> open(
       WidgetTester tester, {
+      int reading = 1,
       int limit = 3,
       bool offline = false,
       bool unreachable = false,
@@ -342,12 +350,12 @@ void main() {
           ),
           mangaChapterListWithFilterProvider(
             mangaId: 1,
-            keepChapterId: 1,
+            keepChapterId: reading,
           ).overrideWithValue(AsyncData(list)),
           getNextAndPreviousChaptersProvider(
             mangaId: 1,
-            chapterId: 1,
-          ).overrideWithValue((first: list[1], second: null)),
+            chapterId: reading,
+          ).overrideWithValue((first: list[reading], second: null)),
         ],
         child: Consumer(
           builder: (context, value, _) {
@@ -358,9 +366,9 @@ void main() {
       ),
     );
 
-    Future<void> readAll() async {
+    Future<void> readAll({int reading = 1, int pages = 20}) async {
       for (var page = 0; page < 20; page++) {
-        await downloadAhead(ref, 1, 1, page);
+        await downloadAhead(ref, 1, reading, page, pageCount: pages);
       }
     }
 
@@ -392,6 +400,46 @@ void main() {
       await open(tester, queue: const AsyncLoading());
       await readAll();
       expect(sent, isEmpty);
+    });
+
+    testWidgets('a chapter never opened before the session counts too', (
+      tester,
+    ) async {
+      // The server does not know its pages before it downloads or opens it.
+      list = [
+        for (final c in list)
+          chapter(c.id, downloaded: c.id <= 2, pages: c.id <= 2 ? 20 : -1),
+      ];
+      stored = {1, 2, 3, 4, 5};
+      await open(tester, reading: 3);
+      for (var page = 0; page < 5; page++) {
+        await downloadAhead(ref, 1, 3, page, pageCount: 20);
+      }
+      expect(sent, isEmpty);
+      await readAll(reading: 3);
+      expect(sent.map((s) => s.$1), ['GetChapterPage', 'enqueue']);
+      expect(sent.last.$2, {
+        'ids': [6],
+      });
+    });
+
+    testWidgets('the quarter is counted on the pages the reader loaded', (
+      tester,
+    ) async {
+      await open(tester);
+      // The list says 20 pages.
+      for (var page = 0; page < 15; page++) {
+        await downloadAhead(ref, 1, 1, page, pageCount: 60);
+      }
+      expect(sent, isEmpty);
+      await downloadAhead(ref, 1, 1, 15, pageCount: 60);
+      expect(sent, hasLength(2));
+    });
+
+    testWidgets('without loaded pages, the list decides', (tester) async {
+      await open(tester);
+      await readAll(pages: 0);
+      expect(sent.map((s) => s.$1), ['GetChapterPage', 'enqueue']);
     });
 
     testWidgets('another server is checked again', (tester) async {

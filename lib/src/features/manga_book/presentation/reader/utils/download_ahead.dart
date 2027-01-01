@@ -158,11 +158,14 @@ final _downloadAheadRequestsProvider = Provider<DownloadAheadRequests>((ref) {
   return DownloadAheadRequests();
 });
 
+/// [pageCount] is what the reader loaded: the list has none for a chapter that
+/// was neither opened nor downloaded before the series was opened.
 Future<void> downloadAhead(
   WidgetRef ref,
   int mangaId,
   int chapterId,
   int pageIndex, {
+  required int pageCount,
   String? readerScanlatorGroup,
 }) async {
   if (ref.read(viewOfflineNowProvider) || ref.read(serverUnreachableProvider)) {
@@ -191,7 +194,9 @@ Future<void> downloadAhead(
   await ref
       .read(_downloadAheadRequestsProvider)
       .request(
-        chapter: chapter,
+        chapter: pageCount > 0
+            ? chapter.copyWith(pageCount: pageCount)
+            : chapter,
         chapters: chapters,
         nextChapter: ref
             .read(
