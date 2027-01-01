@@ -9,6 +9,7 @@ import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/data/graphql/__generated__/account.graphql.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/auth/data/auth_session_status.dart';
+import 'package:tsumiru/src/features/browse_center/presentation/extension/controller/extension_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/category/controller/edit_category_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/library_controller.dart';
 import 'package:tsumiru/src/features/library/presentation/library/controller/library_manga_list.dart';
@@ -111,6 +112,9 @@ void main() {
         libraryMangaListProvider.overrideWith((ref) async => []),
         visibleCategoryListProvider.overrideWithValue(const AsyncData([])),
         failedUpdateCountProvider.overrideWithValue(const AsyncData(0)),
+        privateInstallsSupportedProvider.overrideWithValue(
+          const AsyncData(false),
+        ),
         updatesRepositoryProvider.overrideWithValue(ScreenUpdatesRepository()),
         currentAccountProvider.overrideWithValue(account),
         settledAccountAccessProvider.overrideWithValue(

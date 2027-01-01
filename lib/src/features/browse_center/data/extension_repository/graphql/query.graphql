@@ -5,9 +5,6 @@ mutation UpdateExtension($id: String!, $install: Boolean = false, $uninstall: Bo
     input: {id: $id, patch: {install: $install, uninstall: $uninstall, update: $update}}
   ) {
     clientMutationId
-    extension {
-      ...ExtensionDto
-    }
   }
 }
 
@@ -16,16 +13,33 @@ mutation UpdateExtensions($ids: [String!]!, $update: Boolean = false) {
     input: {ids: $ids, patch: {update: $update}}
   ) {
     clientMutationId
-    extensions {
-      ...ExtensionDto
-    }
   }
 }
 
 mutation InstallExternalExtension($extensionFile: Upload!) {
   installExternalExtension(input: {extensionFile: $extensionFile}) {
     clientMutationId
-    extension {
+  }
+}
+
+mutation InstallExtensionPrivately($id: String!) {
+  updateExtension(
+    input: {id: $id, patch: {install: true, installPrivately: true}}
+  ) {
+    clientMutationId
+  }
+}
+
+mutation InstallExternalExtensionPrivately($extensionFile: Upload!) {
+  installExternalExtension(input: {extensionFile: $extensionFile, installPrivately: true}) {
+    clientMutationId
+  }
+}
+
+mutation FetchExtensionListPrivate {
+  fetchExtensions(input: {}) {
+    clientMutationId
+    extensions {
       ...ExtensionDto
     }
   }

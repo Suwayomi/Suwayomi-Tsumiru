@@ -15,6 +15,8 @@ Fragment$ExtensionDto extensionFromStoreDto(Fragment$StoreExtensionDto d) =>
       isInstalled: d.isInstalled,
       contentWarning: d.contentWarning,
       isObsolete: d.isObsolete,
+      isPrivate: false,
+      isPrivateOwner: false,
       lang: d.lang,
       name: d.name,
       pkgName: d.pkgName,

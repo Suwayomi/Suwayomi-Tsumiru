@@ -236,6 +236,10 @@ class AccountCodesScreen extends HookConsumerWidget {
                                         [
                                           if (code.user != null)
                                             code.user!.username,
+                                          if (code.createdBy.username.isNotBlank)
+                                            context.l10n.accountCodeIssuedBy(
+                                              code.createdBy.username,
+                                            ),
                                           accountCodeExpiry(
                                             context,
                                             code.expiresAt,
@@ -246,6 +250,7 @@ class AccountCodesScreen extends HookConsumerWidget {
                                                 ? context.l10n.none
                                                 : accountPermissionLabels(
                                                         context,
+                                                        ref,
                                                       ).entries
                                                       .where(
                                                         (entry) => permissions

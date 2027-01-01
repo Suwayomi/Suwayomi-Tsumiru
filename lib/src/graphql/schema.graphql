@@ -627,6 +627,15 @@ type DeleteSourceMetasPayload {
   sources: [SourceType!]!
 }
 
+input DeleteUserInput {
+  clientMutationId: String
+  userId: Int!
+}
+
+type DeleteUserPayload {
+  clientMutationId: String
+}
+
 input DequeueChapterDownloadInput {
   clientMutationId: String
   id: Int!
@@ -911,6 +920,8 @@ type ExtensionType {
   isInstalled: Boolean!
   isNsfw: Boolean! @deprecated(reason: "Removed in extension api v1.6, replace with contentWarning")
   isObsolete: Boolean!
+  isPrivate: Boolean!
+  isPrivateOwner: Boolean!
   jarUrl: String
   lang: String!
   name: String!
@@ -1058,6 +1069,7 @@ enum IncludeOrExclude {
 input InstallExternalExtensionInput {
   clientMutationId: String
   extensionFile: Upload!
+  installPrivately: Boolean
 }
 
 type InstallExternalExtensionPayload {
@@ -1557,6 +1569,7 @@ type Mutation {
   revokeUserCode(input: RevokeUserCodeInput!): RevokeUserCodePayload!
   setPassword(input: SetPasswordInput!): SetPasswordPayload!
   updateUser(input: UpdateUserInput!): UpdateUserPayload!
+  deleteUser(input: DeleteUserInput!): DeleteUserPayload!
   resetUserSettings(input: ResetUserSettingsInput!): ResetUserSettingsPayload!
   setUserSettings(input: SetUserSettingsInput!): SetUserSettingsPayload!
   clearCookiesAndCache(input: ClearCookiesAndCacheInput): ClearCookiesAndCachePayload!
@@ -3050,6 +3063,7 @@ input UpdateExtensionInput {
 
 input UpdateExtensionPatchInput {
   install: Boolean
+  installPrivately: Boolean
   uninstall: Boolean
   update: Boolean
 }
@@ -3320,6 +3334,7 @@ enum UserPermission {
   INSTALL_EXTENSIONS
   INSTALL_EXTERNAL_EXTENSIONS
   UNINSTALL_EXTENSIONS
+  VIEW_PRIVATE_EXTENSIONS
   DOWNLOAD_CHAPTERS
   ACCESS_NSFW
   MANAGE_SETTINGS

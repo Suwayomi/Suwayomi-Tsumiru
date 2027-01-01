@@ -14,7 +14,6 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart'
     show ChapterMenuRow;
@@ -22,6 +21,7 @@ import '../../../domain/extension/extension_model.dart';
 import '../../source/controller/source_controller.dart';
 import '../controller/extension_actions.dart';
 import 'extension_info_dialog.dart';
+import 'extension_install_dialogs.dart';
 
 Future<void> showExtensionContextMenu({
   required BuildContext context,
@@ -36,12 +36,7 @@ Future<void> showExtensionContextMenu({
       );
 
   Future<void> uninstall() async {
-    if (!await confirmAction(
-          context,
-          title: context.l10n.uninstall,
-          message: context.l10n.confirmUninstallMessage,
-          action: context.l10n.uninstall,
-        ) ||
+    if (!await confirmExtensionUninstall(context, ref, extension) ||
         !context.mounted) {
       return;
     }
@@ -53,6 +48,8 @@ Future<void> showExtensionContextMenu({
   final canUninstall = access.allows(Enum$UserPermission.UNINSTALL_EXTENSIONS);
   final installed = extension.isInstalled.ifNull();
   final hasUpdate = extension.hasUpdate.ifNull();
+  final showReinstall = extension.showsReinstall(access);
+  final showUninstall = extension.showsUninstall(access);
 
   final extensionSources =
       ref
@@ -93,7 +90,8 @@ Future<void> showExtensionContextMenu({
             label: context.l10n.settings,
           ),
         ),
-      const PopupMenuDivider(),
+      if (hasUpdate || !installed || showReinstall || showUninstall)
+        const PopupMenuDivider(),
       if (hasUpdate)
         PopupMenuItem(
           enabled: canInstall,
@@ -104,36 +102,48 @@ Future<void> showExtensionContextMenu({
           ),
         ),
       if (installed) ...[
-        PopupMenuItem(
-          enabled: canInstall && canUninstall,
-          onTap: () => guard(
-            (actions) => actions.reinstall(
-              extension.pkgName,
-              languageCode: extension.language?.code,
+        if (showReinstall)
+          PopupMenuItem(
+            enabled: canInstall && canUninstall,
+            onTap: () => guard(
+              (actions) => actions.reinstall(
+                extension.pkgName,
+                languageCode: extension.language?.code,
+                privately: extension.isPrivate,
+              ),
+            ),
+            child: ChapterMenuRow(
+              icon: FluentIcons.arrow_clockwise_24_regular,
+              label: context.l10n.reinstall,
             ),
           ),
-          child: ChapterMenuRow(
-            icon: FluentIcons.arrow_clockwise_24_regular,
-            label: context.l10n.reinstall,
+        if (showUninstall)
+          PopupMenuItem(
+            enabled: canUninstall,
+            onTap: uninstall,
+            child: _RedMenuRow(
+              icon: FluentIcons.delete_24_regular,
+              label: '${context.l10n.uninstall}...',
+            ),
           ),
-        ),
-        PopupMenuItem(
-          enabled: canUninstall,
-          onTap: uninstall,
-          child: _RedMenuRow(
-            icon: FluentIcons.delete_24_regular,
-            label: '${context.l10n.uninstall}...',
-          ),
-        ),
       ] else
         PopupMenuItem(
           enabled: canInstall,
-          onTap: () => guard(
-            (actions) => actions.install(
-              extension.pkgName,
-              languageCode: extension.language?.code,
-            ),
-          ),
+          onTap: () async {
+            final privately = await askInstallPrivately(
+              context,
+              ref,
+              extension.name,
+            );
+            if (privately == null || !context.mounted) return;
+            await guard(
+              (actions) => actions.install(
+                extension.pkgName,
+                languageCode: extension.language?.code,
+                privately: privately,
+              ),
+            );
+          },
           child: ChapterMenuRow(
             icon: FluentIcons.arrow_circle_down_24_regular,
             label: context.l10n.install,
