@@ -189,6 +189,7 @@ class ReaderScreen extends HookConsumerWidget {
           mangaId,
           chapterValue.id,
           index,
+          pageCount: chapterPagesValue.pages.length,
           readerScanlatorGroup: readerScanlatorGroup,
         ).catchError((Object error) {
           debugPrint('$error');

@@ -316,12 +316,14 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
     }
 
     void scheduleVisibleProgress(int chapterId, int rel) {
+      final pageCount = loadedById(chapterId)?.pages.pages.length ?? 0;
       unawaited(
         downloadAhead(
           ref,
           manga.id,
           chapterId,
           rel,
+          pageCount: pageCount,
           readerScanlatorGroup: readerScanlatorGroup,
         ).catchError((Object error) {
           debugPrint('$error');
@@ -338,7 +340,6 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         generation: generation,
       );
       progressDebounce.value?.cancel();
-      final pageCount = loadedById(chapterId)?.pages.pages.length ?? 0;
       if (rel >= (pageCount - 1) && pageCount > 0) {
         unawaited(writeVisibleProgress(chapterId, rel, generation));
       } else {
