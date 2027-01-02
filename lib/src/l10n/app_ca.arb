@@ -4945,5 +4945,42 @@
             }
         }
     },
-    "localServerChannelDowngradeBody": "Tornar del canal «Vista prèvia» al canal «Estable» pot fallar si la versió de vista prèvia ha actualitzat l'esquema de la base de dades. Tsumiru fa automàticament una còpia de seguretat de database.mv.db abans de canviar, i podeu tornar a «Vista prèvia» si cal."
+    "localServerChannelDowngradeBody": "Tornar del canal «Vista prèvia» al canal «Estable» pot fallar si la versió de vista prèvia ha actualitzat l'esquema de la base de dades. Tsumiru fa automàticament una còpia de seguretat de database.mv.db abans de canviar, i podeu tornar a «Vista prèvia» si cal.",
+    "setAsDefault": "Estableix com a predeterminat",
+    "setAsDefaultMessage": "Voleu fer servir el filtre i l'ordenació d'aquesta sèrie per a totes les sèries que no hàgiu canviat?",
+    "clearSeriesFilterMessage": "Voleu esborrar el filtre i l'ordenació d'aquesta sèrie i fer servir els predeterminats?",
+    "localServerLanAccessSignInSubtitle": "Permet que els telèfons i altres dispositius de la xarxa s'hi connectin mentre Tsumiru està obert. Inicien la sessió amb el vostre compte del servidor.",
+    "muteNotifications": "Silencia les notificacions",
+    "unmuteNotifications": "Deixa de silenciar les notificacions",
+    "notificationsMutedForSeries": "Notificacions silenciades per a aquesta sèrie",
+    "notificationsOnForSeries": "Notificacions activades per a aquesta sèrie",
+    "migrationUnmatchedWarning": "{count, plural, =1{1 capítol amb progrés no és a la font nova. El seu progrés no es traspassarà.} other{{count} capítols amb progrés no són a la font nova. El seu progrés no es traspassarà.}}",
+    "@migrationUnmatchedWarning": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "unifiedSearchSourceQuery": "Cerca «{query}» a {source}",
+    "@unifiedSearchSourceQuery": {
+        "description": "Row that searches one source for the current query",
+        "placeholders": {
+            "source": {
+                "type": "String"
+            },
+            "query": {
+                "type": "String"
+            }
+        }
+    },
+    "unifiedSearchShowAllLibrary": "Mostra'ls tots ({count}) a la biblioteca",
+    "@unifiedSearchShowAllLibrary": {
+        "description": "Row after the capped Library results that opens the full Library for the query",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    }
 }
