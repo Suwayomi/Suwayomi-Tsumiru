@@ -140,7 +140,7 @@
     "@credentials": {
         "description": "Popup title and Button text to enter Authentication credentials"
     },
-    "daysAgo": "{days} дней назад",
+    "daysAgo": "{days, plural, =1{1 день назад} other{{days} дней назад}}",
     "@daysAgo": {
         "description": "Days ago text to show the release date of manga"
     },
@@ -575,7 +575,7 @@
     "@readerSwipeChapterToggle": {
         "description": "Switch title to toggle `swipe to change chapter` in reader screen"
     },
-    "readerSwipeChapterToggleDescription": "Зажмите ЛКМ и проведите по экрану, чтобы переключить главу в читалке",
+    "readerSwipeChapterToggleDescription": "Проведите по экрану, чтобы переключить главу в читалке",
     "@readerSwipeChapterToggleDescription": {
         "description": "Switch tile description for, toggle `swipe to change chapter` in reader screen"
     },
@@ -1089,7 +1089,7 @@
     "readerModeChipLongStrip": "Длинные страницы",
     "possibleDuplicatesBody": "В вашей библиотеке есть серии с похожим названием.\n\nВыберите серию, чтобы её перенести, или же добавить как дупликат.",
     "notificationsWifiOnly": "Только по Wi-Fi",
-    "updatingLibrary": "Обновление библиотеки",
+    "updatingLibrary": "Обновление библиотеки…",
     "withCompletedStatus": "Со статусом «Завершено»",
     "scrollAmountTiny": "Очень маленький",
     "scrollAmountSmall": "Маленький",
@@ -1121,7 +1121,7 @@
     "noMoreChaptersAhead": "Следующей главы нет",
     "settingsSearchHint": "Поиск настроек",
     "accountPermissionDenied": "У вашей учётной записи нет прав на это действие.",
-    "migrationIdentityUnavailable": "Перед миграцией подключитесь к серверу и войдите.",
+    "migrationIdentityUnavailable": "Перед переносом подключитесь к серверу и войдите.",
     "accountSettingsUnavailable": "Не удалось проверить настройки аккаунта. Переподключитесь и повторите попытку.",
     "manageSettingsPermissionRequired": "Нужны права на управление настройками сервера.",
     "authTypeUiLogin": "Вход через UI (рекомендуется)",
@@ -1996,7 +1996,7 @@
         "description": "Menu item: open the manga page on the original source website"
     },
     "openInBrowser": "Открыть в браузере",
-    "openOnServer": "Открыть на сервере",
+    "openOnServer": "Открыть в web UI",
     "@openOnServer": {
         "description": "Menu item: open the manga in the Suwayomi server WebUI"
     },
@@ -2111,7 +2111,7 @@
     "migrateTracking": "Перенести трекинг",
     "migrateReaderSettings": "Настройки читалки",
     "migrateOfflineSettings": "Правило офлайн-хранения",
-    "migrationSettings": "Настройки миграции",
+    "migrationSettings": "Настройки переноса",
     "bulkMigrationTitle": "Перенести источники",
     "migrationSelectSourcesTitle": "Выберите источники",
     "migrationListTitleProgress": "Перенос ({done}/{total})",
@@ -2125,7 +2125,7 @@
             }
         }
     },
-    "migrationDataUnavailable": "Эта миграция не была восстановлена. Вернитесь назад и запустите её снова.",
+    "migrationDataUnavailable": "Этот перенос не был восстановлен. Вернитесь назад и запустите его снова.",
     "migrationLatestChapter": "Последняя глава: {chapter}",
     "@migrationLatestChapter": {
         "placeholders": {
@@ -2283,7 +2283,7 @@
     "notificationsHideContentSubtitle": "Показывать только количество, без названий и обложек",
     "notificationsCheckNow": "Проверить сейчас",
     "notificationsReliabilityNote": "Проверки выполняются периодически, а не мгновенно. Некоторые устройства ограничивают фоновые обновления.",
-    "errorGettingMigrationSources": "Не удалось получить источники для миграции",
+    "errorGettingMigrationSources": "Не удалось получить источники для переноса",
     "errorSearchingMangaInSource": "Не удалось найти мангу в источнике",
     "errorFetchingSourceManga": "Не удалось получить мангу из источника",
     "errorSourceMangaNotFound": "Манга в источнике не найдена",
@@ -3584,7 +3584,7 @@
     "shareChapterLink": "Поделиться ссылкой на главу",
     "pushKoReaderProgress": "Отправить прогресс в KOReader",
     "pullKoReaderProgress": "Забрать прогресс из KOReader",
-    "koSyncLocationPrompt": "Синхронизировать на страницу {page} с устройства «{device}»?",
+    "koSyncLocationPrompt": "Синхронизировать страницу {page} с устройства '{device}'?",
     "@koSyncLocationPrompt": {
         "placeholders": {
             "page": {
@@ -3909,5 +3909,279 @@
     "savedSearchInvalid": "Сохранённый поиск недействителен: фильтры источника изменились",
     "@savedSearchInvalid": {
         "description": "Toast shown when a saved search no longer matches the source filters."
-    }
+    },
+    "noNewChapters": "Нет новых глав",
+    "loadAheadOnlyOverWifi": "Предварительная загрузка только по Wi-Fi",
+    "@loadAheadOnlyOverWifi": {
+        "description": "Reader toggle: limit preloading to nearby pages on mobile data"
+    },
+    "loadAheadOnlyOverWifiSubtitle": "Экономит мобильный трафик, загружая только соседние страницы",
+    "@loadAheadOnlyOverWifiSubtitle": {
+        "description": "Subtitle for Load ahead only on Wi-Fi reader toggle"
+    },
+    "enterFullscreen": "Войти в полноэкранный режим",
+    "@enterFullscreen": {
+        "description": "Tooltip for entering desktop fullscreen mode"
+    },
+    "exitFullscreen": "Выйти из полноэкранного режима",
+    "@exitFullscreen": {
+        "description": "Tooltip for exiting desktop fullscreen mode"
+    },
+    "noNewChaptersMonths": "{count}мес.",
+    "@noNewChaptersMonths": {
+        "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "4"
+            }
+        }
+    },
+    "checkForUpdatesOnLaunch": "Проверять обновления при запуске",
+    "@checkForUpdatesOnLaunch": {
+        "description": "About setting toggle to check GitHub for new app releases when the app starts"
+    },
+    "defaultCategoryOption": "По умолчанию",
+    "@defaultCategoryOption": {
+        "description": "Option representing the built-in uncategorised Default category"
+    },
+    "einkModeTurnOnMessage": "Изменяет тему, анимацию перелистывания, фон читалки и мигание при смене страницы. При выключении вернутся исходные настройки.",
+    "einkModeTurnOn": "Включить",
+    "einkModeTurnOff": "Выключить",
+    "pageNumber": "Страница {current}",
+    "@pageNumber": {
+        "description": "Current page label when total page count is unknown",
+        "placeholders": {
+            "current": {
+                "type": "int",
+                "example": "1"
+            }
+        }
+    },
+    "goToPage": "Перейти на страницу",
+    "@goToPage": {
+        "description": "Title of the dialog to jump to a specific page"
+    },
+    "go": "Перейти",
+    "@go": {
+        "description": "Confirm button label for jumping to a page"
+    },
+    "localServerStatusError": "Ошибка",
+    "einkMode": "E-ink режим",
+    "einkModeTurnOnTitle": "Включить E-ink режим?",
+    "einkModeOnTitle": "E-ink режим включён",
+    "einkModeOnMessage": "Tsumiru обнаружил e-ink экран и переключился на черно-белый режим без анимации. Это можно изменить в Настройки > Внешний вид.",
+    "einkOfferTitle": "Включить E-ink режим?",
+    "navigationSide": "Панель навигации",
+    "@navigationSide": {
+        "description": "Setting title for the side of the screen that holds navigation on tablets and unfolded phones"
+    },
+    "navigationSideDefault": "По умолчанию",
+    "@navigationSideDefault": {
+        "description": "Navigation side option that follows the app language direction"
+    },
+    "navigationSideLeft": "Слева",
+    "@navigationSideLeft": {
+        "description": "Navigation side option that places navigation on the left edge"
+    },
+    "navigationSideRight": "Справа",
+    "@navigationSideRight": {
+        "description": "Navigation side option that places navigation on the right edge"
+    },
+    "getAppsAllDownloads": "Все инструкции по загрузке и установке",
+    "pageGap": "Разрыв страницы",
+    "@pageGap": {
+        "description": "Slider title for the gap between pages in Long strip with gaps"
+    },
+    "categoryAssignFailed": "Добавлено в библиотеку без назначения категории",
+    "@categoryAssignFailed": {
+        "description": "Error toast when bulk-adding succeeds but applying categories fails"
+    },
+    "downloadingWithProgress": "Загрузка ({percent}%)",
+    "@downloadingWithProgress": {
+        "description": "Update download button while APK bytes arrive",
+        "placeholders": {
+            "percent": {
+                "type": "int"
+            }
+        }
+    },
+    "einkModeOnBooxNote": "На Boox отключите заморозку Tsumiru в настройках заморозки экрана приложений, чтобы обновления библиотеки могли протекать в фоновом режиме.",
+    "einkOfferMessage": "Похоже, это e-ink читалка. Режим E-ink переключает в чёрно-белый формат без анимации, и изменяет фон читалки и обновление экрана. Это можно изменить позже в Настройки > Внешний вид.",
+    "einkOfferTurnOn": "Включить",
+    "showUpdatesBadge": "Показать количество непрочитанного на Иконке обновлений",
+    "inAppUpdateFailed": "Не удалось получить обновление. Повторите попытку или получите его на GitHub.",
+    "@inAppUpdateFailed": {
+        "description": "Error line in the app update dialog when the in-app APK download or install fails"
+    },
+    "showRating": "Показать рейтинг",
+    "@showRating": {
+        "description": "Appearance setting toggling the star rating selector on the series page"
+    },
+    "navigationBar": "Панель навигации",
+    "@navigationBar": {
+        "description": "Appearance settings section heading for navigation bar toggles"
+    },
+    "showUpdatesInNav": "Показывать обновления в панели навигации",
+    "@showUpdatesInNav": {
+        "description": "Appearance setting toggling the Updates tab in the navigation bar"
+    },
+    "showHistoryInNav": "Показывать историю в панели навигации",
+    "@showHistoryInNav": {
+        "description": "Appearance setting toggling the History tab in the navigation bar"
+    },
+    "showDownloadsInNav": "Показывать загрузки в панели навигации",
+    "@showDownloadsInNav": {
+        "description": "Appearance setting toggling the Downloads tab in the navigation bar"
+    },
+    "navBarMaxTabsHint": "Закройте вкладку, чтобы добавить эту",
+    "@navBarMaxTabsHint": {
+        "description": "Hint shown on a disabled optional navigation bar toggle when the 5-tab phone limit is reached"
+    },
+    "alwaysShowNavLabels": "Всегда показывать метки навигации",
+    "@alwaysShowNavLabels": {
+        "description": "Appearance setting toggling whether unselected navigation bar items show text labels"
+    },
+    "longStripSidePadding": "Боковой отступ",
+    "@longStripSidePadding": {
+        "description": "Slider title text for Long strip side padding"
+    },
+    "longStripGapsSidePadding": "Боковой отступ с интервалами",
+    "@longStripGapsSidePadding": {
+        "description": "Slider title text for Long strip side padding with gaps"
+    },
+    "localServerSwitchFolderBody": "Локальный сервер будет перезапущен с использованием {folder}. Ваша предыдущая папка не будет удалена.",
+    "@localServerSwitchFolderBody": {
+        "placeholders": {
+            "folder": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestart": "Перезапустить сервер",
+    "localServerCheckUpdate": "Проверить наличие обновления сервера",
+    "localServerUpdateReady": "Обновление {version} готово",
+    "@localServerUpdateReady": {
+        "placeholders": {
+            "version": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestartToUpdate": "Перезагрузить для обновления",
+    "migrationRecentChapters": "Последние главы",
+    "installFromFile": "Установить из файла",
+    "@installFromFile": {
+        "description": "Button that installs an extension from an APK file on the Extensions tab"
+    },
+    "accountUseInviteCode": "Использовать код приглашения",
+    "accountSignOutConfirmationWeb": "Выйти из этого аккаунта?",
+    "getTsumiruApps": "Скачать приложения Tsumiru",
+    "getAppsSubtitle": "Офлайн чтение и встроенные элементы управления на всех ваших устройствах.",
+    "getAppsLinuxMeta": "Flathub Applmage",
+    "getAppsWindowsMeta": "ZIP (x64)",
+    "getAppsAndroidMeta": "APK · Obtainium",
+    "offlineStorageSwitchTitle": "Изменить путь хранилища?",
+    "localServerPortOutOfRange": "Порт должен находиться в диапазоне от 1024 до 65535.",
+    "localServerPortUnavailable": "Порт {port} уже используется или заблокирован системой. Выберите другой порт.",
+    "@localServerPortUnavailable": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerPortReset": "Использовать по умолчанию",
+    "localServerLanAccess": "Разрешить доступ к локальной сети",
+    "localServerLanAccessSubtitle": "Разрешить телефонам и другим устройствам подключаться к вашей сети, пока Tsumiru открыт. Любой пользователь вашей сети может получить доступ к библиотеке без пароля.",
+    "localServerLanAccessSignInSubtitle": "Разрешить телефонам и другим устройствам в вашей сети подключаться, пока Tsumiru открыт. Они будут входить в систему, используя вашу учетную запись сервера.",
+    "localServerLanAddress": "Сетевой адрес",
+    "localServerLanUnavailable": "IP-адрес локальной сети не найден",
+    "localServerPortDefault": "{port} (по умолчанию)",
+    "@localServerPortDefault": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerStatusDownloadingServer": "Загрузка Suwayomi-Server…",
+    "localServerChooseFolder": "Выбрать папку",
+    "localServerOpenFolder": "Открыть папку",
+    "localServerResetFolder": "Использовать папку по умолчанию",
+    "localServerNasWarningBody": "База данных Suwayomi (H2) может повредиться при размещении на сетевом диске, если соединение прервётся. Храните папку с данными на локальном диске, а папку «Загрузки», «Локальный источник» или «Резервные копии» — на сетевом хранилище NAS.",
+    "localServerPortalWarningTitle": "Убедитесь, что эта папка на локальном диске",
+    "localServerPortalWarningBody": "Flatpak не может определить, находится ли эта папка локально или на сетевом ресурсе. База данных Suwayomi (H2) может быть повреждена при разрыве сетевого соединения; храните папку с данными на локальном диске, а для папок «Загрузки», «Локальные источники» или «Резервные копии» используйте ваш NAS.",
+    "localServerUpdateCheckFailed": "Не удалось проверить наличие обновлений сервера",
+    "localServerViewLog": "Журнал сервера",
+    "offlineStorageSdUninstallWarning": "При удалении Tsumiru Android удаляет загруженные файлы с SD-карты.",
+    "offlineStorageSdCard": "SD-карта",
+    "offlineStorageCardMissingBanner": "SD-карта не найдена. Загрузки, хранящиеся на ней, будут недоступны, пока карта не будет подключена снова.",
+    "offlineStorageSwitchLostCardConfirm": "SD-карта недоступна, поэтому удалить загрузки, хранящиеся на ней, невозможно. Tsumiru очистит список загрузок на устройстве и начнет работу с новым во внутренней памяти. Прогресс чтения и правила сохранения останутся без изменений.",
+    "migrateSeriesNamed": "Переместить {title}",
+    "@migrateSeriesNamed": {
+        "placeholders": {
+            "title": {
+                "type": "String"
+            }
+        }
+    },
+    "hotkeyReaderZoom": "Увеличить/уменьшить",
+    "@hotkeyReaderZoom": {
+        "description": "Reader hotkey action shown as a modifier plus scroll"
+    },
+    "hideStatusBarLargePortrait": "Скрыть строку состояния в книжной ориентации",
+    "@hideStatusBarLargePortrait": {
+        "description": "General setting: hide the system status bar (clock, battery) on large screens held upright"
+    },
+    "hideStatusBarLargePortraitSubtitle": "На платшетах и складных телефонах в книжной ориентации использовать всю высоту экрана",
+    "@hideStatusBarLargePortraitSubtitle": {
+        "description": "Subtitle for hideStatusBarLargePortrait"
+    },
+    "migrationDeleteOldDownloads": "Удалить загрузки текущей записи после переноса",
+    "notificationDownloadsPausedStorageMissing": "SD-карта не найдена. Загрузка продолжится с её возвращением.",
+    "notificationDownloadsPausedStorageFull": "Недостаточно места для хранения. Освободите место и нажмите Повторить.",
+    "notificationDownloadsPausedStorageReadOnly": "SD-карта доступна только для чтения. Вставьте её заново или смените место хранения.",
+    "migrationDeepSearch": "Режим расширенного поиска",
+    "migrationDeepSearchSubtitle": "Разбить название на ключевые слова для более широкого поиска",
+    "getAppsFlathubAction": "Flathub",
+    "getAppsInstallGuideAction": "Руководство по установке",
+    "migrationViewDetails": "Подробнее",
+    "migrationCheckingChapters": "Проверка глав...",
+    "migrationReadyToMigrate": "Готово к переносу",
+    "localServerErrorDownload": "Не удалось загрузить файлы с локального сервера. Проверьте подключение к интернету и повторите попытку.",
+    "localServerErrorPortUnavailable": "Указанный серверный порт занят или недоступен. Выберите другой порт или сбросьте до значений по умолчанию.",
+    "localServerPort": "Порт сервера",
+    "localServerPortHint": "Введите номер порта в диапазоне от 1024 до 65535.",
+    "offlineStorageInternal": "Внутреннее хранилище",
+    "offlineStorageSwitchConfirmWithBytes": "Переключение на {location} очищает {size} загрузок с устройства. Прогресс чтения и правила сохранения остаются, поэтому сохраненные серии будут загружены повторно.",
+    "@offlineStorageSwitchConfirmWithBytes": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            },
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchConfirmEmpty": "Переключить загрузки на устройстве на {location}?",
+    "@offlineStorageSwitchConfirmEmpty": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchLostCardTitle": "Переключить на внутреннюю память?",
+    "offlineStorageSwitchFailed": "Не удалось переключить путь хранилища. Попробуйте еще раз.",
+    "offlineStorageLocation": "Путь хранилища",
+    "muteNotifications": "Отключить уведомления",
+    "unmuteNotifications": "Включить уведомления",
+    "notificationsMutedForSeries": "Уведомления для этой серии отключены",
+    "notificationsOnForSeries": "Уведомления для этой серии включены",
+    "offlineStorageClearAndSwitch": "Очистить и переключить",
+    "offlineStorageSwitchAction": "Переключить",
+    "localServerRemoveFiles": "Удалить файлы локального сервера",
+    "localServerRemoveFilesTitle": "Удалить файлы локального сервера?"
 }

@@ -4103,5 +4103,241 @@
     "getAppsLinuxMeta": "Flathub · AppImage",
     "getAppsWindowsMeta": "ZIP (x64)",
     "getAppsMacOsMeta": "ZIP universel",
-    "getAppsAndroidMeta": "APK · Obtainium"
+    "getAppsAndroidMeta": "APK · Obtainium",
+    "noNewChapters": "Aucun nouveau chapitre",
+    "noNewChaptersAfter": "Depuis {count, plural, =1{1 mois} other{{count} mois}}",
+    "@noNewChaptersAfter": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "noNewChaptersMonths": "{count} m",
+    "@noNewChaptersMonths": {
+        "description": "Library cover badge showing how many whole months passed since the latest chapter upload",
+        "placeholders": {
+            "count": {
+                "type": "int",
+                "example": "4"
+            }
+        }
+    },
+    "longStripSidePadding": "Marges latérales",
+    "@longStripSidePadding": {
+        "description": "Slider title text for Long strip side padding"
+    },
+    "longStripGapsSidePadding": "Marges latérales avec espacement",
+    "@longStripGapsSidePadding": {
+        "description": "Slider title text for Long strip side padding with gaps"
+    },
+    "migrationSelectMatch": "Choisir la correspondance",
+    "migrationViewDetails": "Voir le détail",
+    "migrationChooseMatch": "Choisir une correspondance",
+    "migrationCheckingChapters": "Vérification des chapitres...",
+    "migrationReadyToMigrate": "Prêt à migrer",
+    "migrationRecentChapters": "Récents chapitres",
+    "migrationSelectCandidateHint": "Choisir une correspondance à gauche pour examiner ses chapitres.",
+    "migrateSeriesNamed": "Migrer {title}",
+    "@migrateSeriesNamed": {
+        "placeholders": {
+            "title": {
+                "type": "String"
+            }
+        }
+    },
+    "migrationUnmatchedWarning": "{count, plural, =1{1 chapitre avec progression n'existe pas sur la nouvelle source. Sa progression ne sera pas conservée.} other{{count} chapitres avec progression n'existent pas sur la nouvelle source. Leur progression ne sera pas conservée.}}",
+    "@migrationUnmatchedWarning": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "muteNotifications": "Taire les notifications",
+    "unmuteNotifications": "Rétablir les notifications",
+    "notificationsMutedForSeries": "Notifications muettes pour cette série",
+    "notificationsOnForSeries": "Notifications actives pour cette série",
+    "setAsDefault": "Définir par défaut",
+    "setAsDefaultMessage": "Utiliser les filtres et tris de cette série sur toutes les séries non paramétrées ?",
+    "clearSeriesFilterMessage": "Effacer les filtres et tris de cette série puis utiliser ceux par défaut ?",
+    "unifiedSearchSourceQuery": "Rechercher \"{query}\" dans {source}",
+    "@unifiedSearchSourceQuery": {
+        "description": "Row that searches one source for the current query",
+        "placeholders": {
+            "source": {
+                "type": "String"
+            },
+            "query": {
+                "type": "String"
+            }
+        }
+    },
+    "unifiedSearchShowAllLibrary": "Tout afficher ({count}) dans Bibliothèque",
+    "@unifiedSearchShowAllLibrary": {
+        "description": "Row after the capped Library results that opens the full Library for the query",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "installFromFile": "Installer depuis un fichier",
+    "@installFromFile": {
+        "description": "Button that installs an extension from an APK file on the Extensions tab"
+    },
+    "getAppsIosMeta": "Chargement latéral (IPA)",
+    "getAppsAction": "Obtenir",
+    "getAppsFlathubAction": "Flathub",
+    "getAppsInstallGuideAction": "Guide d'installation",
+    "notificationDownloadsPausedStorageMissing": "Carte SD non trouvée. Les téléchargements reprendront à son retour.",
+    "notificationDownloadsPausedStorageFull": "Stockage insuffisant. Libérez de l'espace puis appuyez sur Réessayer.",
+    "notificationDownloadsPausedStorageReadOnly": "La carte SD est en lecture seule. Réinsérez-la ou modifiez l'emplacement de stockage.",
+    "offlineStorageLocation": "Emplacement de stockage",
+    "offlineStorageInternal": "Stockage interne",
+    "offlineStorageSdCard": "Carte SD",
+    "offlineStorageFreeSpace": "{free} libres",
+    "@offlineStorageFreeSpace": {
+        "placeholders": {
+            "free": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageCardMissingBanner": "Carte SD non trouvée. Le contenu téléchargé dessus est indisponible jusqu'à son retour.",
+    "offlineStorageSdUninstallWarning": "Android supprime le contenu téléchargé sur la carte SD si Tsumiru est désinstallée.",
+    "offlineStorageSwitchTitle": "Déplacer l'emplacement de stockage ?",
+    "offlineStorageSwitchConfirmWithBytes": "Déplacer vers {location} libère {size} de téléchargements sur l'appareil. La progression de lecture et les règles de conservation restent inchangées, les séries conservées seront donc re-téléchargées.",
+    "@offlineStorageSwitchConfirmWithBytes": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            },
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchConfirmEmpty": "Déplacer les téléchargements sur l'appareil vers {location} ?",
+    "@offlineStorageSwitchConfirmEmpty": {
+        "placeholders": {
+            "location": {
+                "type": "String"
+            }
+        }
+    },
+    "offlineStorageSwitchLostCardTitle": "Déplacer vers le stockage interne ?",
+    "offlineStorageSwitchLostCardConfirm": "La carte SD est indisponible, le contenu téléchargé dessus ne peut pas être supprimé. Tsumiru va effacer sa liste de téléchargements sur l'appareil et recommencer de zéro sur le stockage interne. La progression de lecture et les règles de conservation sont gardées.",
+    "offlineStorageClearAndSwitch": "Effacer et déplacer",
+    "offlineStorageSwitchAction": "Déplacer",
+    "offlineStorageSwitchFailed": "Impossible de déplacer l'emplacement de stockage. Réessayez.",
+    "localServerSectionTitle": "Serveur local",
+    "localServerHostToggle": "Serveur hôte",
+    "localServerHostSubtitle": "Lancer un serveur Suwayomi local automatiquement à l'ouverture de Tsumiru",
+    "localServerOnboardingTitle": "Héberger un serveur sur cet ordinateur",
+    "localServerOnboardingSubtitle": "Télécharge Suwayomi-Server et Java (~235 Mo) une seule fois, puis le lance automatiquement à l'ouverture de Tsumiru.",
+    "localServerSetupButton": "Paramétrer le serveur local",
+    "localServerStatus": "Statut",
+    "localServerStatusStarting": "Démarrage du serveur local…",
+    "localServerStatusStopping": "Arrêt du serveur local…",
+    "localServerStatusDownloadingRuntime": "Téléchargement de l'environnement d'exécution Java…",
+    "localServerStatusDownloadingServer": "Téléchargement de Suwayomi-Server…",
+    "localServerStatusExtracting": "Préparation de l'environnement d'exécution Java…",
+    "localServerStatusRunning": "En cours d'exécution",
+    "localServerStatusRunningDetail": "En cours d'exécution ({detail})",
+    "@localServerStatusRunningDetail": {
+        "placeholders": {
+            "detail": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerStatusOff": "Désactivé",
+    "localServerStatusError": "Erreur",
+    "localServerDataFolder": "Dossier des données",
+    "localServerDataFolderDefault": "Par défaut (dossier de l'application)",
+    "localServerChooseFolder": "Choisir un dossier",
+    "localServerOpenFolder": "Ouvrir le dossier",
+    "localServerResetFolder": "Utiliser le dossier par défaut",
+    "localServerNasWarningTitle": "Dossier réseau sélectionné",
+    "localServerNasWarningBody": "La base de données de Suwayomi (H2) stockée sur réseau peut se retrouver corrompue si la connexion tombe. Gardez le dossier de données sur un lecteur local et faites pointer Téléchargements, Source locale, et Sauvegardes sur votre NAS à la place.",
+    "localServerPortalWarningTitle": "Assurez-vous de placer ce dossier sur un lecteur local",
+    "localServerPortalWarningBody": "Flatpak ne peut pas savoir si ce dossier est local ou réseau. La base de données de Suwayomi (H2) stockée sur réseau peut se retrouver corrompue si la connexion tombe. Gardez le dossier de données sur un lecteur local et faites pointer Téléchargements, Source locale, et Sauvegardes sur votre NAS à la place.",
+    "localServerUseAnyway": "Utiliser quand même",
+    "localServerSwitchFolderTitle": "Modifier le dossier de données du serveur ?",
+    "localServerSwitchFolderBody": "Le serveur local va redémarrer et utiliser {folder}. Votre dossier précédent ne sera pas supprimé.",
+    "@localServerSwitchFolderBody": {
+        "placeholders": {
+            "folder": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestart": "Redémarrer le serveur",
+    "localServerCheckUpdate": "Vérifier les mises à jour serveur",
+    "localServerUpdateReady": "Mise à jour {version} prête",
+    "@localServerUpdateReady": {
+        "placeholders": {
+            "version": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerRestartToUpdate": "Redémarrer pour mettre à jour",
+    "localServerUpToDate": "Serveur local à jour",
+    "localServerUpdateCheckFailed": "Impossible de vérifier les mises à jour serveur",
+    "localServerViewLog": "Journaux serveur",
+    "localServerLogEmpty": "Aucun journal pour l'instant.",
+    "localServerRemoveFiles": "Supprimer les fichiers du serveur local",
+    "localServerRemoveFilesTitle": "Supprimer les fichiers du serveur local ?",
+    "localServerRemoveFilesBody": "Supprime l'environnement d'exécution Java et les fichiers Suwayomi-Server téléchargés. Le dossier de données de votre bibliothèque est conservé.",
+    "localServerRemoveAllBody": "Supprime l'environnement d'exécution, le serveur JAR et le dossier de données par défaut du serveur (y compris la bibliothèque et ses téléchargements).",
+    "localServerAlsoDeleteData": "Supprimer également le dossier de données par défaut du serveur",
+    "localServerRemove": "Supprimer",
+    "localServerRemotePreserved": "Les paramètres du serveur distant sont sauvegardés et seront réutilisés si vous désactivez le serveur hôte.",
+    "localServerUseRemote": "Utiliser le serveur distant",
+    "localServerErrorDataDir": "Le dossier de données du serveur sélectionné est indisponible. Reconnectez le lecteur ou choisissez un autre dossier.",
+    "localServerErrorDownload": "Impossible de télécharger les fichiers du serveur local. Vérifiez votre connexion Internet puis réessayez.",
+    "localServerErrorVerify": "Les fichiers téléchargés ont échoué à la somme de vérification. Réessayez.",
+    "localServerErrorCrashed": "Le serveur local s'est arrêté inopinément.",
+    "localServerErrorStart": "Impossible de démarrer le serveur local.",
+    "localServerErrorPortUnavailable": "Le port configuré sur le serveur est déjà utilisé ou indisponible. Choisissez un autre port ou réinitialisez-le par défaut.",
+    "localServerPort": "Port du serveur",
+    "localServerPortDefault": "{port} (par défaut)",
+    "@localServerPortDefault": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerPortHint": "Entrez un port entre 1024 et 65535.",
+    "localServerPortOutOfRange": "Le port doit être entre 1024 et 65535.",
+    "localServerPortUnavailable": "Le port {port} est déjà utilisé ou bloqué par le système. Choisissez un autre port.",
+    "@localServerPortUnavailable": {
+        "placeholders": {
+            "port": {
+                "type": "int"
+            }
+        }
+    },
+    "localServerPortReset": "Utiliser par défaut",
+    "localServerLanAccess": "Autoriser l'accès au réseau local",
+    "localServerLanAccessSubtitle": "Permet aux téléphones et autres appareils sur votre réseau de se connecter quand Tsumiru est ouvert. Quiconque sur votre réseau peut accéder à la bibliothèque sans mot de passe.",
+    "localServerLanAccessSignInSubtitle": "Permet aux téléphones et autres appareils sur votre réseau de se connecter quand Tsumiru est ouvert. Ils se connectent avec votre compte serveur.",
+    "localServerLanAddress": "Adresse réseau",
+    "localServerLanUnavailable": "IP non trouvée sur le réseau local",
+    "localServerChannel": "Canal du serveur",
+    "localServerChannelStable": "Stable",
+    "localServerChannelPreview": "Aperçu",
+    "localServerChannelSwitchTitle": "Changer de canal serveur ?",
+    "localServerChannelSwitchBody": "Tsumiru va télécharger la version {channel} la plus récente de Suwayomi-Server puis redémarrer.",
+    "@localServerChannelSwitchBody": {
+        "placeholders": {
+            "channel": {
+                "type": "String"
+            }
+        }
+    },
+    "localServerChannelDowngradeBody": "Modifier de \"Aperçu\" à \"Stable\" peut échouer si \"Aperçu\" a mis à jour le schéma de base de données. Tsumiru sauvegarde database.mv.db automatiquement avant de modifier, et vous pouvez re-modifier vers \"Aperçu\" si besoin."
 }
